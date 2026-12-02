@@ -5,6 +5,7 @@ import {overlapCars,resolveImpact,resolveBarriers} from './collisions.js';
 import {RunState} from './run-state.js';
 import {RallyTraffic} from './rally-traffic.js';
 import {rigBMW} from './wheels.js';
+import {fixBMWGlass} from './car-materials.js';
 import {urbanHighway} from './city.js';
 import {roadX,roadHeading} from './route.js';
 import {Convoy} from './multiplayer.js';
@@ -33,7 +34,7 @@ function makeCar(color,van=false){
  batch(g);return g;
 }
 const player=new THREE.Group();scene.add(player);let fallback=makeCar('#a9b9c1');player.add(fallback);let modelReady=false;let wheelRig=null;let trafficReady=false;function readyToDrive(){if(!modelReady||!trafficReady)return;$('start').disabled=false;$('start').textContent='Drive';$('load-status').textContent='Ready · Rally traffic loaded · Drag to orbit the camera';}
-new GLTFLoader().load('./assets/bmw.glb',gltf=>{let model=gltf.scene;let b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);let center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});player.remove(fallback);player.add(model);wheelRig=rigBMW(model,player);modelReady=true;readyToDrive();},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
+new GLTFLoader().load('./assets/bmw.glb',gltf=>{let model=gltf.scene;let b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);let center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});fixBMWGlass(model);player.remove(fallback);player.add(model);wheelRig=rigBMW(model,player);modelReady=true;readyToDrive();},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
 const traffic=[];const colors=['#a8aeb0','#273e55','#c6c3b8','#863e35','#313538','#b0a58b'];for(let i=0;i<44;i++){let car=new THREE.Group();scene.add(car);traffic.push({mesh:car,z:-50-i*29,x:0,lane:0,speed:0,passed:false,cooldown:0});}
 const rallyTraffic=new RallyTraffic(scene,44);rallyTraffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.error(e);$('load-status').textContent='Rally model could not load. Reload to try again.';});
 const run=new RunState();
