@@ -1,3 +1,19 @@
-{"name":"tacops-shooter","private":true,"version":"0.1.0","type":"module",
-"scripts":{"dev":"vite --host","build":"vite build","preview":"vite preview"},
-"dependencies":{"three":"^0.170.0"},"devDependencies":{"vite":"^5.4.0"}}
+{
+  "name": "tacops-shooter",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build && node scripts/copy-midnight-run.mjs",
+    "preview": "vite preview",
+    "drive": "node games/midnight-run/server.cjs",
+    "test:driving": "npm --prefix games/midnight-run test"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}
