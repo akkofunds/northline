@@ -30,3 +30,11 @@ This is an independent browser prototype with simplified vehicle physics and a r
 - PeerJS 1.5.4: MIT, https://github.com/peers/peerjs
 - Venice Sunset HDR: Poly Haven CC0, https://polyhaven.com/a/venice_sunset
 - Procedural environment and approximate cockpit: created for this project.
+
+## Urban driving build 05
+
+The route is now a fictional Dallas-inspired urban freeway with flowing bends, frontage roads, elevated crossings, decorative flyovers, windowed towers and an observation-tower landmark. It streams deterministic chunks as you drive; it is not a surveyed Dallas map and flyovers are not driveable exits.
+
+Steering now integrates yaw using a bicycle model with a 2.82 m wheelbase and tire-grip limit. Releasing A/D centers the front wheels without restoring the vehicle heading. Countersteer to straighten out. Physical highway barriers still bound the roadway. Speed-sensitive steering reduces abrupt keyboard input at speed without imposing a heading cap. The chase camera is lower and closer, with a 56-degree default field of view; the BMW retains its 4.65 m model length, alongside 4 m lanes.
+
+Tests cover persistent heading, wheel animation, route continuity and the five-crash rule. Local browser loading and steering were checked. Multiplayer alignment was updated to the shared route, but this build has not been tested with multiple clients.

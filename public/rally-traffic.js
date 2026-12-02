@@ -19,7 +19,7 @@ export class RallyTraffic {
     });
     this.template=model;this.ready=true;return this;
   }
-  update(traffic,dt){if(!this.ready)return;for(let i=0;i<this.count;i++){const t=traffic[i];t.wheelAngle=((t.wheelAngle||0)+Math.max(0,t.speed)*dt/.32)%(Math.PI*2);t.mesh.updateMatrix();for(const part of this.parts){if(!t.mesh.visible||Math.abs(t.z)>1000){part.mesh.setMatrixAt(i,this.hidden);continue;}this.matrix.copy(t.mesh.matrix);if(part.wheelCenter){this.matrix.multiply(new THREE.Matrix4().makeTranslation(part.wheelCenter.x,part.wheelCenter.y,part.wheelCenter.z));if(part.front)this.matrix.multiply(new THREE.Matrix4().makeRotationY(t.mesh.rotation.y*2));this.rot.makeRotationX(-t.wheelAngle);this.matrix.multiply(this.rot);}part.mesh.setMatrixAt(i,this.matrix);}}
+  update(traffic,dt){if(!this.ready)return;for(let i=0;i<this.count;i++){const t=traffic[i];t.wheelAngle=((t.wheelAngle||0)+Math.max(0,t.speed)*dt/.32)%(Math.PI*2);t.mesh.updateMatrix();for(const part of this.parts){if(!t.mesh.visible||Math.abs(t.z)>1000){part.mesh.setMatrixAt(i,this.hidden);continue;}this.matrix.copy(t.mesh.matrix);if(part.wheelCenter){this.matrix.multiply(new THREE.Matrix4().makeTranslation(part.wheelCenter.x,part.wheelCenter.y,part.wheelCenter.z));if(part.front)this.matrix.multiply(new THREE.Matrix4().makeRotationY(t.frontSteer||0));this.rot.makeRotationX(-t.wheelAngle);this.matrix.multiply(this.rot);}part.mesh.setMatrixAt(i,this.matrix);}}
     for(const part of this.parts)part.mesh.instanceMatrix.needsUpdate=true;
   }
   clone(){return this.template?.clone(true)||new THREE.Group();}
