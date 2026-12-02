@@ -3,6 +3,7 @@ import {createVehicle,stepVehicle} from './driving.js';
 import {lighting,forest,terrain,cockpit} from './graphics.js';
 import {RunState} from './run-state.js';
 import {RallyTraffic} from './rally-traffic.js';
+import {rigBMW} from './wheels.js';
 import {Convoy} from './multiplayer.js';
 import {mergeGeometries} from './assets/BufferGeometryUtils.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
@@ -40,8 +41,8 @@ function makeCar(color,van=false){
  const red=new THREE.MeshStandardMaterial({color:'#ff302b',emissive:'#e0160c',emissiveIntensity:1.7});const lamp=new THREE.MeshStandardMaterial({color:'#fff6da',emissive:'#fff6da',emissiveIntensity:1});for(const x of [-.64,.64]){box(.48,.09,.05,red,g,x,.77,2.22);box(.48,.08,.05,lamp,g,x,.76,-2.22);}box(.36,.16,.052,white,g,0,.58,2.23);
  batch(g);return g;
 }
-const player=new THREE.Group();scene.add(player);let fallback=makeCar('#a9b9c1');player.add(fallback);let modelReady=false;let trafficReady=false;function readyToDrive(){if(!modelReady||!trafficReady)return;$('start').disabled=false;$('start').textContent='Drive';$('load-status').textContent='Ready · Rally traffic loaded · Drag to orbit the camera';}
-new GLTFLoader().load('./assets/bmw.glb',gltf=>{let model=gltf.scene;let b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);let center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});player.remove(fallback);player.add(model);modelReady=true;readyToDrive();},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
+const player=new THREE.Group();scene.add(player);let fallback=makeCar('#a9b9c1');player.add(fallback);let modelReady=false;let wheelRig=null;let trafficReady=false;function readyToDrive(){if(!modelReady||!trafficReady)return;$('start').disabled=false;$('start').textContent='Drive';$('load-status').textContent='Ready · Rally traffic loaded · Drag to orbit the camera';}
+new GLTFLoader().load('./assets/bmw.glb',gltf=>{let model=gltf.scene;let b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);let center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});player.remove(fallback);player.add(model);wheelRig=rigBMW(model,player);modelReady=true;readyToDrive();},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
 const traffic=[];const colors=['#a8aeb0','#273e55','#c6c3b8','#863e35','#313538','#b0a58b'];for(let i=0;i<44;i++){let car=new THREE.Group();scene.add(car);traffic.push({mesh:car,z:-50-i*29,x:0,lane:0,speed:0,passed:false,cooldown:0});}
 const rallyTraffic=new RallyTraffic(scene,44);rallyTraffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.error(e);$('load-status').textContent='Rally model could not load. Reload to try again.';});
 const run=new RunState();
@@ -92,7 +93,7 @@ function updatePeers(dt,now){
 }
 function update(dt,time){frameCount++;gameTime+=dt;let throttle=0,brake=0;
  if(started&&(!paused||convoy.code)){const contacts=[];if(!run.lost){throttle=!paused&&(keys.w||keys.arrowup)?1:0;brake=paused||keys.s||keys.arrowdown||keys[' ']?1:0;const steer=paused?0:(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);stepVehicle(vehicle,{throttle,brake,steer,assisted:$('handling').value==='stable'},dt);if(Math.abs(vehicle.x)>=8.3)contacts.push({id:vehicle.x>0?'right-barrier':'left-barrier',impact:Math.abs(vehicle.lateral)});vehicle.x=clamp(vehicle.x,-8.4,8.4);speed=vehicle.speed;px=vehicle.x;distance=vehicle.distance;lateral=vehicle.lateral;worldTravel=distance;score+=speed*dt*.15;invincible=Math.max(0,invincible-dt);}const trafficContacts=updateTraffic(dt);if(run.step(dt,[...contacts,...trafficContacts]))crash();}
- rallyTraffic.update(traffic,started&&!paused&&!run.lost?dt:0);
+ rallyTraffic.update(traffic,started&&!paused&&!run.lost?dt:0);if(wheelRig){wheelRig.update(started&&!paused&&!run.lost?vehicle.speed*dt:0,vehicle.steer);renderer.domElement.dataset.wheelSpin=wheelRig.wheels[0].angle.toFixed(3);renderer.domElement.dataset.frontSteer=wheelRig.wheels.find(w=>w.front).steer.rotation.y.toFixed(3);}
 
  marks.position.z=worldTravel%14;roadside.position.z=worldTravel%2200;roadsideNext.position.z=roadside.position.z-2200;player.position.set(px,.025,0);player.rotation.set(vehicle.pitch,-vehicle.heading,vehicle.roll);updateCamera(dt,time);
  if(started||convoy.code)updatePeers(dt,time*1000);
@@ -101,7 +102,3 @@ function update(dt,time){frameCount++;gameTime+=dt;let throttle=0,brake=0;
 }
 traffic.forEach(resetTraffic);function frame(now){requestAnimationFrame(frame);const raw=(now-last)/1000;const dt=Math.min(raw,.05);last=now;fps=THREE.MathUtils.damp(fps,1/Math.max(raw,.001),2,dt);update(dt,now/1000);if(started&&cam===0&&frameCount%3===0){const visible=interior.root.visible;interior.root.visible=false;interior.rearCamera.position.set(px,1.25,1.9);interior.rearCamera.lookAt(px,1.25,80);renderer.setRenderTarget(interior.mirrorTarget);renderer.render(scene,interior.rearCamera);renderer.setRenderTarget(null);interior.root.visible=visible;}renderer.render(scene,camera);}requestAnimationFrame(frame);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 window.gameDiagnostics=()=>({started,paused,speed,health,distance,score,modelReady,trafficCount,trafficReady,crashes:run.crashes,lost:run.lost,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
-
-
-
-
