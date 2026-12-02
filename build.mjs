@@ -1,0 +1,10 @@
+import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = dirname(fileURLToPath(import.meta.url));
+const output = resolve(root, 'dist');
+if (output !== join(root, 'dist')) throw new Error('Unexpected build destination');
+rmSync(output, { recursive: true, force: true });
+mkdirSync(output, { recursive: true });
+cpSync(join(root, 'public'), output, { recursive: true });
+console.log('Built Midnight Run at /');
