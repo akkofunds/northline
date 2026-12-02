@@ -4,9 +4,13 @@ const forward={throttle:1,brake:0,steer:0,assisted:true};
 function run(dt,seconds,input){const v=createVehicle();for(let t=0;t<seconds-dt/2;t+=dt)stepVehicle(v,input,dt);return v;}
 const a=run(1/60,10,forward),b=run(1/120,10,forward);assert(a.speed>40&&a.speed<86);assert(Math.abs(a.distance-b.distance)<1);assert(Math.abs(a.x-2.25)<.0001);
 const before=a.speed;for(let i=0;i<180;i++)stepVehicle(a,{...forward,throttle:0,brake:1},1/60);assert(a.speed<before*.3);
-const turning=run(1/60,8,{...forward,steer:1});assert(turning.x>2.25);assert(Number.isFinite(turning.heading));assert(Math.abs(turning.heading)>.6);
+const turning=run(1/60,2,{...forward,steer:1});assert(turning.x>2.25);assert(Number.isFinite(turning.heading));assert(Math.abs(turning.heading)>.4);
 const stopped=run(1/60,10,{throttle:0,brake:1,steer:1,assisted:true});assert.equal(stopped.speed,0);assert.equal(stopped.distance,0);
 console.log('PASS: acceleration, braking, steering, standstill, and 60/120 Hz consistency.');
 
 const free=createVehicle();free.speed=20;for(let i=0;i<30;i++)stepVehicle(free,{...forward,steer:1},1/60);for(let i=0;i<120;i++)stepVehicle(free,{...forward,throttle:0},1/60);const held=free.heading;for(let i=0;i<60;i++)stepVehicle(free,{...forward,throttle:0},1/60);assert(held>.1);assert(Math.abs(free.heading-held)<.002);assert(Math.abs(free.steer)<.001);
 console.log('PASS: releasing steering preserves heading while front wheels center.');
+
+const reverse=run(1/120,2,{throttle:0,brake:0,steer:0,reverse:true});assert(reverse.speed< -5);assert(reverse.distance<0);assert.equal(reverse.gear,'R');
+const tight=run(1/120,1,{throttle:1,brake:0,steer:1});assert(tight.steer>.45);assert.equal(tight.roll,0);
+console.log('PASS: usable low-speed steering lock, no body roll and reverse gear.');

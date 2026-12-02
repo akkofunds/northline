@@ -38,3 +38,11 @@ The route is now a fictional Dallas-inspired urban freeway with flowing bends, f
 Steering now integrates yaw using a bicycle model with a 2.82 m wheelbase and tire-grip limit. Releasing A/D centers the front wheels without restoring the vehicle heading. Countersteer to straighten out. Physical highway barriers still bound the roadway. Speed-sensitive steering reduces abrupt keyboard input at speed without imposing a heading cap. The chase camera is lower and closer, with a 56-degree default field of view; the BMW retains its 4.65 m model length, alongside 4 m lanes.
 
 Tests cover persistent heading, wheel animation, route continuity and the five-crash rule. Local browser loading and steering were checked. Multiplayer alignment was updated to the shared route, but this build has not been tested with multiple clients.
+
+## Handling build 06
+
+Removed chassis roll/pitch from the exterior model. Increased front-wheel steering travel and response while retaining tire-grip limits and persistent heading. Q holds reverse once stopped; S brakes; Space is a separate handbrake. Five crashes still ends a run.
+
+Collision detection now uses oriented car rectangles with overlap separation and closing-speed impulses rather than axis-aligned proximity and a fixed 60% speed cut. Angled barrier contact accounts for the full car footprint. Traffic impacts can slow host-authoritative traffic. Physics updates subdivide frames to at most 1/120 second to reduce tunneling. This is a simplified planar collision model, without deformation or full suspension simulation.
+
+Five automated suites pass. Browser checked reverse, steering, model loading and a single barrier impact. This revision has not been multiplayer-tested.
