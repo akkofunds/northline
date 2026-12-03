@@ -25,11 +25,14 @@ export function rigBMW(model, player) {
     for(const parts of sides){if(!parts.length)continue;const bounds=new THREE.Box3();for(const part of parts)bounds.union(part.bounds);const center=bounds.getCenter(new THREE.Vector3());const radius=(bounds.max.y-bounds.min.y)/2;
       const steer=new THREE.Group(),spin=new THREE.Group();steer.position.copy(center);steer.add(spin);player.add(steer);
       for(const part of parts){part.geometry.translate(-center.x,-center.y,-center.z);const mesh=new THREE.Mesh(part.geometry,part.material);mesh.castShadow=true;mesh.receiveShadow=true;spin.add(mesh);}
-      wheels.push({steer,spin,radius,front:center.z<0,x:center.x,z:center.z,angle:0});
+      steer.userData.wheelHub={radius,front:center.z<0,x:center.x,z:center.z};wheels.push({steer,spin,...steer.userData.wheelHub,angle:0});
     }
     axle.removeFromParent();
   }
   if(wheels.length!==4)throw new Error(`BMW wheel rig expected 4 wheels, found ${wheels.length}`);
+  return animateWheels(wheels);
+}
+function animateWheels(wheels){
   const fronts=wheels.filter(w=>w.front),rears=wheels.filter(w=>!w.front);
   const wheelbase=Math.abs(fronts[0].z-rears[0].z),track=Math.abs(fronts[0].x-fronts[1].x);
   return {wheels,update(distance,steering){for(const wheel of wheels){
@@ -37,3 +40,5 @@ export function rigBMW(model, player) {
     if(wheel.front){const a=Math.abs(steering);let angle=0;if(a>.0001){const turnRadius=wheelbase/Math.tan(a);const inside=Math.sign(wheel.x)===Math.sign(steering);angle=Math.atan(wheelbase/(turnRadius+(inside?-track/2:track/2)))*Math.sign(steering);}wheel.steer.rotation.y=angle===0?0:-angle;}
   }}};
 }
+
+export function cloneBMW(player){const model=player.clone(true);model.position.set(0,0,0);model.rotation.set(0,0,0);model.visible=true;const wheels=[];model.traverse(steer=>{if(steer.userData.wheelHub)wheels.push({steer,spin:steer.children[0],...steer.userData.wheelHub,angle:0});});return {model,rig:animateWheels(wheels)};}

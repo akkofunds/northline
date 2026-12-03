@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../public/assets/three.module.js';
-import {rigBMW} from '../public/wheels.js';
+import {rigBMW,cloneBMW} from '../public/wheels.js';
 
 // Load actual model geometry without requiring browser image decoding.
 const bytes=fs.readFileSync(new URL('../public/assets/bmw.glb',import.meta.url));
@@ -32,3 +32,5 @@ const inside=rig.wheels.find(w=>w.front&&w.x>0),outside=rig.wheels.find(w=>w.fro
 const angle=inside.angle;rig.update(0,0);assert.equal(inside.angle,angle);assert.equal(inside.steer.rotation.y,0);
 rig.update(0,-.2);assert(inside.steer.rotation.y>0);
 console.log('PASS: real BMW geometry yields four centered hubs; distance/radius wheel spin; front-only steering with a tighter inside wheel; stationary wheels stop; steering centers and reverses.');
+
+const remote=cloneBMW(player);assert.equal(remote.rig.wheels.length,4);assert.equal(remote.model.rotation.y,0);const localAngle=rig.wheels[0].angle;remote.rig.update(2,.3);assert.equal(rig.wheels[0].angle,localAngle);assert.notEqual(remote.rig.wheels[0].spin,rig.wheels[0].spin);assert(remote.model.children[0].quaternion.angleTo(model.quaternion)<1e-6);console.log('PASS: remote BMW retains model orientation and independent animated wheels.');
