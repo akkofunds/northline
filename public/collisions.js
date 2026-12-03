@@ -23,10 +23,10 @@ export function resolveImpact(v,hit,otherVelocity={x:0,z:0},otherMass=Infinity){
  v.yawRate=clamp((v.yawRate||0)+(n.x*Math.cos(v.heading)-n.z*Math.sin(v.heading))*closing*.012,-.7,.7);
  return closing;
 }
-export function resolveBarriers(v,roadHeading){
+export function resolveBarriers(v,roadHeading,bounds={left:-8.7,right:8.7}){
  const relative=v.heading-roadHeading;
  const halfWidth=Math.abs(Math.cos(relative))*1.0+Math.abs(Math.sin(relative))*2.325;
- const limit=8.7-halfWidth,contacts=[];
- for(const side of [-1,1]){const depth=side*v.x-limit;if(depth>0){const n={x:-side*Math.cos(roadHeading),z:side*Math.sin(roadHeading)};const impact=resolveImpact(v,{depth,normal:n});contacts.push({id:side>0?'right-barrier':'left-barrier',impact});}}
+ const contacts=[];
+ for(const side of [-1,1]){const limit=(side>0?bounds.right:-bounds.left)-halfWidth;const depth=side*v.x-limit;if(depth>0){const n={x:-side*Math.cos(roadHeading),z:side*Math.sin(roadHeading)};const impact=resolveImpact(v,{depth,normal:n});contacts.push({id:side>0?'right-barrier':'left-barrier',impact});}}
  return contacts;
 }

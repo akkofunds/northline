@@ -8,7 +8,7 @@ Install Node.js, then run `npm run dev` and open http://127.0.0.1:4173. On Windo
 
 W/Up accelerates; S/Down/Space brakes; A/D or Left/Right steers. Drag to orbit the camera, scroll to zoom, V to recenter manually, C to change view, Esc to pause, and R to restart. Your selected orbit angle stays in place while driving. Five distinct crashes end the run.
 
-The BMW has four independently centered wheel hubs: rotation follows distance traveled and front wheels turn with steering, including a tighter inside-wheel angle. Rally traffic has spinning wheels and front-wheel steering during lane changes.
+The BMW has four independently centered wheel hubs: rotation follows distance traveled and front wheels turn with steering, including a tighter inside-wheel angle. Rally traffic has spinning wheels and front-wheel steering along the road; traffic never changes lanes.
 
 ## Build and deploy
 
@@ -16,13 +16,23 @@ Run `npm test` for driving, crash lifecycle, and actual BMW geometry/wheel check
 
 ## Multiplayer
 
-Open Multiplayer, enter your name and host a room. Friends open the game and join with your room code. Up to four players share traffic and scores. Players are non-colliding ghosts. The host must keep the tab open and active.
+Multiplayer → Quick Join selects an available 20-player room. Expand Choose a server to pick one of three rooms. The Node service owns persistent traffic and relays player state. Each driver starts at a staggered position on the entrance ramp. Players remain non-colliding ghosts. Private PeerJS rooms remain available for four friends on static hosting.
 
-PeerJS provides signaling and WebRTC transports game state. Two local clients were verified in the previous build. Cross-network play has not been verified, and restrictive networks may require a TURN relay, which this prototype does not provide.
+**Public servers need a running Node host.** The existing static Vercel build does not run the room service. Use the included Dockerfile with a Node/container hosting provider and expose its PORT; the game and /api endpoints must share an origin. Room state is in memory and resets on server restart. This is a prototype without accounts, anti-cheat, cross-region matchmaking or a production load guarantee.
+
+For friends on the same trusted LAN, PowerShell: set $env:HOST='0.0.0.0', then npm start. They open your PC's LAN IP on port 4173 while the server is running. Internet play needs a publicly reachable Node deployment; localhost links only work on this PC.
+
+## Circuit build 11
+
+A closed 9.36 km circuit replaces the endless forward strip. Begin on a 420 m entrance/acceleration ramp and merge left. Scenery and geometry join continuously at the lap boundary. The population contains 960 cars circulating in fixed lanes; only nearby cars are rendered. Traffic continues indefinitely without spawning cars beside the driver. The Traffic setting controls nearby rendering count in solo mode; shared servers use up to 96 nearby cars.
+
+Road Grip steering is deliberately assisted, with a stronger cornering response. The visible front-wheel angle now matches the useful steering range at the current speed, instead of showing full lock while the tire-force cap prevents the car turning. Sport has less grip; both retain full low-speed lock. This is simplified bicycle physics, not an Assetto Corsa tire simulation.
+
+Validation: eleven Node test files cover steering response, circuit continuity, traffic coverage, collisions, wheel geometry, 20-player room capacity and real HTTP requests from 20 simulated clients. Two browser clients joined the same room and displayed the moving remote BMW. Twenty simultaneous rendered browser clients, cross-network deployment and Chromebook FPS are not verified.
 
 ## Scope and assets
 
-This is an independent browser prototype with simplified vehicle physics and a repeating scenic highway. It does not use Assetto Corsa technology or provide a full open world or production racing backend.
+This is an independent browser prototype with simplified vehicle physics and a closed scenic highway circuit. It does not use Assetto Corsa technology or provide a full open world or production racing backend.
 
 - BMW M4 model: user-supplied bmw-m4-widebody-wwwvecarzcom.zip; no license file supplied.
 - Rally traffic: user-supplied rally_car_unity3d.glb; no separate license supplied.
@@ -56,3 +66,17 @@ New runs generate seeded smooth road bends and varied downtown, park/waterfront,
 Graphics presets: Low-end / Chromebook, Balanced, High. Low-end disables shadows and live mirrors, reduces scenery range/density and solo traffic to 12, and adapts render resolution toward a 60 FPS target. FPS is shown in the HUD. Multiplayer traffic remains host-controlled. There is no guaranteed 60 FPS minimum on untested Chromebook hardware.
 
 Steering uses smooth grip saturation and tire scrub speed loss. This remains simplified planar physics. Eight automated test suites pass. Browser verified low/high settings, randomized runs, manual recovery retaining crash count, and two local multiplayer clients sharing a seed and rendering a remote BMW. Internet multiplayer and actual Chromebook performance remain unverified.
+
+## Driving build 09
+
+Graphics can now be changed directly on the Esc pause screen. The settings button explicitly names graphics and always opens the driving/settings section. Both graphics selectors stay synchronized.
+
+Removed the speed-dependent steering-angle reduction and reduced artificial cornering drag from a maximum 5.5 to 0.65 m/s². Steering response is faster; full wheel travel is available while tire force still limits high-speed cornering. Regression tests check acceleration during sustained turns from 15, 30 and 50 m/s, full steering travel, and a low-speed turning radius under 6 m. Eight suites and the static build pass; pause-screen graphics selection was verified in-browser.
+
+## Traffic build 10
+
+Low / Sharp keeps a 1.0 render pixel ratio and antialiasing instead of lowering resolution when FPS drops. Shadows, scenery detail and distance still scale down, while traffic density is independent of graphics: Light 36, Busy 72 (default), Heavy 96. More traffic and sharper rendering increase GPU load; Chromebook frame rates remain unverified.
+
+Traffic stays in fixed lanes, including after recycling. Cars follow highway bends but never initiate lane changes. A nearest-leader following model provides bounded acceleration/braking, closer staggered spacing and replenishment around the player. Updated paint/glass and visible brake lights improve the supplied rally model; no new car models were added. Brake state is included in multiplayer snapshots.
+
+Tests include 60 seconds of fixed-lane traffic and recycling, density, following brakes and full-size Low rendering. Eight suites/build pass; browser verified 72/96 cars, dense traffic ahead, pixel ratio 1.0 on Low and no load errors. This traffic revision was not retested with multiple clients.
