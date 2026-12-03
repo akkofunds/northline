@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Midnight Run — Drive</title><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script></head>
 <body><div id="world"></div><div class="vignette"></div>
-<header><div class="brand">MIDNIGHT RUN <span>WORLD BUILD 08</span></div><div id="online-status">Solo drive</div><button id="pause" aria-label="Pause game">Pause</button></header>
+<header><div class="brand">MIDNIGHT RUN <span>DRIVING BUILD 09</span></div><div id="online-status">Solo drive</div><button id="pause" aria-label="Pause game">Pause</button></header>
 <main id="menu">
  <div class="menu-title"><span class="redline"></span><span>DRIVE</span><small>DALLAS / URBAN EXPRESSWAY</small></div>
  <h1>BMW M4<span>Widebody</span></h1><div class="specs"><span>REAR-WHEEL DRIVE</span><span>6-SPEED</span></div>
@@ -12,7 +12,7 @@
  <button id="start" class="primary" disabled>Loading car…</button><div id="load-status" role="status">Preparing your BMW M4</div>
 </main>
 <div id="hud"><div class="run-info"><span>DALLAS / URBAN EXPRESSWAY</span><div><b id="distance">0.00</b> km <i>/</i> <b id="score">0</b> pts <span id="combo"></span></div></div><div id="notice" role="status"></div><div id="leaderboard"></div><div class="telemetry"><div class="rpm"><i id="rpm"></i></div><div class="instruments"><b id="gear">N</b><strong id="speed">0</strong><span>km/h</span></div><div class="telemetry-bottom"><span id="camera-label">FREE CHASE</span><span id="performance">60 FPS</span><span id="condition">CRASHES 0 / 5</span></div></div><footer><span>WASD / ARROWS <b>Drive</b></span><span>C <b>Camera</b></span><span>ESC <b>Settings</b></span><span>DRAG <b>Look around</b></span><span>V <b>Recenter</b></span><span>R <b>Reset</b></span><button id="sound">Sound on</button></footer></div>
-<div id="pause-panel" class="modal" hidden><h2>Session paused</h2><p id="pause-stats"></p><button id="resume" class="primary">Resume driving</button><button id="settings">Camera & session settings</button><button id="restart">Restart drive</button></div>
+<div id="pause-panel" class="modal" hidden><h2>Session paused</h2><p id="pause-stats"></p><label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low-end / Chromebook</option><option value="balanced">Balanced</option><option value="high">High detail</option></select></label><button id="resume" class="primary">Resume driving</button><button id="settings">Graphics, camera & driving settings</button><button id="restart">Restart drive</button></div>
 <div id="game-over" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="loss-title"><h2 id="loss-title">Run over</h2><p>You crashed 5 times.</p><p id="final-stats"></p><button id="retry" class="primary">Try again</button></div>
 <div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button></div>
 <script type="module" src="game.js"></script></body></html>

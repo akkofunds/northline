@@ -14,3 +14,7 @@ console.log('PASS: releasing steering preserves heading while front wheels cente
 const reverse=run(1/120,2,{throttle:0,brake:0,steer:0,reverse:true});assert(reverse.speed< -5);assert(reverse.distance<0);assert.equal(reverse.gear,'R');
 const tight=run(1/120,1,{throttle:1,brake:0,steer:1});assert(tight.steer>.45);assert.equal(tight.roll,0);
 console.log('PASS: usable low-speed steering lock, no body roll and reverse gear.');
+
+for(const initial of [15,30,50]){const corner=createVehicle();corner.speed=initial;for(let i=0;i<240;i++)stepVehicle(corner,{...forward,steer:1},1/120);assert(corner.speed>initial+2,'Throttle must accelerate through a turn at ordinary driving speeds');assert(corner.steer>.64,'Speed must not restrict physical steering travel');}
+const parking=createVehicle();parking.speed=4;for(let i=0;i<120;i++)stepVehicle(parking,{throttle:0,brake:0,steer:1},1/120);assert(Math.abs(parking.speed/parking.yawRate)<6,'Low-speed turning radius should allow a tight parking maneuver');
+console.log('PASS: acceleration through turns, full steering travel at speed and low-speed turning radius.');

@@ -56,3 +56,9 @@ New runs generate seeded smooth road bends and varied downtown, park/waterfront,
 Graphics presets: Low-end / Chromebook, Balanced, High. Low-end disables shadows and live mirrors, reduces scenery range/density and solo traffic to 12, and adapts render resolution toward a 60 FPS target. FPS is shown in the HUD. Multiplayer traffic remains host-controlled. There is no guaranteed 60 FPS minimum on untested Chromebook hardware.
 
 Steering uses smooth grip saturation and tire scrub speed loss. This remains simplified planar physics. Eight automated test suites pass. Browser verified low/high settings, randomized runs, manual recovery retaining crash count, and two local multiplayer clients sharing a seed and rendering a remote BMW. Internet multiplayer and actual Chromebook performance remain unverified.
+
+## Driving build 09
+
+Graphics can now be changed directly on the Esc pause screen. The settings button explicitly names graphics and always opens the driving/settings section. Both graphics selectors stay synchronized.
+
+Removed the speed-dependent steering-angle reduction and reduced artificial cornering drag from a maximum 5.5 to 0.65 m/s². Steering response is faster; full wheel travel is available while tire force still limits high-speed cornering. Regression tests check acceleration during sustained turns from 15, 30 and 50 m/s, full steering travel, and a low-speed turning radius under 6 m. Eight suites and the static build pass; pause-screen graphics selection was verified in-browser.
