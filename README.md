@@ -62,3 +62,11 @@ Steering uses smooth grip saturation and tire scrub speed loss. This remains sim
 Graphics can now be changed directly on the Esc pause screen. The settings button explicitly names graphics and always opens the driving/settings section. Both graphics selectors stay synchronized.
 
 Removed the speed-dependent steering-angle reduction and reduced artificial cornering drag from a maximum 5.5 to 0.65 m/s². Steering response is faster; full wheel travel is available while tire force still limits high-speed cornering. Regression tests check acceleration during sustained turns from 15, 30 and 50 m/s, full steering travel, and a low-speed turning radius under 6 m. Eight suites and the static build pass; pause-screen graphics selection was verified in-browser.
+
+## Traffic build 10
+
+Low / Sharp keeps a 1.0 render pixel ratio and antialiasing instead of lowering resolution when FPS drops. Shadows, scenery detail and distance still scale down, while traffic density is independent of graphics: Light 36, Busy 72 (default), Heavy 96. More traffic and sharper rendering increase GPU load; Chromebook frame rates remain unverified.
+
+Traffic stays in fixed lanes, including after recycling. Cars follow highway bends but never initiate lane changes. A nearest-leader following model provides bounded acceleration/braking, closer staggered spacing and replenishment around the player. Updated paint/glass and visible brake lights improve the supplied rally model; no new car models were added. Brake state is included in multiplayer snapshots.
+
+Tests include 60 seconds of fixed-lane traffic and recycling, density, following brakes and full-size Low rendering. Eight suites/build pass; browser verified 72/96 cars, dense traffic ahead, pixel ratio 1.0 on Low and no load errors. This traffic revision was not retested with multiple clients.
