@@ -10,11 +10,17 @@ export function stepVehicle(v,input,dt){
  else v.speed=clamp(v.speed+(engine-drag-brake*13.2-(input.handbrake?6:0))*dt,0,86);
  v.acceleration=damp(v.acceleration,(v.speed-old)/Math.max(dt,.001),5,dt);
  // Bicycle steering: centering the wheels stops turning, it never resets heading.
- const maxSteer=.62/(1+Math.abs(v.speed)*.023);
+ const maxSteer=.62/(1+Math.abs(v.speed)*.016);
  v.steer=damp(v.steer,clamp(input.steer,-1,1)*maxSteer,input.steer?9:8,dt);
  const desired=v.speed/2.82*Math.tan(v.steer);
  const grip=(input.handbrake?5.5:input.assisted?11.5:10.5)/Math.max(Math.abs(v.speed),1);
- v.yawRate=damp(v.yawRate||0,clamp(desired,-grip,grip),7,dt);
+ // Smooth tire saturation rather than an abrupt yaw clamp. Scrubbing tires
+ // lose speed, allowing a held turn to tighten instead of staying on one radius.
+ v.gripUsage=Math.abs(desired)/Math.max(grip,.001);
+ const targetYaw=grip*Math.tanh(desired/Math.max(grip,.001));
+ v.yawRate=damp(v.yawRate||0,targetYaw,11,dt);
+ const scrub=Math.min(5.5,Math.max(0,v.gripUsage-1)*1.5);
+ v.speed=Math.sign(v.speed)*Math.max(0,Math.abs(v.speed)-scrub*dt);
  v.heading+=v.yawRate*dt;
  v.knockX=damp(v.knockX||0,0,5,dt);v.knockZ=damp(v.knockZ||0,0,5,dt);
  v.lateral=Math.sin(v.heading)*v.speed+v.knockX;

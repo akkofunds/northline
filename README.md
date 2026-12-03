@@ -46,3 +46,13 @@ Removed chassis roll/pitch from the exterior model. Increased front-wheel steeri
 Collision detection now uses oriented car rectangles with overlap separation and closing-speed impulses rather than axis-aligned proximity and a fixed 60% speed cut. Angled barrier contact accounts for the full car footprint. Traffic impacts can slow host-authoritative traffic. Physics updates subdivide frames to at most 1/120 second to reduce tunneling. This is a simplified planar collision model, without deformation or full suspension simulation.
 
 Five automated suites pass. Browser checked reverse, steering, model loading and a single barrier impact. This revision has not been multiplayer-tested.
+
+## World build 08
+
+B recovers a stuck car into the clearest lane without resetting progress or crashes. Holding throttle while pinned at low speed also triggers recovery. Traffic now spawns ahead and behind, varies paint/lane/speed/spacing, and accelerates back toward cruising speed after impacts. Traffic still uses the supplied rally model; other multiplayer drivers now use BMW models with independent wheel animation and smoothed heading.
+
+New runs generate seeded smooth road bends and varied downtown, park/waterfront, warehouse and uptown districts. Building setbacks, foliage, loading areas, parked vehicles and crossings add variation. Host packets share the road seed with joining clients.
+
+Graphics presets: Low-end / Chromebook, Balanced, High. Low-end disables shadows and live mirrors, reduces scenery range/density and solo traffic to 12, and adapts render resolution toward a 60 FPS target. FPS is shown in the HUD. Multiplayer traffic remains host-controlled. There is no guaranteed 60 FPS minimum on untested Chromebook hardware.
+
+Steering uses smooth grip saturation and tire scrub speed loss. This remains simplified planar physics. Eight automated test suites pass. Browser verified low/high settings, randomized runs, manual recovery retaining crash count, and two local multiplayer clients sharing a seed and rendering a remote BMW. Internet multiplayer and actual Chromebook performance remain unverified.
