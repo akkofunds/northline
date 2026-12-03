@@ -3,3 +3,5 @@
 #performance{display:block;font-size:10px;letter-spacing:.04em;margin-top:8px;color:#b3c3c9}.telemetry-bottom{flex-wrap:wrap;gap:8px}#performance{order:3;flex-basis:100%}
 
 .pause-graphics{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 0;color:#e7ecef}.pause-graphics select{max-width:70%;padding:10px;background:#172127;color:#fff;border:1px solid #53606a;border-radius:4px}
+
+#server-list{display:grid;gap:6px;margin:8px 0;max-height:180px;overflow:auto}#server-list button{text-align:left}summary{cursor:pointer;padding:12px 0}#tab-convoy{max-height:50vh;overflow:auto;padding-right:8px}

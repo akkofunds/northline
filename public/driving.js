@@ -10,14 +10,17 @@ export function stepVehicle(v,input,dt){
  else v.speed=clamp(v.speed+(engine-drag-brake*13.2-(input.handbrake?6:0))*dt,0,86);
  v.acceleration=damp(v.acceleration,(v.speed-old)/Math.max(dt,.001),5,dt);
  // Bicycle steering: centering the wheels stops turning, it never resets heading.
- const maxSteer=.65; // Full mechanical steering travel, independent of speed.
- v.steer=damp(v.steer,clamp(input.steer,-1,1)*maxSteer,input.steer?12:9,dt);
+ const maxSteer=.65, velocity=Math.abs(v.speed);
+ // Keep the visible wheel angle consistent with the useful tire steering range.
+ const lateralGrip=input.handbrake?7:input.assisted?19:13;
+ const gripAngle=Math.atan(lateralGrip*2.82/Math.max(velocity*velocity,1));
+ const usableAngle=Math.min(maxSteer,gripAngle);
+ v.steer=damp(v.steer,clamp(input.steer,-1,1)*usableAngle,input.steer?16:12,dt);
  const desired=v.speed/2.82*Math.tan(v.steer);
- const grip=(input.handbrake?5.5:input.assisted?11.5:10.5)/Math.max(Math.abs(v.speed),1);
- // Tire grip limits cornering force, not steering-wheel travel.
+ const grip=lateralGrip/Math.max(velocity,1);
  v.gripUsage=Math.abs(desired)/Math.max(grip,.001);
- const targetYaw=grip*Math.tanh(desired/Math.max(grip,.001));
- v.yawRate=damp(v.yawRate||0,targetYaw,18,dt);
+ const targetYaw=clamp(desired,-grip,grip);
+ v.yawRate=damp(v.yawRate||0,targetYaw,22,dt);
  const lateralAcceleration=Math.abs(v.yawRate*v.speed);
  const scrub=Math.min(.65,lateralAcceleration*.045);
  v.speed=Math.sign(v.speed)*Math.max(0,Math.abs(v.speed)-scrub*dt);
