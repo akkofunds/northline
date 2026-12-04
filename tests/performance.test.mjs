@@ -1,4 +1,16 @@
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import {QUALITY} from '../public/performance.js';
-assert(QUALITY.low.chunks<QUALITY.high.chunks);assert.equal(QUALITY.low.shadows,false);assert.equal(QUALITY.low.mirror,false);assert.equal(QUALITY.low.pixelRatio,1);assert.equal(QUALITY.low.minRatio,1);assert.equal(QUALITY.low.traffic,QUALITY.high.traffic);
-console.log('PASS: low graphics stays full-size and does not reduce traffic density.');
+import { QUALITY, DENSITY } from '../public/performance.js';
+
+test('Chromebook presets: no shadows, 1x pixels, shorter fog, same traffic', () => {
+  for (const q of ['low', 'balanced']) {
+    assert.equal(QUALITY[q].shadows, false);
+    assert.equal(QUALITY[q].pixelRatio, 1);
+    assert.equal(QUALITY[q].carKind, 'lambert');
+  }
+  assert(QUALITY.low.fogFar < QUALITY.balanced.fogFar && QUALITY.balanced.fogFar < QUALITY.high.fogFar);
+  assert(QUALITY.low.detail < QUALITY.high.detail);
+  assert(QUALITY.low.trafficRange <= QUALITY.low.fogFar);
+  assert.equal(QUALITY.low.density, QUALITY.high.density, 'graphics never thin out the traffic');
+  assert(DENSITY.light < DENSITY.busy && DENSITY.busy < DENSITY.heavy);
+});
