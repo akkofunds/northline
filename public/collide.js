@@ -131,7 +131,9 @@ function circleHit(car, c, contacts, id) {
 // Resolve all static contacts for the player car; returns [{id, impact}].
 export function collideStatic(car, sHint) {
   const contacts = [];
-  for (const corner of carCorners(car)) {
+  for (let k = 0; k < 4; k++) {
+    // Corners are recomputed after every push, so one push is never applied twice.
+    const corner = carCorners(car)[k];
     const push = boundaryPush(corner.x, corner.z, sHint);
     if (push && push.depth > 0) contacts.push({ id: 'barrier', impact: applyContact(car, corner.x, corner.z, push.nx, push.nz, push.depth, null, .2, .3) });
   }

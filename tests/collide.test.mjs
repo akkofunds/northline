@@ -61,3 +61,23 @@ test('the Sachse Meet: spawn in the lot, a clear way out, connector to the front
   const mid = CONNECTOR[Math.floor(CONNECTOR.length / 2)];
   assert(connectorOutside(mid.x, mid.z).depth < 0);
 });
+
+test('a car far outside its carriageway is brought back without blowing up', () => {
+  const c = carAt(21050, -10.3, Math.PI);
+  let s = 21050;
+  for (let i = 0; i < 240; i++) {
+    collideStatic(c, s);
+    const p = frame.project(c.x, c.z, s); s = p.s;
+    assert(Number.isFinite(c.x) && Number.isFinite(c.z) && Math.abs(p.d) < 30, `step ${i}: d=${p.d}`);
+  }
+  const d = frame.project(c.x, c.z, s).d;
+  assert(d > XS.barrier - .05 && d < XS.inner + 2, `settles beside the barrier (d=${d.toFixed(2)})`);
+});
+
+test('scraping the barrier pushes out by the overlap, not several times over', () => {
+  const c = carAt(40000, 1.0, 0);
+  const d0 = frame.project(c.x, c.z, 40000).d;
+  collideStatic(c, 40000);
+  const d1 = frame.project(c.x, c.z, 40000).d;
+  assert(d1 - d0 > .2 && d1 - d0 < .45, `pushed ${(d1 - d0).toFixed(3)} m`);
+});

@@ -255,7 +255,8 @@ export function applyContact(car, px, pz, nx, nz, depth, other = null, restituti
   const relx = cvx - ovx, relz = cvz - ovz;
   const vn = relx * nx + relz * nz;
   // Positional correction first.
-  const push = other ? depth * (other.mass / (m + other.mass)) : depth;
+  // Deep overlaps resolve over a few steps instead of one big jump.
+  const push = Math.min(.5, other ? depth * (other.mass / (m + other.mass)) : depth);
   car.x += nx * (push + .002); car.z += nz * (push + .002);
   if (vn >= 0) return 0;
   const rn = rx * nz - rz * nx;

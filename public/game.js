@@ -258,7 +258,12 @@ function physicsStep(h, input) {
   frame.project(car.x, car.z, sHint, 80, proj); sHint = proj.s; playerD = proj.d;
   for (const c of collideStatic(car, sHint)) contacts.push(c);
   if (recoveryGrace <= 0) trafficContacts();
-  odometer += Math.hypot(car.x - before.x, car.z - before.z);
+  // Safety net: a non-finite state would poison everything; put the car back on the road.
+  if (!Number.isFinite(car.x + car.z + car.u + car.v + car.r + car.heading)) {
+    const p = frame.toWorld(Number.isFinite(sHint) ? sHint : 0, laneD(0, 1));
+    placeCar(p.x, p.z, frame.at(Number.isFinite(sHint) ? sHint : 0).heading); return;
+  }
+  odometer += Math.min(10, Math.hypot(car.x - before.x, car.z - before.z));
 }
 function trafficContacts() {
   me.x = car.x; me.z = car.z; me.heading = car.heading;
@@ -277,9 +282,9 @@ function trafficContacts() {
     const latV = ((ov.jx || 0) * a.nx + (ov.jz || 0) * a.nz) / mass;
     const push = -(hit.nx * a.nx + hit.nz * a.nz) * hit.depth * CAR.mass / (CAR.mass + mass);
     const lateral = clamp(push + latV * .2, -1.2, 1.2);
+    if (!convoy.serverToken && (!convoy.snapshot || convoy.isHost)) { traffic.hit(t.id, along, lateral); continue; }
     if (convoy.serverToken) pendingHits.push([t.id, +along.toFixed(2), +lateral.toFixed(2)]);
-    else if (!convoy.snapshot || convoy.isHost) traffic.hit(t.id, along, lateral);
-    t.v = Math.max(0, t.v + along); t.d += lateral;
+    t.v = Math.max(0, t.v + along); t.d += lateral; // local prediction until the next snapshot
   }
 }
 
@@ -519,7 +524,8 @@ window.gameDiagnostics = () => ({
 });
 const debug = { freeze: false, top: 0 };
 window.gameDebug = Object.assign(debug, {
-  warpTo, toMeet, placeCar, keys, world, traffic, frame, orbit, env, camera, get car() { return car; },
+  warpTo, toMeet, placeCar, keys, world, traffic, frame, orbit, env, camera,
   // Put the car at (s, d) facing along the road (dir from the sign of d).
   view(s, d, yawOffset = 0, mode = 2) { const p = frame.toWorld(s, d), h = frame.at(s).heading + (d < 0 ? Math.PI : 0); placeCar(p.x, p.z, h); orbit.yaw = yawOffset; orbit.last = performance.now() + 1e9; camMode = mode; world.update(origin, sHint, 0, true); },
-});
+});Object.defineProperty(debug, 'car', { get: () => car }); // live, not a copy
+
