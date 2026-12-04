@@ -17,6 +17,6 @@ http.createServer(async(req,res)=>{try{
  return json(res,result.status||200,result);
  }
  let file=path.resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}
- fs.readFile(file,(e,b)=>{if(e){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','mjs':'text/javascript','css':'text/css','glb':'model/gltf-binary','hdr':'application/octet-stream','json':'application/json','png':'image/png','txt':'text/plain'})[file.split('.').pop()]||'application/octet-stream');res.setHeader('Cache-Control','no-cache');res.end(b);});
+ fs.readFile(file,(e,b)=>{if(e){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css','glb':'model/gltf-binary'})[file.split('.').pop()]||'application/octet-stream');res.setHeader('Cache-Control','no-cache');res.end(b);});
  }catch{json(res,400,{error:'Invalid request'});}}).listen(Number(process.env.PORT)||4173,process.env.HOST||'127.0.0.1',()=>console.log('http://127.0.0.1:'+(process.env.PORT||4173)));
 })();
