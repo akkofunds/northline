@@ -1,0 +1,9 @@
+import * as THREE from './assets/three.module.js';
+// Extract only the supplied model's steering-wheel triangles, in car coordinates.
+export function rigCockpit(model,player){
+ player.updateMatrixWorld(true);const inverse=player.matrixWorld.clone().invert(),wheel=new THREE.Group();wheel.name='BMW steering wheel';wheel.position.set(-.355,.828,-.298);player.add(wheel);const meshes=[];model.traverse(o=>{if(o.isMesh)meshes.push(o);});let triangles=0;
+ for(const mesh of meshes){const baked=mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)),p=baked.attributes.position,idx=baked.index,selected=[],remaining=[];const count=idx?idx.count:p.count;for(let i=0;i<count;i+=3){const ids=[0,1,2].map(j=>idx?idx.getX(i+j):i+j);const inside=ids.every(k=>p.getX(k)>-.54&&p.getX(k)<-.17&&p.getY(k)>.66&&p.getY(k)<1.001&&p.getZ(k)>-.386&&p.getZ(k)<-.2);(inside?selected:remaining).push(...ids);}if(selected.length){const geo=baked.clone();geo.setIndex(selected);const compact=geo.toNonIndexed();geo.dispose();compact.translate(.355,-.828,.298);compact.computeBoundingSphere();const part=new THREE.Mesh(compact,mesh.material);part.castShadow=true;wheel.add(part);mesh.geometry=mesh.geometry.clone();mesh.geometry.setIndex(remaining);triangles+=selected.length/3;}baked.dispose();}
+ if(triangles<500)throw Error('BMW steering wheel geometry not found');
+ const glazing=new Map();model.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material])if(/^(glasswindshiled|glass)$/.test(m.name)&&!glazing.has(m))glazing.set(m,m.opacity);});let inside=false;
+ const axis=new THREE.Vector3(0,.32,.948).normalize();return {wheel,triangles,setView(active){if(active===inside)return;inside=active;for(const [material,opacity] of glazing)material.opacity=active?.06:opacity;},update(steer){wheel.quaternion.setFromAxisAngle(axis,-steer*12);}};
+}

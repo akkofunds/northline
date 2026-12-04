@@ -22,13 +22,3 @@ export function terrain(scene){
  if(x>65)y=-1.5-Math.min(4,(x-65)/15);p.setXYZ(i,x,y,z);const color=new THREE.Color();color.setHSL(.21+Math.sin(x*.01+z*.02)*.015,.17,y>65?.2:.15+Math.sin(x*.04+z*.05)*.02);colors.push(color.r,color.g,color.b);}
  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));mesh.receiveShadow=true;scene.add(mesh);
 }
-export function cockpit(camera){
- const root=new THREE.Group();camera.add(root);const material=new THREE.MeshStandardMaterial({color:'#161a20',roughness:.92}),trim=new THREE.MeshStandardMaterial({color:'#33383e',roughness:.4,metalness:.6});
- function box(x,y,z,w,h,d,m=material){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);root.add(o);return o;}
- box(.22,-.59,-.8,2,.3,.65);box(.22,-.39,-1.04,2,.15,.19);box(-.75,-.12,-.85,.075,.95,.08);box(1.05,-.12,-.85,.075,.95,.08);box(.17,.36,-.85,1.86,.08,.08);box(.1,.22,-.86,.3,.095,.045,trim);const mirrorTarget=new THREE.WebGLRenderTarget(384,128);const mirror=new THREE.Mesh(new THREE.PlaneGeometry(.28,.082),new THREE.MeshBasicMaterial({map:mirrorTarget.texture}));mirror.position.set(.1,.22,-.832);root.add(mirror);const rearCamera=new THREE.PerspectiveCamera(55,3,.1,1200);
- const wheel=new THREE.Group();wheel.position.set(-.08,-.47,-.49);const ring=new THREE.Mesh(new THREE.TorusGeometry(.235,.025,10,40),material);wheel.add(ring);for(let a of [0,Math.PI,Math.PI*1.5]){let spoke=new THREE.Mesh(new THREE.BoxGeometry(.19,.027,.025),trim);spoke.position.set(Math.cos(a)*.11,Math.sin(a)*.11,0);spoke.rotation.z=a;wheel.add(spoke);}const hub=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.04,24),material);hub.rotation.x=Math.PI/2;wheel.add(hub);root.add(wheel);
- const c=document.createElement('canvas');c.width=512;c.height=160;const ctx=c.getContext('2d'),tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const panel=box(-.08,-.365,-.805,.45,.14,.015,new THREE.MeshBasicMaterial({map:tex}));
- let last=-1;return {root,wheel,mirrorTarget,rearCamera,update(v){wheel.rotation.z=-v.steer*3.3;let speed=Math.round(v.speed*3.6);if(speed===last)return;last=speed;ctx.fillStyle='#080e15';ctx.fillRect(0,0,512,160);ctx.fillStyle='#eaeeee';ctx.textAlign='center';ctx.font='62px monospace';ctx.fillText(speed,256,96);ctx.font='21px monospace';ctx.fillStyle='#9daeb6';ctx.fillText('km/h',256,130);ctx.fillStyle='#f2614e';ctx.font='56px monospace';ctx.fillText(v.gear,430,96);for(let i=0;i<24;i++){ctx.fillStyle=i<v.rpm/300?'#ef6946':'#25333c';ctx.fillRect(25+i*19,13,14,8);}tex.needsUpdate=true;}};
-}
-
-

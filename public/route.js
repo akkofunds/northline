@@ -16,6 +16,6 @@ export const roadHeading=s=>Math.atan(roadSlope(s));
 export function roadPoint(s,x=0){const angle=s/LOOP_RADIUS,r=LOOP_RADIUS-roadX(s)-x;return {x:LOOP_RADIUS-r*Math.cos(angle),z:-r*Math.sin(angle)};}
 export function relativePoint(s,x,origin){const p=roadPoint(s,x),o=roadPoint(origin),a=origin/LOOP_RADIUS,dx=p.x-o.x,dz=p.z-o.z;return {x:dx*Math.cos(a)+dz*Math.sin(a),z:-dx*Math.sin(a)+dz*Math.cos(a)};}
 export function rampCenter(s){s=wrapDistance(s);const t=Math.max(0,Math.min(1,s/420));return 6+22*(1-t*t*(3-2*t));}
-export function rampBounds(s,x){s=wrapDistance(s);const c=rampCenter(s);return s<330&&x>10?{left:c-2.8,right:c+2.8}:{left:-8.7,right:s<420?Math.max(8.7,c+2.8):8.7};}
+export function rampBounds(s,x){s=wrapDistance(s);const c=rampCenter(s);return s<285&&x>10?{left:c-2.8,right:c+2.8}:{left:-8.7,right:s<420?Math.max(8.7,c+2.8):8.7};}
 
 export function rampSlope(s){const t=Math.max(0,Math.min(1,wrapDistance(s)/420));return -132*t*(1-t)/420;}

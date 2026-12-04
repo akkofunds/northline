@@ -2,7 +2,7 @@ import {rampCenter} from './public/route.js';
 import {randomUUID} from 'node:crypto';
 import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic} from './public/circuit-traffic.js';
 export function createRooms(clock=()=>Date.now()){
- const rooms=Array.from({length:3},(_,i)=>({id:'dallas-'+(i+1),name:['Dallas · Downtown','Dallas · Trinity','Dallas · Night runners'][i],seed:38127+i*933,players:new Map(),traffic:createCircuitTraffic(38127+i*933)}));
+ const rooms=Array.from({length:3},(_,i)=>({id:'northline-'+(i+1),name:['Northline · Downtown','Northline · Riverside','Northline · Night runners'][i],seed:38127+i*933,players:new Map(),traffic:createCircuitTraffic(38127+i*933)}));
  const sessions=new Map();
  function clean(){for(const [token,s] of sessions)if(clock()-s.player.seen>10000){s.room.players.delete(token);sessions.delete(token);}}
  return {
