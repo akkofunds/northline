@@ -118,7 +118,14 @@ export function speedLimitAt(s) { return lastBefore(MAP.speed, wrap(s)).mph; }
 export function placeAt(s) { return lastBefore(MAP.places, wrap(s)).name; }
 // Cross streets. The Sachse Meet interchange replaces the street at s = 0.
 export const crossings = MAP.crossings.map(([s, angle, name, rank, over]) => ({ s, angle, name, rank, over: !!over, bridge: !!over || rank >= 4 }))
-  .filter(c => Math.abs(loopDelta(c.s, MEET.junction)) > 300);
+  .filter(c => Math.abs(loopDelta(c.s, MEET.junction)) > 300)
+  // Over a tight interchange curve a straight overpass would cut across the
+  // freeway's own ramps; those crossings are interchange ramps in reality.
+  .filter(c => !c.bridge || turnAcross(c.s, 200) < .8);
+function turnAcross(s, half) {
+  const h0 = frame.at(s - half).heading, h1 = frame.at(s + half).heading;
+  return Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)));
+}
 export const places = MAP.places;
 export const roads = MAP.roads;
 export const ATTRIBUTION = 'Map data © OpenStreetMap contributors (ODbL)';

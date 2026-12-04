@@ -44,7 +44,7 @@ export function simplifyBMW(model, { cell = .006, dropInterior = false, aggressi
     const tri = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
     before += tri;
     if (/EngineA/.test(names) || (dropInterior && /InteriorA/.test(names))) { remove.push(o); return; }
-    if (tri < 2500 || /glass|Paint|Coloured|LightA/.test(names)) { after += tri; return; }
+    if (tri < 2500 || /glass|Paint|Coloured|LightA/.test(names)) { after += tri; if (tri >= 2500) stats.push([names.slice(-28), tri, tri, 0]); return; }
     o.getWorldScale(worldScale);
     const local = cell / Math.max(1e-6, (Math.abs(worldScale.x) + Math.abs(worldScale.y) + Math.abs(worldScale.z)) / 3);
     // Wheels (tyre tread, rim, brake disc) are dense and nearly untextured.

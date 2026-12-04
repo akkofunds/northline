@@ -555,25 +555,31 @@ function scenery(B) {
 }
 
 // ---------- Chunk assembly ----------
-export function buildChunk(index, mats, detail = 1, shadows = false) {
-  const B = new ChunkBuilder(index, detail);
-  corridor(B);
-  for (const sp of SPECS) if (sp.c.s >= B.s0 && sp.c.s < B.s1) crossingGeo(B, sp);
-  signStructures(B);
-  scenery(B);
+// A chunk is built in steps so the work can be spread over several frames
+// (a slow Chromebook CPU then never drops a frame while the world streams in).
+export function* chunkJob(index, mats, detail = 1, shadows = false) {
+  const B = new ChunkBuilder(index, detail); yield;
+  corridor(B); yield;
+  for (const sp of SPECS) if (sp.c.s >= B.s0 && sp.c.s < B.s1) { crossingGeo(B, sp); yield; }
+  signStructures(B); yield;
+  scenery(B); yield;
   const group = new THREE.Group();
   const add = (b, mat, cast) => {
     if (b.empty) return null;
     const m = new THREE.Mesh(b.geometry(), mat); m.matrixAutoUpdate = false; m.receiveShadow = shadows; m.castShadow = shadows && cast;
     group.add(m); return m;
   };
-  const signs = signMesh(B, B.signs);
+  const signs = signMesh(B, B.signs); yield;
   add(B.road, mats.asphalt, false); add(B.mark, mats.marking, false); add(B.props, mats.props, true); add(B.bld, mats.building, true);
   if (signs) { signs.matrixAutoUpdate = false; signs.castShadow = shadows; group.add(signs); }
   return {
     index, group, ox: B.ox, oz: B.oz,
     dispose() { group.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o === signs) { o.material.map.dispose(); o.material.dispose(); } } }); },
   };
+}
+export function buildChunk(index, mats, detail = 1, shadows = false) {
+  const job = chunkJob(index, mats, detail, shadows);
+  for (;;) { const r = job.next(); if (r.done) return r.value; }
 }
 
 // ---------- The Sachse Meet ----------
@@ -655,7 +661,7 @@ export class World {
     this.range = range; this.detail = detail; this.shadows = shadows;
     if (rebuild) this.clear();
   }
-  clear() { for (const c of this.chunks.values()) { this.root.remove(c.group); c.dispose(); } this.chunks.clear(); }
+  clear() { this.job = null; for (const c of this.chunks.values()) { this.root.remove(c.group); c.dispose(); } this.chunks.clear(); }
   wanted(s) {
     const ci = Math.floor(wrap(s) / CHUNK), reach = Math.ceil((this.range + 120) / CHUNK), out = [];
     for (let k = 0; k <= reach; k++) for (const sgn of k ? [1, -1] : [1]) out.push(((ci + sgn * k) % CHUNK_COUNT + CHUNK_COUNT) % CHUNK_COUNT);
@@ -665,12 +671,19 @@ export class World {
   update(origin, s, budgetMs = 3, force = false) {
     const want = this.wanted(s);
     const t0 = performance.now();
-    for (const i of want) {
-      if (this.chunks.has(i)) continue;
-      if (!force && performance.now() - t0 > budgetMs) break;
-      const c = buildChunk(i, this.mats, this.detail, this.shadows);
-      this.chunks.set(i, c); this.root.add(c.group);
-      if (!force) break; // at most one chunk per frame keeps frame times flat
+    if (this.job && !want.includes(this.job.index)) this.job = null; // warped away
+    for (;;) {
+      if (!this.job) {
+        const i = want.find(k => !this.chunks.has(k));
+        if (i === undefined) break;
+        this.job = { index: i, steps: chunkJob(i, this.mats, this.detail, this.shadows) };
+      }
+      // Run build steps until the frame's budget is spent (always at least one).
+      let r;
+      do r = this.job.steps.next(); while (!r.done && (force || performance.now() - t0 < budgetMs));
+      if (!r.done) break;
+      this.chunks.set(this.job.index, r.value); this.root.add(r.value.group); this.job = null;
+      if (!force && performance.now() - t0 > budgetMs * .5) break;
     }
     this.buildMs = performance.now() - t0;
     const reach = Math.ceil((this.range + 120) / CHUNK) + 2;

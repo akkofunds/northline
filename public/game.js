@@ -119,11 +119,14 @@ $('warp').replaceChildren(...[new Option('Choose a town…', '')], ...WARPS.map(
 
 // ---------- Spawning, recovery and teleports ----------
 function placeCar(x, z, heading, speed = 0) {
-  const keepGear = car.gear;
-  car = createCar(x, z, heading); car.u = speed; if (speed > 5) car.gear = Math.max(1, Math.min(6, keepGear));
+  car = createCar(x, z, heading); car.u = speed;
+  // Start in the gear the automatic would pick at that speed.
+  const rpmIn = g => speed / CAR.wheelRadius * CAR.gears[g - 1] * CAR.final * 60 / (2 * Math.PI);
+  while (car.gear < 6 && rpmIn(car.gear) > 4200) car.gear++;
   sHint = frame.project(x, z, null, 0, proj).s; playerD = proj.d;
   origin.x = x; origin.z = z; recoveryGrace = 2; stuckTime = 0; passState.clear();
   camYaw = heading;
+  world.update(origin, sHint, 0, true); // never arrive on unbuilt road
 }
 function toMeet() { placeCar(SPAWN.x, SPAWN.z, SPAWN.heading); notice('Sachse Meet · take the road out to the frontage road, then the ramp onto PGBT West'); }
 function warpTo(i) {
@@ -516,7 +519,7 @@ window.gameDiagnostics = () => ({
 });
 const debug = { freeze: false, top: 0 };
 window.gameDebug = Object.assign(debug, {
-  warpTo, toMeet, placeCar, keys, world, traffic, frame, orbit, get car() { return car; },
+  warpTo, toMeet, placeCar, keys, world, traffic, frame, orbit, env, camera, get car() { return car; },
   // Put the car at (s, d) facing along the road (dir from the sign of d).
   view(s, d, yawOffset = 0, mode = 2) { const p = frame.toWorld(s, d), h = frame.at(s).heading + (d < 0 ? Math.PI : 0); placeCar(p.x, p.z, h); orbit.yaw = yawOffset; orbit.last = performance.now() + 1e9; camMode = mode; world.update(origin, sHint, 0, true); },
 });

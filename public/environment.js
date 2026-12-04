@@ -61,7 +61,9 @@ export class Environment {
     this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -.0004; this.sun.shadow.normalBias = .02;
     Object.assign(this.sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 220 });
     this.grass = grassTexture(); this.tile = 28; this.size = 3000;
-    const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
+    // A grid, not one huge quad: big triangles lose depth precision near the
+    // camera and the grass could show through the asphalt.
+    const g = new THREE.PlaneGeometry(1, 1, 60, 60); g.rotateX(-Math.PI / 2);
     this.ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.grass, polygonOffset: true, polygonOffsetFactor: 3, polygonOffsetUnits: 6 }));
     this.ground.scale.set(this.size, 1, this.size); this.grass.repeat.set(this.size / this.tile, this.size / this.tile);
     this.ground.frustumCulled = false; this.ground.renderOrder = -5;
@@ -89,7 +91,7 @@ export class Environment {
   update(camera, origin, focus) {
     this.sky.position.copy(camera.position);
     const gx = camera.position.x, gz = camera.position.z;
-    this.ground.position.set(gx, -.02, gz);
+    this.ground.position.set(gx, -.05, gz);
     const R = this.size / this.tile, fr = v => v - Math.floor(v);
     this.grass.offset.set(fr((origin.x + gx) / this.tile - R / 2), fr(-(origin.z + gz) / this.tile - R / 2));
     this.sun.position.set(focus.x + this.sunDir.x * 120, this.sunDir.y * 120, focus.z + this.sunDir.z * 120);
