@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {trafficSpawn,recoverVehicle,recoveryLane,stepTrafficFleet,laneX} from '../public/traffic-layout.js';
+import {createVehicle} from '../public/driving.js';
+const traffic=Array.from({length:72},(_,i)=>{const t=trafficSpawn(i,72,()=>.5);return {...t,x:laneX(t.lane),speed:t.cruise};});
+assert.equal(traffic.filter(t=>t.z>0).length,18);assert.equal(traffic.filter(t=>t.z<0).length,54);assert(traffic.filter(t=>t.z<0&&t.z> -150).length>=12);
+const lanes=traffic.map(t=>t.lane);
+for(let n=0;n<7200;n++)stepTrafficFleet(traffic,72,{x:2,forwardSpeed:45},1/120,()=>.5);
+assert.deepEqual(traffic.map(t=>t.lane),lanes);assert(traffic.every(t=>t.x===laneX(t.lane)));assert(traffic.filter(t=>t.z<0&&t.z> -500).length>30);assert(traffic.some(t=>t.z>0));
+const follower=[{lane:1,x:-2,z:20,speed:25,cruise:25},{lane:1,x:-2,z:0,speed:5,cruise:5}];stepTrafficFleet(follower,2,{x:6,forwardSpeed:0},.05,()=>.5);assert(follower[0].speed<25);assert(follower[0].braking);
+const obstacles=[{x:-6,z:2},{x:-2,z:5},{x:2,z:50},{x:6,z:10}];assert.equal(recoveryLane(obstacles),2);
+const v=createVehicle();v.distance=400;v.speed=-5;v.heading=2;v.knockX=7;v.knockZ=3;v.yawRate=.8;recoverVehicle(v,.25,obstacles);assert.equal(v.distance,400);assert.equal(v.x,2);assert.equal(v.heading,.25);assert.equal(v.speed,0);assert.equal(v.knockX+v.knockZ+v.yawRate,0);
+console.log('PASS: dense near traffic, fixed lanes through 60 seconds and recycling, following brakes, and recovery.');
