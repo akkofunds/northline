@@ -1,3 +1,4 @@
+import {importedScenery} from './imported-scenery.js';
 import {alpineLandscape,alpineHeight} from './alpine-terrain.js';
 import {clearRoadFootprint,crossingLayout} from './road-layout.js';
 import {barrierGeometry} from './barrier-geometry.js';
@@ -24,7 +25,7 @@ export function urbanHighway(scene,asphalt){
  const foliageMap=new THREE.CanvasTexture(foliage);foliageMap.colorSpace=THREE.SRGBColorSpace;const leaf=new THREE.MeshStandardMaterial({map:foliageMap,alphaTest:.45,side:THREE.DoubleSide,roughness:1});const bark=new THREE.MeshStandardMaterial({color:'#6e5945',roughness:1});const water=new THREE.MeshStandardMaterial({color:'#426d78',roughness:.2,metalness:.45});const roof=new THREE.MeshStandardMaterial({color:'#899398',roughness:.7});
  // A single instanced forest batch covers the lower mountain slopes around the basin.
  const distantForest=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),leaf,1800),treePose=new THREE.Object3D();
- for(let i=0;i<900;i++){const a=i*2.399963229728653,r=1760+(Math.sin(i*71.7)*.5+.5)*850,h=15+(Math.sin(i*19.3)*.5+.5)*16;for(let j=0;j<2;j++){treePose.position.set(LOOP_RADIUS-r*Math.cos(a),alpineHeight(r,a)+h/2,-r*Math.sin(a));treePose.scale.set(h*.65,h,1);treePose.rotation.y=a+j*Math.PI/2;treePose.updateMatrix();distantForest.setMatrixAt(i*2+j,treePose.matrix);}}root.add(distantForest);
+ for(let i=0;i<900;i++){const a=i*2.399963229728653,r=1760+(Math.sin(i*71.7)*.5+.5)*850,h=15+(Math.sin(i*19.3)*.5+.5)*16;for(let j=0;j<2;j++){treePose.position.set(LOOP_RADIUS-r*Math.cos(a),alpineHeight(r,a)+h/2,-r*Math.sin(a));treePose.scale.set(h*.65,h,1);treePose.rotation.y=a+j*Math.PI/2;treePose.updateMatrix();distantForest.setMatrixAt(i*2+j,treePose.matrix);}}root.add(distantForest);const models=importedScenery(root,map=>{leaf.map=map;leaf.needsUpdate=true;});
  const materials=[concrete,ground,paint,yellow,steel,glass,brick,glow,asphalt];
  function build(index){index=((index%52)+52)%52;const g=new THREE.Group(),buckets=new Map();const start=index*180;const district=Math.floor(hash01(Math.floor(index/3),92)*4);let seed=((index+10000)*7243)^getRouteSeed();const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
  function add(geo,mat){const a=geo.attributes.position;for(let i=0;i<a.count;i++){const st=-a.getZ(i),p=roadPoint(st,a.getX(i)-roadX(st));a.setXYZ(i,p.x,a.getY(i),p.z);}geo.computeVertexNormals();if(!buckets.has(mat))buckets.set(mat,[]);buckets.get(mat).push(geo);}
@@ -50,8 +51,7 @@ export function urbanHighway(scene,asphalt){
  if(index===51||index===0){for(let st=start+12;st<start+180;st+=12){if(st<65||st>9280){for(let x=35;x<=59;x+=3.4)cube(x,.04,st,.10,.025,6,paint);cube(47,.04,st+3,24,.025,.1,paint);}}}
  if(index===51){const st=9318;cube(73,2.3,st,17,4.6,26,brick);cube(63.9,2.2,st,.12,3.4,20,glass);cube(68,4.8,st,24,.35,30,roof);for(const ds of [-13,13])cube(64,2.4,st+ds,.3,4.8,.3,steel);cube(72,5.1,st,15,.3,24,steel);for(const ds of [-19,19]){cube(65,.5,st+ds,4,1,2,concrete);tree(66,st+ds,5);}for(const ds of [-7,0,7]){cube(65,.6,st+ds,1.4,.15,2.4,roof);cube(65,.3,st+ds,.25,.6,.25,steel);cube(63.8,.45,st+ds,.6,.15,2.4,bark);}cube(64,3.9,st, .15,.06,22,glow);}
  // Alpine shoulders: dense fir stands outside the service road and a clear lake view.
- function tree(x,st,h){for(let j=0;j<2;j++){const crown=new THREE.PlaneGeometry(h*.64,h);crown.rotateY(j*Math.PI/2);crown.translate(roadX(st)+x,h/2-.4,-st);add(crown,leaf);}}
- for(let n=0;n<Math.ceil(90*detail);n++){const st=start+5+rnd()*170,side=n%3? -1:1;const x=side<0?-42-rnd()*120:(hasServiceRoad(st)?78:22)+rnd()*18;if(clearRoadFootprint(x,st,5,5,6))tree(x,st,10+rnd()*15);}
+ function tree(){}
  // Rock outcrops are set back from lanes; their silhouettes break up the forest edge.
  for(let n=0;n<Math.ceil(7*detail);n++){const st=start+rnd()*180,x=-65-rnd()*110;const rock=new THREE.IcosahedronGeometry(3+rnd()*6,0);rock.scale(1,.65+rnd(),1.6);rock.rotateY(rnd()*6);rock.translate(roadX(st)+x,1,-st);rock.setIndex(Array.from({length:rock.attributes.position.count},(_,i)=>i));add(rock,concrete);}
   if(index>2&&index%13===7){
@@ -71,5 +71,5 @@ export function urbanHighway(scene,asphalt){
  for(const [material,geos] of buckets){const mesh=new THREE.Mesh(mergeGeometries(geos),material);mesh.receiveShadow=true;mesh.castShadow=material!==asphalt&&material!==ground;g.add(mesh);geos.forEach(x=>x.dispose());}root.add(g);return g;
  }
  function disposeChunk(g){root.remove(g);g.traverse(o=>{if(o.isMesh)o.geometry.dispose();});if(g.userData.sign){g.userData.sign.material.map.dispose();g.userData.sign.material.dispose();}}
- return {quality(p){landscape.quality(p);detail=p.detail;ahead=p.chunks;this.reset();},reset(){for(const g of chunks.values())disposeChunk(g);chunks.clear();},update(distance){landscape.update(performance.now()/1000);const index=Math.floor(distance/180);for(let i=index-2;i<=index+ahead;i++)if(!chunks.has(i))chunks.set(i,build(i));for(const [i,g]of chunks)if(i<index-2||i>index+ahead){disposeChunk(g);chunks.delete(i);}const p=roadPoint(distance),a=distance/LOOP_RADIUS;root.rotation.y=a;root.position.set(-p.x*Math.cos(a)-p.z*Math.sin(a),0,p.x*Math.sin(a)-p.z*Math.cos(a));}};
+ return {quality(p){models.quality(p);landscape.quality(p);detail=p.detail;ahead=p.chunks;this.reset();},reset(){for(const g of chunks.values())disposeChunk(g);chunks.clear();},update(distance){landscape.update(performance.now()/1000);models.update(distance);const index=Math.floor(distance/180);for(let i=index-2;i<=index+ahead;i++)if(!chunks.has(i))chunks.set(i,build(i));for(const [i,g]of chunks)if(i<index-2||i>index+ahead){disposeChunk(g);chunks.delete(i);}const p=roadPoint(distance),a=distance/LOOP_RADIUS;root.rotation.y=a;root.position.set(-p.x*Math.cos(a)-p.z*Math.sin(a),0,p.x*Math.sin(a)-p.z*Math.cos(a));}};
 }

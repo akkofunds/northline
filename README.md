@@ -45,7 +45,7 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-`npm test` runs 21 test files, including actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
+`npm test` runs 22 test files, including actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
 
 Browser checked cockpit visibility and wheel rotation, square/full map modes, and two private-room clients receiving all 900 cars with a remote BMW. Tests cover traffic availability kilometers apart. Actual Chromebook FPS, 20 rendered browser clients and public cross-network deployment remain unverified.
 
@@ -59,3 +59,9 @@ This is an independent browser prototype with simplified bicycle/planar collisio
 - PeerJS 1.5.4: MIT, https://github.com/peers/peerjs
 - Venice Sunset HDR: Poly Haven CC0, https://polyhaven.com/a/venice_sunset
 - Procedural environment: created for this project. Cockpit and steering wheel: supplied BMW geometry.
+
+## Imported scenery assets
+
+User-supplied mountain, tree scene and maple GLBs are prepared as `alpine-mountain.glb`, `alpine-tree.glb` and `alpine-maple.glb` (4.34 MB combined versus 70.15 MB source). The tree scene contributes one extracted tree; its decorative grass/ground meshes are omitted. Maple bark and foliage are merged into two batches; source ground geometry is omitted. Only base-color textures are retained, resized to 1024 pixels for the mountain and 512 for trees. Original files remain unchanged. Run `tools/prepare-scenery.ps1` on Windows to regenerate from Downloads.
+
+Nearby trees use the actual model geometry; distant trees use 256-pixel cutouts rendered from those models on load. Low permits at most 10 full forest trees and 2 full maples, with nearer 45 m detail changes. All 900 traffic cars remain simulated. Source asset licenses were not included with the supplied files.
