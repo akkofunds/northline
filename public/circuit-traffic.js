@@ -1,4 +1,37 @@
 import {LOOP_LENGTH,wrapDistance,loopDelta} from './route.js';
-export function createCircuitTraffic(seed=1){let n=seed>>>0;const rnd=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};return Array.from({length:960},(_,i)=>{const lane=i%4;return {id:i,lane,x:(lane-1.5)*4,distance:Math.floor(i/4)*39+lane*8,speed:20+lane*2,cruise:20+lane*2+rnd()*4,color:Math.floor(rnd()*8),braking:false};});}
-export function stepCircuitTraffic(fleet,players,dt){const next=[];for(let i=0;i<fleet.length;i++){const t=fleet[i],leader=fleet[(i+4)%fleet.length];let gap=wrapDistance(leader.distance-t.distance),leadSpeed=leader.speed;for(const p of players){const d=wrapDistance(p.distance-t.distance);if(Math.abs(p.x-t.x)<2.2&&d<gap){gap=d;leadSpeed=Math.max(0,p.speed*Math.cos(p.heading||0));}}const target=Math.min(t.cruise,Math.max(0,leadSpeed+(gap-8-t.speed*.6)*.7));next.push(t.speed+Math.max(-9*dt,Math.min(2.3*dt,target-t.speed)));t.braking=target<t.speed-.5;}for(let i=0;i<fleet.length;i++){fleet[i].speed=next[i];fleet[i].distance=wrapDistance(fleet[i].distance+next[i]*dt);}}
-export function nearbyTraffic(fleet,distance,count=96){return fleet.map(t=>({...t,z:loopDelta(distance,t.distance)})).filter(t=>t.z<200&&t.z> -900).sort((a,b)=>Math.abs(a.z)-(a.z>0?0:100)-Math.abs(b.z)+(b.z>0?0:100)).slice(0,count);}
+import {TRAFFIC_CONFIG,driverProfile} from './traffic-config.js';
+export const FORWARD_TRAFFIC=TRAFFIC_CONFIG.vehiclesPerDirection,ONCOMING_TRAFFIC=FORWARD_TRAFFIC,TOTAL_TRAFFIC=FORWARD_TRAFFIC+ONCOMING_TRAFFIC;
+export function trafficLane(id){const direction=id<FORWARD_TRAFFIC?1:-1,lane=(direction>0?id:id-FORWARD_TRAFFIC)%4;return {lane,direction,x:direction>0?(lane-1.5)*4:-15-lane*4};}
+function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
+export function createCircuitTraffic(seed=1){const rnd=seeded(seed),fleet=Array.from({length:TOTAL_TRAFFIC},(_,id)=>({id,...trafficLane(id),...driverProfile(rnd),distance:0,speed:0,acceleration:0,targetAcceleration:0,reactionClock:rnd()*.5,age:0,travel:0,generation:0,color:rnd()<.8?Math.floor(rnd()*4):4+Math.floor(rnd()*4),model:rnd()<.2?1:0,braking:false}));
+ for(let direction=0;direction<2;direction++)for(let lane=0;lane<4;lane++){
+  const cars=fleet.filter(t=>t.lane===lane&&t.direction===(direction?-1:1));
+  const weights=cars.map(()=>{const choice=rnd();return choice<.25?30+rnd()*20:choice<.6?60+rnd()*40:120+rnd()*130;});
+  const minimum=24,remaining=LOOP_LENGTH-minimum*cars.length,sum=weights.reduce((a,b)=>a+b,0);let s=rnd()*LOOP_LENGTH;
+  cars.forEach((car,i)=>{car.leaderId=cars[(i+car.direction+cars.length)%cars.length].id;car.distance=wrapDistance(s);s+=minimum+weights[i]/sum*remaining;});
+ }
+ fleet.seed=seed;fleet.accumulator=0;
+ for(const t of fleet){const lead=leaderFor(fleet,t),gap=wrapDistance((lead.distance-t.distance)*t.direction)-4.6;t.speed=Math.min(t.cruise,Math.max(0,(gap-t.minimumGap)/t.headway));}
+ return fleet;
+}
+function leaderFor(fleet,t){return fleet[t.leaderId];}
+function tick(fleet,players,dt){
+ for(const t of fleet){const leader=leaderFor(fleet,t);let gap=wrapDistance((leader.distance-t.distance)*t.direction)-4.6,leadSpeed=leader.speed;
+  for(const p of players){const d=wrapDistance((p.distance-t.distance)*t.direction)-4.6;if(Math.abs(p.x-t.x)<2&&d<gap){gap=d;leadSpeed=Math.max(0,p.speed*Math.cos(p.heading||0)*t.direction);}}
+  t.gap=gap;t.closingSpeed=t.speed-leadSpeed;t.reactionClock-=dt;
+  const stopping=t.speed*t.speed/(2*t.emergencyBrake)-leadSpeed*leadSpeed/(2*t.emergencyBrake),emergency=gap<t.minimumGap+Math.max(0,stopping)+Math.max(0,t.closingSpeed)*.2;
+  if(t.reactionClock<=0||emergency){const desired=t.minimumGap+Math.max(0,t.speed*t.headway+t.speed*t.closingSpeed/(2*Math.sqrt(t.accelerationStrength*t.comfortableBrake)));t.targetAcceleration=t.accelerationStrength*(1-Math.pow(t.speed/t.cruise,4)-Math.pow(desired/Math.max(.5,gap),2));t.targetAcceleration=Math.max(-t.comfortableBrake,Math.min(t.accelerationStrength,t.targetAcceleration));t.reactionClock=t.reactionTime;}
+  if(emergency)t.acceleration=-t.emergencyBrake;
+  else{const response=t.targetAcceleration>=0?t.throttleResponse:t.speedResponse;t.acceleration+=(t.targetAcceleration-t.acceleration)*(1-Math.exp(-dt/response));}
+  t.nextSpeed=Math.max(0,t.speed+t.acceleration*dt);t.braking=t.acceleration<-.3;t.age+=dt;
+ }
+ for(const t of fleet){const travel=(t.speed+t.nextSpeed)*.5*dt;t.speed=t.nextSpeed;t.distance=wrapDistance(t.distance+travel*t.direction);t.travel+=travel;
+  // Reuse a completed lap's unseen driver without teleporting the physical car.
+  // Never change a visible driver's preferred speed or move it to clear a gap.
+  if(players.length&&t.age>240&&t.travel>LOOP_LENGTH&&players.every(p=>Math.abs(loopDelta(p.distance,t.distance))>1400)){
+   const rnd=seeded((fleet.seed||1)^Math.imul(t.id+1,7919)^Math.imul(++t.generation,104729));Object.assign(t,driverProfile(rnd));t.age=0;t.travel=0;t.reactionClock=0;
+  }
+ }
+}
+export function stepCircuitTraffic(fleet,players,dt){fleet.accumulator=(fleet.accumulator||0)+Math.min(.25,Math.max(0,dt));while(fleet.accumulator+1e-9>=TRAFFIC_CONFIG.step){tick(fleet,players,TRAFFIC_CONFIG.step);fleet.accumulator-=TRAFFIC_CONFIG.step;}}
+export function nearbyTraffic(fleet,distance,count=96){return fleet.map(t=>({...t,z:loopDelta(distance,t.distance)})).filter(t=>t.z<TRAFFIC_CONFIG.renderBehind&&t.z> -TRAFFIC_CONFIG.renderAhead).sort((a,b)=>(Math.abs(a.z)-(a.z<0?100:0))-(Math.abs(b.z)-(b.z<0?100:0))).slice(0,count);}

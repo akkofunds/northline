@@ -1,0 +1,14 @@
+# Hosts the game and its room API together; static Vercel hosting cannot run rooms.
+services:
+  - type: web
+    name: northline
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/rooms
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_ENV
+        value: production
