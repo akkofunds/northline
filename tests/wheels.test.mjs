@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../public/assets/three.module.js';
+import {rigCockpit} from '../public/bmw-cockpit.js';
 import {rigBMW,cloneBMW} from '../public/wheels.js';
 
 // Load actual model geometry without requiring browser image decoding.
@@ -34,3 +35,5 @@ rig.update(0,-.2);assert(inside.steer.rotation.y>0);
 console.log('PASS: real BMW geometry yields four centered hubs; distance/radius wheel spin; front-only steering with a tighter inside wheel; stationary wheels stop; steering centers and reverses.');
 
 const remote=cloneBMW(player);assert.equal(remote.rig.wheels.length,4);assert.equal(remote.model.rotation.y,0);const localAngle=rig.wheels[0].angle;remote.rig.update(2,.3);assert.equal(rig.wheels[0].angle,localAngle);assert.notEqual(remote.rig.wheels[0].spin,rig.wheels[0].spin);assert(remote.model.children[0].quaternion.angleTo(model.quaternion)<1e-6);console.log('PASS: remote BMW retains model orientation and independent animated wheels.');
+
+const cabin=rigCockpit(model,player);assert.equal(cabin.triangles,7373,"Complete wheel includes coloured trim, rim, hub, badge and buttons");cabin.update(.3);const right=cabin.wheel.quaternion.clone();cabin.update(-.3);assert(!cabin.wheel.quaternion.equals(right));cabin.update(0);assert(Math.abs(cabin.wheel.quaternion.w-1)<1e-9);console.log('PASS original BMW steering wheel extraction, left/right animation and centering');

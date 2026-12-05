@@ -1,0 +1,15 @@
+import {TOTAL_TRAFFIC} from '../public/circuit-traffic.js';
+import {TRAFFIC_CONFIG} from '../public/traffic-config.js';
+import assert from 'node:assert/strict';
+import {createCircuitTraffic} from '../public/circuit-traffic.js';
+globalThis.addEventListener=()=>{};
+const {Convoy}=await import('../public/multiplayer.js');
+const host=new Convoy(()=>{},()=>{}),client=new Convoy(()=>{},()=>{}),packets=[];
+host.peer={id:'host'};host.isHost=true;host.code='test-room';host.links.set('client',{open:true,send:packet=>packets.push(JSON.parse(JSON.stringify(packet)))});
+host.tick(1000,{seed:42,x:2,distance:100,speed:0,heading:0,steer:0,score:0},createCircuitTraffic(42));
+assert.equal(packets.filter(p=>p.type==='fleet').length,Math.ceil(TOTAL_TRAFFIC/TRAFFIC_CONFIG.packetSize));for(const packet of packets)assert(Buffer.byteLength(JSON.stringify(packet))<16000,'Each JSON packet fits the private transport');
+const handlers={};client.peer={id:'client'};client.attach({on:(name,fn)=>handlers[name]=fn},'test-room');
+for(const p of packets)handlers.data(p);
+assert.equal(client.snapshot.fleet.length,TOTAL_TRAFFIC);assert.equal(client.players.get('host').distance,100);
+host.tick(1101,{seed:42,x:2,distance:110,speed:0,heading:0,steer:0,score:0},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.snapshot.fleet.length,TOTAL_TRAFFIC);assert.equal(client.players.get('host').distance,110);
+console.log('PASS actual Convoy protocol: bounded packet size, all shared cars reassembled, player updates retain the shared fleet');

@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import * as THREE from '../public/assets/three.module.js';
+import {clusterGeometry} from '../public/geometry-lod.js';
+import {modelGeometry} from './model-fixture.mjs';
+const model=modelGeometry(new URL('../public/assets/rally.glb',import.meta.url));
+const remove=[];model.traverse(o=>{if(/^Collision/.test(o.name))remove.push(o);});remove.forEach(o=>o.removeFromParent());
+const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());model.scale.multiplyScalar(4.5/size.z);model.updateMatrixWorld(true);
+let full=0,far=0;model.traverse(o=>{if(!o.isMesh)return;const baked=o.geometry.clone().applyMatrix4(o.matrixWorld),lod=clusterGeometry(baked,.19,true);full+=(baked.index?.count||baked.attributes.position.count)/3;far+=lod.index.count/3;for(const index of lod.index.array)assert(index<lod.attributes.position.count);for(const v of lod.attributes.position.array)assert(Number.isFinite(v));assert(lod.index.count>0);});
+assert(far<full*.2,`Distant traffic must save at least 80% of triangles: ${far}/${full}`);
+console.log(`PASS actual rally LOD: ${full} → ${far} triangles (${Math.round((1-far/full)*100)}% fewer), finite geometry and valid indices`);
