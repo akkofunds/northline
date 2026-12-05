@@ -35,7 +35,7 @@ const asphaltCanvas=document.createElement('canvas');asphaltCanvas.width=asphalt
 const roadmat=new THREE.MeshStandardMaterial({map:roadTex,color:'#858b92',roughness:.96}),white=mat('#d5d6cb'),concrete=mat('#a6a69a'),metal=mat('#88949a',.4,.65),grass=mat('#647448'),trunk=mat('#635445');
 function box(w,h,d,m,parent=scene,x=0,y=0,z=0){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.receiveShadow=true;parent.add(o);return o;}
 function batch(group){const buckets=new Map();for(const o of [...group.children]){if(!o.isMesh||o.isInstancedMesh)continue;o.updateMatrix();const geo=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrix);if(!buckets.has(o.material))buckets.set(o.material,[]);buckets.get(o.material).push(geo);group.remove(o);o.geometry.dispose();}for(const [material,geos] of buckets){const mesh=new THREE.Mesh(mergeGeometries(geos),material);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);geos.forEach(g=>g.dispose());}}
-const city=urbanHighway(scene,roadmat);city.quality(quality);city.update(0);
+const city=urbanHighway(scene,roadmat,renderer);city.quality(quality);city.update(0);
 function makeCar(color,van=false){
  const g=new THREE.Group(),paint=mat(color,.28,.6),glass=mat('#1b2932',.12,.45),tire=mat('#141518');
  function profile(points,width,material){const shape=new THREE.Shape();points.forEach((p,i)=>i?shape.lineTo(...p):shape.moveTo(...p));shape.closePath();const geo=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:true,bevelThickness:.035,bevelSize:.035,bevelSegments:2,steps:1});geo.translate(0,0,-width/2);geo.rotateY(Math.PI/2);const mesh=new THREE.Mesh(geo,material);g.add(mesh);}

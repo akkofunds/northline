@@ -15,15 +15,30 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 
 Start at **Northline Meet**, a parking court with a covered lounge beside the freeway entrance. Follow the service lane and merge left. Near the end of the 9.36 km loop, take the signed right exit to return to the meet and entrance. Crash impacts affect the car but never end the session.
 
-## Alpine environment
+## The Northline map
 
-The city scenery is replaced by a continuous alpine basin: snow-tinted ridges, fir stands, rock outcrops, a lakeside circuit, animated water highlights and low valley mist. The mountain mesh stays below 40,000 triangles and is shared across all nearby road chunks. Road/meet placement and all 900 traffic cars remain unchanged. Low / Sharp uses fewer mist sheets, batched fir geometry, earlier traffic LOD transitions, merged distant BMW materials and reduced exterior geometry while retaining native pixel ratio 1. These are performance optimizations, not a guarantee of 60 FPS on untested Chromebook hardware.
+Northline is a 9.36 km freeway loop around Lake Azur, built for long cruise-and-weave runs at dusk:
+
+- **Freeway:** four 4 m lanes each way with painted shoulders, a concrete median barrier with twin-arm lamps every 48 m, W-beam guardrails on closed verges, and lane lines cut into one trim-sheet texture so they stay crisp at speed.
+- **Signs and gantries:** ten overhead gantries with route, tunnel, lane and exit signs, including the signed right exit back to the meet near the end of the lap.
+- **Tunnels:** Summit Tunnel (420 m) and Glacier Tunnel (540 m) run through the ridge with tiled walls, LED light strips, walkways and concrete portals in rock cuttings. The sun and sky light fade as you drive in and return at the exit.
+- **Overpasses:** four two-lane road bridges cross the freeway on piers outside the carriageway.
+- **Landscape:** the lake (animated ripples, sky reflection and sun glint) on the right, meadows and a lakeside maple row, fir forest and foothills on the left, and a ring of snow-capped mountains on the horizon under a dusk sky with clouds.
+- **Northline Meet:** the parking court with marked bays, a lit lounge with a canopy and neon sign, and floodlight masts beside the entrance.
+
+The road is streamed in 180 m sections built within a small per-frame time budget, with a light full-loop ring drawn everywhere else, so nothing pops in or leaves gaps. Every section draws in two batches (one trim-sheet atlas and one ground texture). The terrain is one 23k-triangle mesh that meets the road edges exactly. Road placement, the meet, collisions and all 900 traffic cars are unchanged.
 
 ## Traffic and graphics
 
 900 persistent cars circulate in fixed lanes (450 per direction; about 12 cars/km/lane), with irregular gaps and groups. Each driver independently samples a preferred speed of 80–130 km/h from the same distribution in every lane, plus individual reaction time, headway, acceleration and braking. Actual speeds respond to slower leaders and players. Rally and BMW traffic use mostly neutral paint. Rally brake lights illuminate the original rear lenses. Press F3 to inspect desired/actual speeds and braking. Nearby cars are selected separately for each driver, so friends kilometers apart still encounter the same shared population. Cars never change lanes. BMW wheels spin by distance traveled and steer about their hubs; the complete original cabin wheel rotates about its column. Dashboard and mirror images are source-model textures, not live instruments/reflections.
 
-Low / Sharp keeps pixel ratio 1 and antialiasing. It reduces scenery range, disables shadows, simplifies the exterior BMW and distant traffic, and skips off-camera traffic instances. Close traffic retains the original model; the far rally LOD uses 2,618 triangles instead of 29,933. Traffic simulation and IDs remain the same across presets. The source BMW cockpit and steering wheel remain detailed inside. The FPS counter reports local performance; 60 FPS on Chromebook hardware has not been verified.
+Low / Sharp keeps pixel ratio 1 and antialiasing (no blur) and changes rendering only:
+
+- No shadows, three road sections of detail ahead, every tree drawn as a camera-facing cutout (one draw call for the whole forest).
+- Traffic uses lighter models sooner: near cars use a welded mesh (a traffic BMW drops from 265k to about 50k triangles), mid-range cars a coarser one, and cars beyond 150 m a 300–600 triangle silhouette. Off-camera cars are skipped.
+- Your own BMW keeps its body, lights and paint, but outside the cockpit the tyres, brakes, axles and cabin use welded meshes and the hidden engine bay is skipped (about 534k → 130k triangles).
+
+On a typical stretch this takes Low from about 1.2 million triangles per frame to about 400k. Traffic count, simulation, IDs and physics are identical on every preset. The source BMW cockpit and steering wheel remain detailed inside. The FPS counter reports local performance; 60 FPS on Chromebook hardware has not been verified here.
 
 Road markings follow curves, barriers have closed ends, and bridge supports stay outside road footprints. R resets only your car and score; joining a different multiplayer world can change the map.
 
@@ -45,7 +60,7 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-`npm test` runs 22 test files, including actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
+`npm test` runs 23 test files, including the freeway scenery (finite sections, a clear driving corridor, crack-free terrain joins, tunnel cover), actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
 
 Browser checked cockpit visibility and wheel rotation, square/full map modes, and two private-room clients receiving all 900 cars with a remote BMW. Tests cover traffic availability kilometers apart. Actual Chromebook FPS, 20 rendered browser clients and public cross-network deployment remain unverified.
 
@@ -58,10 +73,17 @@ This is an independent browser prototype with simplified bicycle/planar collisio
 - Three.js r170: MIT, https://github.com/mrdoob/three.js
 - PeerJS 1.5.4: MIT, https://github.com/peers/peerjs
 - Venice Sunset HDR: Poly Haven CC0, https://polyhaven.com/a/venice_sunset
-- Procedural environment: created for this project. Cockpit and steering wheel: supplied BMW geometry.
+- Procedural freeway, signs, terrain and sky: created for this project. Cockpit and steering wheel: supplied BMW geometry.
 
 ## Imported scenery assets
 
 User-supplied mountain, tree scene and maple GLBs are prepared as `alpine-mountain.glb`, `alpine-tree.glb` and `alpine-maple.glb` (4.34 MB combined versus 70.15 MB source). The tree scene contributes one extracted tree; its decorative grass/ground meshes are omitted. Maple bark and foliage are merged into two batches; source ground geometry is omitted. Only base-color textures are retained, resized to 1024 pixels for the mountain and 512 for trees. Original files remain unchanged. Run `tools/prepare-scenery.ps1` on Windows to regenerate from Downloads.
 
-Nearby trees use the actual model geometry; distant trees use 256-pixel cutouts rendered from those models on load. Low permits at most 10 full forest trees and 2 full maples, with nearer 45 m detail changes. All 900 traffic cars remain simulated. Source asset licenses were not included with the supplied files.
+Distant trees use 256 × 512 cutouts rendered from those models on load. Balanced and High swap the nearest trees (up to 28 / 46) to the real model geometry; Low uses cutouts only. All 900 traffic cars remain simulated.
+
+Credits (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/):
+
+- "Mountain low poly For distant mountains" by adventurer (https://sketchfab.com/ahmagh2e), https://sketchfab.com/3d-models/mountain-low-poly-for-distant-mountains-cb7f28b5ee0e4ddfb12700ff9d9d35c8 — simplified, retextured tint, instanced around the basin.
+- "Maple tree" by atrodler (https://sketchfab.com/atrodler), https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399 — merged into two batches, ground removed.
+
+The fir tree comes from a user-supplied tree scene whose license was not included. Road textures, signs, the sky and the terrain are procedural and created for this project.
