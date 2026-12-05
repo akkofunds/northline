@@ -1,6 +1,6 @@
 import {rallyRoadPaint} from './traffic-paint.js';
 import {rallyLampGeometry,lampColor} from './traffic-lights.js';
-import {bmwTrafficParts} from './bmw-traffic.js';
+import {bmwTrafficParts,distantBMWParts} from './bmw-traffic.js';
 import {clusterGeometry} from './geometry-lod.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
@@ -24,14 +24,14 @@ export class RallyTraffic {
     });
     if(!this.tailLights)throw Error('Rally rear lamp geometry not found');this.brakeColor=lampColor(true);this.tailColor=lampColor(false);this.template=model;this.ready=true;return this;
   }
-  addBMW(player){if(this.bmwReady)return;for(const part of bmwTrafficParts(player)){const levels=[part.geometry,clusterGeometry(part.geometry,.06),clusterGeometry(part.geometry,.19,true)].map(geometry=>{const material=part.lamp?new THREE.MeshBasicMaterial({map:part.material.map,color:'#ffffff',toneMapped:false}):part.material;const mesh=new THREE.InstancedMesh(geometry,material,this.count);mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.scene.add(mesh);return mesh;});this.parts.push({...part,levels,mesh:levels[0]});}this.bmwReady=true;}
+  addBMW(player){if(this.bmwReady)return;const originals=bmwTrafficParts(player);for(const part of [...originals,...distantBMWParts(originals)]){const levels=[part.geometry,clusterGeometry(part.geometry,.06),part.farOnly?part.geometry:clusterGeometry(part.geometry,.19,true)].map(geometry=>{const material=part.lamp?new THREE.MeshBasicMaterial({map:part.material.map,color:'#ffffff',toneMapped:false}):part.material;const mesh=new THREE.InstancedMesh(geometry,material,this.count);mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.scene.add(mesh);return mesh;});this.parts.push({...part,levels,mesh:levels[0]});}this.bmwReady=true;}
 
   update(traffic,dt){
     if(!this.ready)return;if(this.camera){this.camera.updateMatrixWorld();this.frustum.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));}const slots=[[],[],[]];
-    for(const t of traffic){if(!t.mesh.visible||Math.abs(t.z)>this.range)continue;this.sphere.center.copy(t.mesh.position).y+=1;if(this.camera&&!this.frustum.intersectsSphere(this.sphere))continue;t.wheelAngle=((t.wheelAngle||0)+Math.max(0,t.speed)*dt/.32)%(Math.PI*2);t.mesh.updateMatrix();const distance=Math.hypot(t.mesh.position.x,t.mesh.position.z);const level=distance<(this.low?24:65)?0:distance<(this.low?95:210)?1:2;slots[level].push(t);}
+    for(const t of traffic){if(!t.mesh.visible||Math.abs(t.z)>this.range)continue;this.sphere.center.copy(t.mesh.position).y+=1;if(this.camera&&!this.frustum.intersectsSphere(this.sphere))continue;t.wheelAngle=((t.wheelAngle||0)+Math.max(0,t.speed)*dt/.32)%(Math.PI*2);t.mesh.updateMatrix();const distance=Math.hypot(t.mesh.position.x,t.mesh.position.z);const level=distance<(this.low?14:65)?0:distance<(this.low?55:210)?1:2;slots[level].push(t);}
     const modelSlots=slots.map(list=>[list.filter(t=>!this.bmwReady||t.model!==1),list.filter(t=>this.bmwReady&&t.model===1)]);
     for(const part of this.parts)for(let level=0;level<3;level++){
-      const mesh=part.levels[level],list=modelSlots[level][part.kind];mesh.count=list.length;
+      const mesh=part.levels[level],list=modelSlots[level][part.kind];mesh.count=(part.kind===1&&(part.farOnly?level!==2:level===2))?0:list.length;if(!mesh.count)continue;
       for(let i=0;i<list.length;i++){const t=list[i];if(part.body)mesh.setColorAt(i,this.palette[t.color||0]);if(part.lamp)mesh.setColorAt(i,t.braking?this.brakeColor:this.tailColor);this.matrix.copy(t.mesh.matrix);if(part.wheelCenter){this.matrix.multiply(this.hubMatrix.makeTranslation(part.wheelCenter.x,part.wheelCenter.y,part.wheelCenter.z));if(part.front)this.matrix.multiply(this.steerMatrix.makeRotationY(t.frontSteer||0));this.matrix.multiply(this.rot.makeRotationX(-t.wheelAngle));}mesh.setMatrixAt(i,this.matrix);}
       if(list.length){mesh.instanceMatrix.needsUpdate=true;if((part.body||part.lamp)&&mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
     }

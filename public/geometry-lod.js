@@ -21,7 +21,7 @@ export function prepareCarLOD(player){
   // Keep the source cabin in cockpit view. Outside, small badges and hidden
   // interior detail do not need hundreds of thousands of triangles.
   const tags=mesh.material?.name||'',cabin=/Interior|Glass|glass/.test(tags);
-  const reduced=clusterGeometry(full,Math.max(size.x,size.y,size.z)/160);
+  const reduced=clusterGeometry(full,Math.max(size.x,size.y,size.z)/100);
   entries.push({mesh,full,reduced,cabin});
  });
  let previous='';return (low,cockpit)=>{const key=low+':'+cockpit;if(key===previous)return;previous=key;for(const e of entries)e.mesh.geometry=low&&!(cockpit&&e.cabin)?e.reduced:e.full;};

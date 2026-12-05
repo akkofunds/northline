@@ -1,6 +1,6 @@
 # Northline — Midnight Run
 
-Standalone browser highway driving with the supplied BMW M4 and rally-car traffic. The game lives at `/`.
+Standalone browser alpine-lake highway driving with the supplied BMW M4 and rally-car traffic. The game lives at `/`.
 
 ## Play locally
 
@@ -14,6 +14,10 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Esc: pause and change graphics.
 
 Start at **Northline Meet**, a parking court with a covered lounge beside the freeway entrance. Follow the service lane and merge left. Near the end of the 9.36 km loop, take the signed right exit to return to the meet and entrance. Crash impacts affect the car but never end the session.
+
+## Alpine environment
+
+The city scenery is replaced by a continuous alpine basin: snow-tinted ridges, fir stands, rock outcrops, a lakeside circuit, animated water highlights and low valley mist. The mountain mesh stays below 40,000 triangles and is shared across all nearby road chunks. Road/meet placement and all 900 traffic cars remain unchanged. Low / Sharp uses fewer mist sheets, batched fir geometry, earlier traffic LOD transitions, merged distant BMW materials and reduced exterior geometry while retaining native pixel ratio 1. These are performance optimizations, not a guarantee of 60 FPS on untested Chromebook hardware.
 
 ## Traffic and graphics
 
@@ -41,7 +45,7 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-`npm test` runs 20 test files, including actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
+`npm test` runs 21 test files, including actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
 
 Browser checked cockpit visibility and wheel rotation, square/full map modes, and two private-room clients receiving all 900 cars with a remote BMW. Tests cover traffic availability kilometers apart. Actual Chromebook FPS, 20 rendered browser clients and public cross-network deployment remain unverified.
 
