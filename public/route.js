@@ -25,5 +25,6 @@ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export const hasServiceRoad=s=>{s=wrapDistance(s);return s<420||s>=EXIT_START;};
 export function serviceCenter(s){s=wrapDistance(s);return s>=EXIT_START?6+22*smooth((s-EXIT_START)/(EXIT_END-EXIT_START)):rampCenter(s);}
 export function serviceRight(s){s=wrapDistance(s);if(s>=9240)return 31+31*smooth((s-9240)/60);if(s<70)return 62;if(s<160){const t=smooth((s-70)/90);return 62*(1-t)+(rampCenter(s)+3)*t;}return serviceCenter(s)+3;}
-export function rampBounds(s,x){s=wrapDistance(s);if(!hasServiceRoad(s))return {left:-8.7,right:8.7};const left=serviceCenter(s)-3,right=serviceRight(s);if(left<=8.7)return {left:-8.7,right:Math.max(8.7,right)};return x>(8.7+left)/2?{left,right}:{left:-8.7,right:8.7};}
+export const separatedService=s=>hasServiceRoad(s)&&serviceCenter(s)>12.9;
+export function rampBounds(s,x){s=wrapDistance(s);if(!hasServiceRoad(s))return {left:-8.7,right:8.7};const left=serviceCenter(s)-3,right=serviceRight(s);if(!separatedService(s))return {left:-8.7,right:Math.max(8.7,right)};return x>(8.7+left)/2?{left,right}:{left:-8.7,right:8.7};}
 export function meetSpawn(slot=0){return {distance:9300+(slot%10)*5,x:slot<10?38:48};}
