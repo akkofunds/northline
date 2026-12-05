@@ -1,11 +1,11 @@
 import * as THREE from './assets/three.module.js';
 import {mergeGeometries} from './assets/BufferGeometryUtils.js';
-import {clusterGeometry} from './geometry-lod.js';
+import {clusterGeometry,sourceGeometry} from './geometry-lod.js';
 export function bmwTrafficParts(player){
  player.updateMatrixWorld(true);const inverse=player.matrixWorld.clone().invert(),buckets=new Map();
  player.traverse(mesh=>{if(!mesh.isMesh)return;let hub=null,wheel=false;for(let o=mesh;o&&o!==player;o=o.parent){if(o.userData.wheelHub)hub=o;if(o.name==='BMW steering wheel')wheel=true;}if(wheel||/EngineA/.test(mesh.material.name))return;
   const center=hub?hub.position.clone():null,key=mesh.material.uuid+':'+(hub?.uuid||'body');
-  const geometry=mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));if(center)geometry.translate(-center.x,-center.y,-center.z);
+  const geometry=(sourceGeometry.get(mesh)||mesh.geometry).clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));if(center)geometry.translate(-center.x,-center.y,-center.z);
   for(const name of Object.keys(geometry.attributes))if(!['position','normal','uv'].includes(name))geometry.deleteAttribute(name);
   if(!geometry.attributes.uv)geometry.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count*2),2));
   if(!buckets.has(key)){const material=mesh.material.clone(),body=/PaintTNR/.test(material.name),lamp=/^(red_glass|wmit_red)$/.test(material.name);if(body){material.color.set('#ffffff');material.map=null;material.roughness=.4;material.metalness=.3;}buckets.set(key,{geometries:[],material,body,lamp,wheelCenter:center,front:!!hub?.userData.wheelHub.front,kind:1});}buckets.get(key).geometries.push(geometry.toNonIndexed());geometry.dispose();
