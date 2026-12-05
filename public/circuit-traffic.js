@@ -1,20 +1,20 @@
 import {LOOP_LENGTH,wrapDistance,loopDelta} from './route.js';
 import {TRAFFIC_CONFIG,driverProfile} from './traffic-config.js';
-export const FORWARD_TRAFFIC=Math.round(LOOP_LENGTH/1000*TRAFFIC_CONFIG.vehiclesPerKmPerLane)*TRAFFIC_CONFIG.lanesPerDirection,ONCOMING_TRAFFIC=FORWARD_TRAFFIC,TOTAL_TRAFFIC=FORWARD_TRAFFIC+ONCOMING_TRAFFIC;
-export function trafficLane(id){const lane=id%4,direction=id<FORWARD_TRAFFIC?1:-1;return {lane,direction,x:direction>0?(lane-1.5)*4:-15-lane*4};}
+export const FORWARD_TRAFFIC=TRAFFIC_CONFIG.vehiclesPerDirection,ONCOMING_TRAFFIC=FORWARD_TRAFFIC,TOTAL_TRAFFIC=FORWARD_TRAFFIC+ONCOMING_TRAFFIC;
+export function trafficLane(id){const direction=id<FORWARD_TRAFFIC?1:-1,lane=(direction>0?id:id-FORWARD_TRAFFIC)%4;return {lane,direction,x:direction>0?(lane-1.5)*4:-15-lane*4};}
 function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 export function createCircuitTraffic(seed=1){const rnd=seeded(seed),fleet=Array.from({length:TOTAL_TRAFFIC},(_,id)=>({id,...trafficLane(id),...driverProfile(rnd),distance:0,speed:0,acceleration:0,targetAcceleration:0,reactionClock:rnd()*.5,age:0,travel:0,generation:0,color:rnd()<.8?Math.floor(rnd()*4):4+Math.floor(rnd()*4),model:rnd()<.2?1:0,braking:false}));
  for(let direction=0;direction<2;direction++)for(let lane=0;lane<4;lane++){
   const cars=fleet.filter(t=>t.lane===lane&&t.direction===(direction?-1:1));
   const weights=cars.map(()=>{const choice=rnd();return choice<.25?30+rnd()*20:choice<.6?60+rnd()*40:120+rnd()*130;});
   const minimum=24,remaining=LOOP_LENGTH-minimum*cars.length,sum=weights.reduce((a,b)=>a+b,0);let s=rnd()*LOOP_LENGTH;
-  cars.forEach((car,i)=>{car.distance=wrapDistance(s);s+=minimum+weights[i]/sum*remaining;});
+  cars.forEach((car,i)=>{car.leaderId=cars[(i+car.direction+cars.length)%cars.length].id;car.distance=wrapDistance(s);s+=minimum+weights[i]/sum*remaining;});
  }
  fleet.seed=seed;fleet.accumulator=0;
  for(const t of fleet){const lead=leaderFor(fleet,t),gap=wrapDistance((lead.distance-t.distance)*t.direction)-4.6;t.speed=Math.min(t.cruise,Math.max(0,(gap-t.minimumGap)/t.headway));}
  return fleet;
 }
-function leaderFor(fleet,t){const base=t.direction>0?0:FORWARD_TRAFFIC,count=t.direction>0?FORWARD_TRAFFIC:ONCOMING_TRAFFIC;return fleet[base+((t.id-base+t.direction*4+count)%count)];}
+function leaderFor(fleet,t){return fleet[t.leaderId];}
 function tick(fleet,players,dt){
  for(const t of fleet){const leader=leaderFor(fleet,t);let gap=wrapDistance((leader.distance-t.distance)*t.direction)-4.6,leadSpeed=leader.speed;
   for(const p of players){const d=wrapDistance((p.distance-t.distance)*t.direction)-4.6;if(Math.abs(p.x-t.x)<2&&d<gap){gap=d;leadSpeed=Math.max(0,p.speed*Math.cos(p.heading||0)*t.direction);}}

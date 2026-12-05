@@ -1,5 +1,5 @@
 // Shared server/client tuning. This is a game setting, not a per-player density slider.
-export const TRAFFIC_CONFIG=Object.freeze({vehiclesPerKmPerLane:10,lanesPerDirection:4,minKph:80,maxKph:130,step:1/30,renderAhead:1000,renderBehind:350,packetSize:120});
+export const TRAFFIC_CONFIG=Object.freeze({vehiclesPerDirection:450,vehiclesPerKmPerLane:450/(9.36*4),lanesPerDirection:4,minKph:80,maxKph:130,step:1/30,renderAhead:1000,renderBehind:350,packetSize:120});
 export function driverProfile(random){
  const normal=(random()+random()+random()+random())/4;
  const range=TRAFFIC_CONFIG.maxKph-TRAFFIC_CONFIG.minKph;

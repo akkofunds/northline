@@ -17,7 +17,7 @@ Start at **Northline Meet**, a parking court with a covered lounge beside the fr
 
 ## Traffic and graphics
 
-752 persistent cars circulate in fixed lanes (10 cars/km/lane), with irregular gaps and groups. Each driver independently samples a preferred speed of 80–130 km/h from the same distribution in every lane, plus individual reaction time, headway, acceleration and braking. Actual speeds respond to slower leaders and players. Rally and BMW traffic use mostly neutral paint. Rally brake lights illuminate the original rear lenses. Press F3 to inspect desired/actual speeds and braking. Nearby cars are selected separately for each driver, so friends kilometers apart still encounter the same shared population. Cars never change lanes. BMW wheels spin by distance traveled and steer about their hubs; the complete original cabin wheel rotates about its column. Dashboard and mirror images are source-model textures, not live instruments/reflections.
+900 persistent cars circulate in fixed lanes (450 per direction; about 12 cars/km/lane), with irregular gaps and groups. Each driver independently samples a preferred speed of 80–130 km/h from the same distribution in every lane, plus individual reaction time, headway, acceleration and braking. Actual speeds respond to slower leaders and players. Rally and BMW traffic use mostly neutral paint. Rally brake lights illuminate the original rear lenses. Press F3 to inspect desired/actual speeds and braking. Nearby cars are selected separately for each driver, so friends kilometers apart still encounter the same shared population. Cars never change lanes. BMW wheels spin by distance traveled and steer about their hubs; the complete original cabin wheel rotates about its column. Dashboard and mirror images are source-model textures, not live instruments/reflections.
 
 Low / Sharp keeps pixel ratio 1 and antialiasing. It reduces scenery range, disables shadows, simplifies the exterior BMW and distant traffic, and skips off-camera traffic instances. Close traffic retains the original model; the far rally LOD uses 2,618 triangles instead of 29,933. Traffic simulation and IDs remain the same across presets. The source BMW cockpit and steering wheel remain detailed inside. The FPS counter reports local performance; 60 FPS on Chromebook hardware has not been verified.
 
@@ -25,7 +25,7 @@ Road markings follow curves, barriers have closed ends, and bridge supports stay
 
 ## Multiplayer
 
-**Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers share the complete 752-car fleet in small WebRTC packets. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
+**Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers share the complete 900-car fleet in small WebRTC packets. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
 
 **Public rooms:** Quick Join and the optional server list support three rooms with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns traffic; drivers are non-colliding ghosts. New sessions have separate parking positions. Room state is in memory and resets on server restart.
 
@@ -43,7 +43,7 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 `npm test` runs 20 test files, including actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
 
-Browser checked cockpit visibility and wheel rotation, square/full map modes, and two private-room clients receiving all 752 cars with a remote BMW. Tests cover traffic availability kilometers apart. Actual Chromebook FPS, 20 rendered browser clients and public cross-network deployment remain unverified.
+Browser checked cockpit visibility and wheel rotation, square/full map modes, and two private-room clients receiving all 900 cars with a remote BMW. Tests cover traffic availability kilometers apart. Actual Chromebook FPS, 20 rendered browser clients and public cross-network deployment remain unverified.
 
 ## Scope and assets
 
