@@ -19,6 +19,7 @@ export function fixBMWGlass(model){
     material.alphaTest=.35;
     material.depthWrite=true;
    }
+   if(/InteriorA/.test(material.name)){material.metalness=.05;material.roughness=.68;material.envMapIntensity=.35;}
    material.needsUpdate=true;
   }
  });
