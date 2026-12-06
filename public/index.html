@@ -1,19 +1,87 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Midnight Run — Drive</title><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#020a22"><title>Northline — Midnight Run</title>
+<link rel="preload" href="assets/fonts/barlow-condensed-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="assets/ui/hero.webp" as="image">
+<link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="ui.js"></script></head>
 <body><div id="world"></div><div class="vignette"></div>
-<header><div class="brand">MIDNIGHT RUN <span>NORTHLINE / FREE DRIVE</span></div><div id="online-status">Solo drive</div><button id="pause" aria-label="Pause game">Pause</button></header>
+
+<div id="loader">
+ <div class="loader-art" aria-hidden="true"></div>
+ <div class="loader-brand" aria-hidden="true"><span>MIDNIGHT RUN</span><b>NORTHLINE</b></div>
+ <div class="loader-box"><b class="loader-title">NOW LOADING<i>.</i><i>.</i><i>.</i></b><div class="loader-bar" aria-hidden="true"><i></i></div><span id="loader-status" role="status">Preparing your BMW M4</span></div>
+ <p class="loader-tip"><b>TIP</b><span id="loader-tip">Low / Sharp keeps every traffic car and runs best on older laptops.</span></p>
+</div>
+
+<header><div class="brand">NORTHLINE <span>MIDNIGHT RUN</span></div><div id="online-status">Solo drive</div><button id="pause" aria-label="Pause game">Pause</button></header>
+
 <main id="menu">
- <div class="menu-title"><span class="redline"></span><span>THE OPEN ROAD</span></div>
- <h1>BMW <em>M4</em><span>Widebody Competition</span></h1><div class="specs"><span>RWD</span><span>6 SPEED</span><span>3.0L TWIN TURBO</span></div><div class="session-card"><span>ALPINE LAKE CIRCUIT</span><strong>Above the lake. Beneath the peaks.</strong><div><b>9.36 <small>KM LOOP</small></b><b><span id="traffic-population">900</span> <small>TRAFFIC CARS</small></b></div></div>
- <button id="start" class="primary" disabled>Loading car…</button><div id="load-status" role="status">Preparing your BMW M4</div>
- <div class="setup-tabs"><button class="selected" data-tab="drive">Session</button><button data-tab="camera">Camera</button><button data-tab="convoy">Multiplayer</button></div>
- <section id="tab-drive" class="setup-panel"><label>Graphics<select id="quality"><option value="low">Low / Sharp</option><option value="balanced" selected>Balanced</option><option value="high">High detail</option></select></label><p class="help">Low keeps sharp rendering and all traffic. Distant cars use lighter geometry; shadows and scenery detail are reduced. FPS depends on your device.</p><p class="help">B: recover · Q: reverse · Space: handbrake</p></section>
- <section id="tab-camera" class="setup-panel" hidden><label>View<select id="view"><option value="0">BMW cockpit</option><option value="2" selected>Chase · free orbit</option></select></label><label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label><label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label><p class="help">Drag on the road to orbit around your car. Scroll to zoom. The camera keeps your chosen angle. V recenters it; C switches views.</p></section>
- <section id="tab-convoy" class="setup-panel" hidden><label>Driver name<input id="driver-name" maxlength="18" value="Driver" autocomplete="off"></label><button id="quick-join" class="primary" disabled>Quick Join · 20-player servers</button><details><summary>Choose a server</summary><button id="refresh-servers">Refresh servers</button><div id="server-list" aria-live="polite"></div></details><p class="help">A 9.36 km loop with an entrance ramp and continuous traffic. Meet friends in the parking court, then take the entrance onto the freeway.</p><div class="room-controls"><button id="host">Private room</button><button id="leave">Leave room</button></div><label>Room code<input id="room-code" placeholder="Enter your friend's code" maxlength="40" autocomplete="off"></label><button id="join">Join room</button><p id="room-status" role="status">Quick Join finds a server with space. Private room codes support 4 friends.</p><p class="help">Keep the host’s tab open. Direct peer connections may fail on restrictive networks.</p></section>
-
+ <div class="menu-deco" aria-hidden="true"><i class="slab"></i><i class="stripe"></i><i class="dots"></i><div class="ticker"><span>NORTHLINE ／ MIDNIGHT RUN ／ FREE ROAM ／ ALPINE LAKE CIRCUIT ／ 5.82 MI LOOP ／ 900 DRIVERS ／ </span><span>NORTHLINE ／ MIDNIGHT RUN ／ FREE ROAM ／ ALPINE LAKE CIRCUIT ／ 5.82 MI LOOP ／ 900 DRIVERS ／ </span></div></div>
+ <div class="menu-side">
+  <div class="logo"><span class="logo-kicker">MIDNIGHT RUN</span><h1 class="logo-word" data-text="NORTHLINE">NORTHLINE</h1><span class="logo-sub">FREE ROAM · ALPINE LAKE CIRCUIT</span></div>
+  <nav class="menu-list" aria-label="Main menu">
+   <button id="start" class="primary" disabled>Loading car…</button>
+   <button class="selected" data-tab="drive">Session</button>
+   <button data-tab="camera">Camera</button>
+   <button data-tab="convoy">Multiplayer</button>
+  </nav>
+  <div id="load-status" role="status">Preparing your BMW M4</div>
+  <div class="machine"><small>MACHINE</small><b>BMW <em>M4</em></b><span>Widebody Competition</span><div class="specs"><span>RWD</span><span>6-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
+ </div>
+ <div class="menu-clock" aria-hidden="true"><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
+ <aside class="menu-panel">
+  <section id="tab-drive" class="setup-panel">
+   <figure class="panel-art" style="--art:url(assets/ui/portal.webp)"><figcaption><small>CIRCUIT</small><b>Alpine Lake</b></figcaption></figure>
+   <div class="stats"><div><b>5.82</b><small>MI LOOP</small></div><div><b id="traffic-population">900</b><small>TRAFFIC</small></div><div><b>2</b><small>TUNNELS</small></div></div>
+   <label>Graphics<select id="quality"><option value="low">Low / Sharp</option><option value="balanced" selected>Balanced</option><option value="high">High detail</option></select></label>
+   <p class="help">Low keeps sharp rendering and all traffic. Distant cars use lighter geometry; shadows and scenery detail are reduced. FPS depends on your device.</p>
+   <p class="help keys"><kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> handbrake</p>
+  </section>
+  <section id="tab-camera" class="setup-panel" hidden>
+   <figure class="panel-art" style="--art:url(assets/ui/overpass.webp)"><figcaption><small>VIEW</small><b>Camera</b></figcaption></figure>
+   <label>View<select id="view"><option value="0">BMW cockpit</option><option value="2" selected>Chase · free orbit</option></select></label>
+   <label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
+   <label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label>
+   <p class="help">Drag on the road to orbit around your car. Scroll to zoom. The camera keeps your chosen angle. V recenters it; C switches views.</p>
+  </section>
+  <section id="tab-convoy" class="setup-panel" hidden>
+   <figure class="panel-art" style="--art:url(assets/ui/meet.webp)"><figcaption><small>ONLINE</small><b>Northline Meet</b></figcaption></figure>
+   <label>Driver name<input id="driver-name" maxlength="18" value="Driver" autocomplete="off"></label>
+   <button id="quick-join" class="primary" disabled>Quick Join · 20-player servers</button>
+   <details><summary>Choose a server</summary><button id="refresh-servers">Refresh servers</button><div id="server-list" aria-live="polite"></div></details>
+   <p class="help">A 5.82 mi loop with an entrance ramp and continuous traffic. Meet friends in the parking court, then take the entrance onto the freeway.</p>
+   <div class="room-controls"><button id="host">Private room</button><button id="leave">Leave room</button></div>
+   <label>Room code<input id="room-code" placeholder="Enter your friend's code" maxlength="40" autocomplete="off"></label>
+   <button id="join">Join room</button>
+   <p id="room-status" role="status">Quick Join finds a server with space. Private room codes support 4 friends.</p>
+   <p class="help">Keep the host’s tab open. Direct peer connections may fail on restrictive networks.</p>
+  </section>
+ </aside>
 </main>
-<div id="hud"><aside id="map-panel"><div><span id="map-label">NORTHLINE</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><canvas id="route-map" aria-label="Route map showing the circuit and player location"></canvas><small>YOU <i></i> <span>FRIENDS <i></i></span></small></aside><div class="run-info"><span>NORTHLINE / URBAN EXPRESSWAY</span><div><b id="distance">0.00</b> km <i>/</i> <b id="score">0</b> pts <span id="combo"></span></div></div><div id="notice" role="status"></div><div id="leaderboard"></div><div class="telemetry"><svg class="gauge" viewBox="0 0 280 280" aria-hidden="true"><path class="gauge-track" d="M 48 217 A 120 120 0 1 1 232 217"/><path id="rpm" pathLength="100" d="M 48 217 A 120 120 0 1 1 232 217"/><g id="gauge-ticks"></g><g id="speed-needle"><path d="M 137 140 L 140 42 L 143 140 Z"/><circle cx="140" cy="140" r="5"/></g></svg><div class="gauge-caption">ENGINE / RPM</div><div class="instruments"><strong id="speed">0</strong><span>KM/H</span><b id="gear">N</b></div><div class="telemetry-bottom"><span id="camera-label">CHASE CAMERA</span><span id="performance">60 FPS</span></div></div><footer><span>WASD / ARROWS <b>Drive</b></span><span>C <b>Camera</b></span><span>ESC <b>Settings</b></span><span>DRAG <b>Look around</b></span><span>V <b>Recenter</b></span><span>M <b>Map</b></span><span>R <b>Reset</b></span><button id="sound">Sound on</button></footer></div>
-<div id="pause-panel" class="modal" hidden><h2>Session paused</h2><p id="pause-stats"></p><label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low / Sharp</option><option value="balanced">Balanced</option><option value="high">High detail</option></select></label><button id="resume" class="primary">Resume driving</button><button id="settings">Graphics & camera settings</button><button id="restart">Restart drive</button></div>
-<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button></div>
-<script type="module" src="game.js"></script></body></html>
 
+<div id="hud">
+ <div class="run-info"><div class="score"><b id="score">0</b><span>PTS</span><span id="combo"></span></div><div class="trip"><b id="distance">0.00</b><span>MI</span></div></div>
+ <div id="notice" role="status"></div>
+ <div id="leaderboard"></div>
+ <section id="dash" data-gear="P" aria-label="Speed and route map">
+  <div id="map-panel"><canvas id="route-map" aria-label="3D route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><span id="map-next"></span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div></div>
+  <div class="speedo"><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div></div>
+  <div class="dash-foot"><span id="camera-label">CHASE CAMERA</span><span id="performance">60 FPS</span></div>
+ </section>
+ <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
+</div>
+
+<div id="pause-panel" class="modal" hidden>
+ <div class="pause-deco" aria-hidden="true"><span class="pause-word">PAUSE</span><i class="pause-slab"></i></div>
+ <figure class="pause-art" aria-hidden="true"></figure>
+ <div class="pause-keys"><b>CONTROLS</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Handbrake</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span><kbd>R</kbd>Back to meet</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div>
+ <div class="pause-body">
+  <small class="kicker">NORTHLINE ／ SESSION</small>
+  <h2>Paused</h2>
+  <p id="pause-stats"></p>
+  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="settings">Settings</button><button id="restart">Restart</button></nav>
+  <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low / Sharp</option><option value="balanced">Balanced</option><option value="high">High detail</option></select></label>
+ </div>
+</div>
+
+<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button></div>
+<div id="wipe" aria-hidden="true"><i></i><i></i><i></i></div>
+<script type="module" src="game.js"></script></body></html>

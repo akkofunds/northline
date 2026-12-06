@@ -1,0 +1,48 @@
+// Interface glue that needs no game state: the loading screen, transition
+// wipe, notice pop-in, menu clock and keyboard navigation of the menus.
+const $=id=>document.getElementById(id),body=document.body;
+
+// Loading screen mirrors the menu status and lifts once the car can drive.
+const start=$('start'),status=$('load-status'),loaderStatus=$('loader-status');
+// Once faded out the loader leaves the layout so its animations stop.
+const loader=$('loader');loader.addEventListener('transitionend',e=>{if(e.target===loader&&body.classList.contains('ready'))loader.hidden=true;});
+function syncLoader(){
+ loaderStatus.textContent=status.textContent;
+ body.classList.toggle('load-error',/could not|failed|error/i.test(status.textContent));
+ if(!start.disabled&&!body.classList.contains('ready')){body.classList.add('ready');start.focus({preventScroll:true});setTimeout(()=>{loader.hidden=true;},900);}
+}
+new MutationObserver(syncLoader).observe(status,{childList:true,characterData:true,subtree:true});
+new MutationObserver(syncLoader).observe(start,{attributes:true,attributeFilter:['disabled']});
+syncLoader();
+const tips=['Low / Sharp keeps every traffic car and runs best on older laptops.','Pass traffic close — but not too close — above 70 mph to build your combo.','Press M to fly the map out to the whole circuit.','Press C for the real BMW cockpit view.','Meet friends in the parking court, then take the ramp onto the freeway.','Stuck against a barrier? B recovers your car.'];
+let tip=0;const tipTimer=setInterval(()=>{if(body.classList.contains('ready')){clearInterval(tipTimer);return;}tip=(tip+1)%tips.length;$('loader-tip').textContent=tips[tip];},3600);
+
+// A diagonal wipe whenever driving starts or resumes.
+const wipe=$('wipe');let playing=body.classList.contains('playing');
+function sweep(){wipe.classList.remove('go');void wipe.offsetWidth;wipe.classList.add('go');}
+wipe.lastElementChild.addEventListener('animationend',()=>wipe.classList.remove('go'));
+new MutationObserver(()=>{const now=body.classList.contains('playing');if(now&&!playing){sweep();blurInside('menu');}playing=now;}).observe(body,{attributes:true,attributeFilter:['class']});
+// A hidden menu button must not keep focus while driving: Enter would press it.
+function blurInside(id){const el=document.activeElement;if(el&&el!==body&&$(id).contains(el))el.blur();}
+
+// Notices slide in each time their text changes.
+const notice=$('notice');
+new MutationObserver(()=>{if(!notice.textContent)return;notice.classList.remove('pop');void notice.offsetWidth;notice.classList.add('pop');}).observe(notice,{childList:true,characterData:true,subtree:true});
+
+// Menu clock.
+const DAYS=['SUN','MON','TUE','WED','THU','FRI','SAT'],pad=n=>String(n).padStart(2,'0');
+function clock(){const d=new Date();$('clock-date').textContent=`${d.getMonth()+1}/${pad(d.getDate())}`;$('clock-day').textContent=DAYS[d.getDay()];$('clock-time').textContent=`${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+clock();setInterval(()=>{if(!body.classList.contains('playing'))clock();},15000);
+
+// Arrow keys move through the big menu lists (main menu and pause).
+addEventListener('keydown',e=>{
+ if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+ if(e.target.matches?.('input,select,textarea'))return;
+ const pause=$('pause-panel'),scope=!pause.hidden?pause:!body.classList.contains('playing')&&body.classList.contains('ready')?$('menu'):null;
+ if(!scope)return;
+ const items=[...scope.querySelectorAll('.menu-list button:not(:disabled)')];if(!items.length)return;
+ let i=items.indexOf(document.activeElement);i=i<0?0:(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;items[i].focus();
+});
+// Focus the first pause item when the pause screen opens.
+const pausePanel=$('pause-panel');
+new MutationObserver(()=>{body.classList.toggle('paused',!pausePanel.hidden);if(!pausePanel.hidden)$('resume').focus({preventScroll:true});else blurInside('pause-panel');}).observe(pausePanel,{attributes:true,attributeFilter:['hidden']});

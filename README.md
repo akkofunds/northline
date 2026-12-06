@@ -1,5 +1,7 @@
 # Northline — Midnight Run
 
+![Northline loading screen](docs/loading.jpg)
+
 Standalone browser alpine-lake highway driving with the supplied BMW M4 and rally-car traffic. The game lives at `/`.
 
 ## Play locally
@@ -10,14 +12,32 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Q: reverse after stopping. Space: handbrake. B: recover. R: return your car to the meet; the map and live traffic stay unchanged.
 - C: switch between chase and the actual BMW cockpit.
 - Drag / scroll: orbit / zoom chase camera. V: manually recenter.
-- M: expand the square heading-up minimap into the whole circuit.
+- M: fly the 3D dashboard map out to the whole circuit (and back).
 - Esc: pause and change graphics.
 
-Start at **Northline Meet**, a parking court with a covered lounge beside the freeway entrance. Follow the service lane and merge left. Near the end of the 9.36 km loop, take the signed right exit to return to the meet and entrance. Crash impacts affect the car but never end the session.
+Start at **Northline Meet**, a parking court with a covered lounge beside the freeway entrance. Follow the service lane and merge left. Near the end of the 5.82 mi (9.36 km) loop, take the signed right exit to return to the meet and entrance. Crash impacts affect the car but never end the session.
+
+## Interface
+
+The UI is an original midnight-blue design: heavy slanted condensed type, diagonal slabs and white/cyan highlight blocks, with a minimal driving readout.
+
+| Menu | Driving |
+| --- | --- |
+| ![Main menu](docs/menu.jpg) | ![Driving with the dashboard](docs/drive.jpg) |
+| **Full-circuit map (M)** | **Pause** |
+| ![Full-circuit map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
+
+- **Loading screen:** key art, a striped progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
+- **Main menu:** the live 3D car between a slanted menu (Drive / Session / Camera / Multiplayer, arrow keys or mouse) and a settings panel with art for each tab, plus the local date and time.
+- **Dashboard (bottom right):** one panel with a 3D map and a minimal speed readout — MPH in a thin face, P R N D with the current gear, and a thin power bar. The map is a chase view that follows your car: lanes, a highlighted path in your lane, nearby traffic (oncoming in blue), the lake, mountains on the horizon, overpasses, wireframe tunnels, the meet and exit, and friends as pins. It names where you are and what is next (for example *Summit Tunnel 0.4 mi*). M flies the camera out to a tilted view of the whole circuit.
+- **HUD:** points, combo and miles top left; close passes pop in as banners; key hints fade after a few seconds; touch screens get skewed pedal buttons with the dashboard kept clear of them.
+- **Pause:** stats in big numbers, Resume / Settings / Restart, graphics, and a controls card.
+
+The key art in `public/assets/ui/` (≈ 240 KB of WebP) was rendered in the game itself with cinematic cameras and graded in a blue duotone. The in-game HUD uses no blur, backdrop filters or animated shadows, writes text only when it changes, and redraws the map canvas about 20 times a second, so it adds little work on Low.
 
 ## The Northline map
 
-Northline is a 9.36 km freeway loop around Lake Azur, built for long cruise-and-weave runs at dusk:
+Northline is a 5.82 mi (9.36 km) freeway loop around Lake Azur, built for long cruise-and-weave runs at dusk:
 
 - **Freeway:** four 4 m lanes each way with painted shoulders, a concrete median barrier with twin-arm lamps every 48 m, W-beam guardrails on closed verges, and lane lines cut into one trim-sheet texture so they stay crisp at speed.
 - **Signs and gantries:** ten overhead gantries with route, tunnel, lane and exit signs, including the signed right exit back to the meet near the end of the lap.
@@ -60,9 +80,9 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-`npm test` runs 23 test files, including the freeway scenery (finite sections, a clear driving corridor, crack-free terrain joins, tunnel cover), actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
+`npm test` runs 24 test files, including the 3D dashboard map (camera framing around the loop, near-plane clipping, tunnel/meet status in miles), the freeway scenery (finite sections, a clear driving corridor, crack-free terrain joins, tunnel cover), actual BMW wheel geometry, distant traffic geometry budgets, driver-relative map projection, the driven exit/meet/entrance route, collisions, 20 concurrent HTTP clients, full-loop fleet consistency and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
 
-Browser checked cockpit visibility and wheel rotation, square/full map modes, and two private-room clients receiving all 900 cars with a remote BMW. Tests cover traffic availability kilometers apart. Actual Chromebook FPS, 20 rendered browser clients and public cross-network deployment remain unverified.
+Browser checked the loading screen, menu, pause, phone-landscape touch layout, cockpit visibility and wheel rotation, chase/full-circuit map modes, and two private-room clients receiving all 900 cars with a remote BMW. Tests cover traffic availability kilometers apart. Actual Chromebook FPS, 20 rendered browser clients and public cross-network deployment remain unverified.
 
 ## Scope and assets
 
@@ -73,6 +93,8 @@ This is an independent browser prototype with simplified bicycle/planar collisio
 - Three.js r170: MIT, https://github.com/mrdoob/three.js
 - PeerJS 1.5.4: MIT, https://github.com/peers/peerjs
 - Venice Sunset HDR: Poly Haven CC0, https://polyhaven.com/a/venice_sunset
+- Barlow and Barlow Condensed fonts: SIL Open Font License 1.1, The Barlow Project Authors, https://github.com/jpt/barlow (`public/assets/fonts/OFL.txt`).
+- UI key art and README screenshots: rendered from this game.
 - Procedural freeway, signs, terrain and sky: created for this project. Cockpit and steering wheel: supplied BMW geometry.
 
 ## Imported scenery assets
