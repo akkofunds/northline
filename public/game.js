@@ -10,7 +10,7 @@ import {overlapCars,resolveImpact,resolveBarriers} from './collisions.js';
 import {RunState} from './run-state.js';
 import {RallyTraffic} from './rally-traffic.js';
 import {rigBMW,cloneBMW} from './wheels.js';
-import {fixBMWGlass} from './car-materials.js';
+import {fixBMWGlass,lowCarMaterials} from './car-materials.js';
 import {urbanHighway} from './city.js';
 import {trafficSpawn,recoverVehicle,MAX_TRAFFIC,laneX as spawnLaneX} from './traffic-layout.js';
 import {roadX,roadHeading,setRouteSeed,getRouteSeed,LOOP_LENGTH,LOOP_RADIUS,loopDelta,relativePoint,rampCenter,rampBounds,wrapDistance,hasServiceRoad,serviceCenter,meetSpawn} from './route.js';
@@ -47,8 +47,8 @@ function makeCar(color,van=false){
  const red=new THREE.MeshStandardMaterial({color:'#ff302b',emissive:'#e0160c',emissiveIntensity:1.7});const lamp=new THREE.MeshStandardMaterial({color:'#fff6da',emissive:'#fff6da',emissiveIntensity:1});for(const x of [-.64,.64]){box(.48,.09,.05,red,g,x,.77,2.22);box(.48,.08,.05,lamp,g,x,.76,-2.22);}box(.36,.16,.052,white,g,0,.58,2.23);
  batch(g);return g;
 }
-const player=new THREE.Group();scene.add(player);let fallback=makeCar('#a9b9c1');player.add(fallback);let carLOD=null;let modelReady=false;let wheelRig=null,cabinRig=null;let trafficReady=false;function readyToDrive(){if(!modelReady||!trafficReady)return;rallyTraffic.addBMW(player);$('start').disabled=false;refreshServers();$('start').textContent='Drive';$('load-status').textContent='Ready to drive';}
-new GLTFLoader().load('./assets/bmw.glb',gltf=>{let model=gltf.scene;let b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);let center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});fixBMWGlass(model);player.remove(fallback);player.add(model);wheelRig=rigBMW(model,player);cabinRig=rigCockpit(model,player);carLOD=prepareCarLOD(player);modelReady=true;readyToDrive();},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
+const player=new THREE.Group();scene.add(player);let fallback=makeCar('#a9b9c1');player.add(fallback);let carLOD=null,carLow=null;let modelReady=false;let wheelRig=null,cabinRig=null;let trafficReady=false;function readyToDrive(){if(!modelReady||!trafficReady)return;rallyTraffic.addBMW(player);$('start').disabled=false;refreshServers();$('start').textContent='Drive';$('load-status').textContent='Ready to drive';}
+new GLTFLoader().load('./assets/bmw.glb',gltf=>{let model=gltf.scene;let b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);let center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});fixBMWGlass(model);player.remove(fallback);player.add(model);wheelRig=rigBMW(model,player);cabinRig=rigCockpit(model,player);carLOD=prepareCarLOD(player);carLow=lowCarMaterials(player);modelReady=true;readyToDrive();},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
 const traffic=[];const colors=['#a8aeb0','#273e55','#c6c3b8','#863e35','#313538','#b0a58b'];for(let i=0;i<MAX_TRAFFIC;i++){let car=new THREE.Group();scene.add(car);traffic.push({mesh:car,z:-50-i*29,x:0,lane:0,speed:0,passed:false,cooldown:0});}
 const rallyTraffic=new RallyTraffic(scene,MAX_TRAFFIC);rallyTraffic.camera=camera;rallyTraffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.error(e);$('load-status').textContent='Rally model could not load. Reload to try again.';});
 const run=new RunState();
@@ -81,13 +81,18 @@ $('host').onclick=()=>convoy.open(true,'',$('driver-name').value);$('join').oncl
 addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(e.key==='Escape'){if(editing)resume();else pause();}if(e.key.toLowerCase()==='c')cycleCamera();if(e.key.toLowerCase()==='m')routeMap.toggle();if(e.key.toLowerCase()==='v'){orbit.yaw=0;orbit.pitch=.14;}if(e.key.toLowerCase()==='r'&&started)start();if(e.key.toLowerCase()==='b')recover();});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(started&&!paused&&!convoy.code)pause();});document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.key]=false;});
 function crash(){combo=1;invincible=2;}
 let trafficClock=0;
+// The circuit advances every physics step (in fixed steps inside), so its work
+// is spread evenly over frames instead of landing on every third one; the
+// visible cars are picked from it every 50 ms.
+const trafficDrivers=[{x:0,distance:0,speed:0,heading:0}];
 function updateTraffic(dt){const contacts=[];trafficClock+=dt;
- if(trafficClock>=.05){const trafficDt=trafficClock;trafficClock=0;
- const previousTraffic=new Map(traffic.filter(t=>t.id!==undefined).map(t=>[t.id,{z:t.z,x:t.x}]));
  const shared=convoy.snapshot&&!convoy.isHost;
+ if(!shared){const me=trafficDrivers[0];me.x=px;me.distance=distance;me.speed=speed;me.heading=vehicle.heading;trafficDrivers.length=1;for(const p of convoy.players.values())trafficDrivers.push(p);stepCircuitTraffic(circuitTraffic,trafficDrivers,dt);}
+ if(trafficClock>=.05){trafficClock=0;
+ const previousTraffic=new Map(traffic.filter(t=>t.id!==undefined).map(t=>[t.id,{z:t.z,x:t.x}]));
  let visible;
  if(shared){const snap=convoy.snapshot;useWorld(snap.seed);visible=snapshotTraffic(snap,distance,(performance.now()-(convoy.snapshotAt||performance.now()))/1000);}
- else{stepCircuitTraffic(circuitTraffic,[{x:px,distance,speed,heading:vehicle.heading},...convoy.players.values()],trafficDt);visible=nearbyTraffic(circuitTraffic,distance,MAX_TRAFFIC);}
+ else visible=nearbyTraffic(circuitTraffic,distance,MAX_TRAFFIC);
  trafficCount=Math.min(visible.length,MAX_TRAFFIC);
  for(let i=0;i<MAX_TRAFFIC;i++){const t=traffic[i],v=visible[i];t.mesh.visible=!!v;if(!v)continue;const prev=previousTraffic.get(v.id),passed=passStates.has(v.id)?passStates.get(v.id):v.z>0;const z=shared&&prev&&Math.abs(prev.z-v.z)<20?THREE.MathUtils.damp(prev.z,v.z,20,dt):v.z,x=shared&&prev&&Math.abs(prev.x-v.x)<3?THREE.MathUtils.damp(prev.x,v.x,12,dt):v.x;Object.assign(t,v);t.z=z;t.x=x;t.passed=passed;t.laneYaw=-(t.direction||1)*Math.atan2(t.vx||0,Math.max(5,t.speed));}
  }else for(const t of traffic){if(t.mesh.visible){t.distance+=t.speed*(t.direction||1)*dt;t.z=loopDelta(distance,t.distance);t.x+=(t.vx||0)*dt;}}
@@ -95,7 +100,7 @@ function updateTraffic(dt){const contacts=[];trafficClock+=dt;
 }
 const camPosition=new THREE.Vector3(),camAim=new THREE.Vector3();
 function updateCamera(dt,time){
- carLOD?.(qualityName==='low',started&&cam===0);const motion=Number($('motion').value)/100;const baseFov=Number($('fov').value);player.visible=true;document.body.classList.toggle('cockpit',started&&cam===0);cabinRig?.setView(started&&!editing&&cam===0);
+ carLOD?.(qualityName==='low',started&&cam===0);carLow?.(qualityName==='low',started&&cam===0);const motion=Number($('motion').value)/100;const baseFov=Number($('fov').value);player.visible=true;document.body.classList.toggle('cockpit',started&&cam===0);cabinRig?.setView(started&&!editing&&cam===0,qualityName==='low');
  if(!started||editing){camera.position.set(px+5,2.1,7.4);camera.lookAt(px-1.5,.95,-.3);camera.fov=54;camera.updateProjectionMatrix();return;}
  const bob=(Math.sin(distance*1.9)*.0015+Math.sin(distance*.73)*.003)*Math.min(speed/25,1)*motion;
  if(cam===0){const eye=new THREE.Vector3(-.355,1.045,.16).applyAxisAngle(new THREE.Vector3(0,1,0),-vehicle.heading);camPosition.set(px+eye.x,eye.y+bob,eye.z);camAim.set(camPosition.x+Math.sin(vehicle.heading)*25,camPosition.y-.9,camPosition.z-Math.cos(vehicle.heading)*25);}

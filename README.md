@@ -58,11 +58,12 @@ The road is streamed in 180 m sections built within a small per-frame time budge
 
 Rally and BMW traffic use mostly neutral paint. Rally brake lights illuminate the original rear lenses. Press F3 to inspect desired/actual speeds, braking and lane changes. Nearby cars are selected separately for each driver, so friends kilometers apart still encounter the same shared population, lane changes included. BMW wheels spin by distance traveled and steer about their hubs; the complete original cabin wheel rotates about its column. Dashboard and mirror images are source-model textures, not live instruments/reflections.
 
-Low / Sharp keeps pixel ratio 1 and antialiasing (no blur) and changes rendering only:
+Low keeps pixel ratio 1 and antialiasing (no blur) and changes rendering only:
 
 - No shadows, three road sections of detail ahead, every tree drawn as a camera-facing cutout (one draw call for the whole forest).
 - Traffic uses lighter models sooner, all built while loading so nothing changes shape on screen. Beyond 35 m, cars switch to untextured copies whose colours are baked from the original textures before simplifying, so paint, glass, lights and trim stay clean (no rusty smears or dark blotches), and their sky reflections stay neutral so the orange sunset never turns dark paint copper: a traffic BMW drops from 263k to about 52k triangles near, 19k to 100 m, 5k to 240 m and about 1.3k beyond. Each level is one draw call. Off-camera cars are skipped.
-- Your own BMW keeps its body, lights and paint, but outside the cockpit the tyres, brakes, axles and cabin use welded meshes and the hidden engine bay is skipped (about 534k → 130k triangles).
+- Your own BMW keeps its body, lights and paint, but outside the cockpit the tyres, brakes, axles and cabin use welded meshes, and the engine bay under the bonnet is skipped in every view (about 534k → 130k triangles).
+- The cockpit keeps the full cabin but draws it solid and first. The source model marks the cabin see-through, so every layer of the dashboard, seats and doors used to be shaded on top of each other; now nothing hidden behind the dashboard is drawn, the cabin skips its back faces and the windows use a plain tint. In testing this cut the cockpit's frame time by about a third. Balanced and High keep the original materials.
 
 On a typical stretch this takes Low from about 1.2 million triangles per frame to about 400k. Traffic count, simulation, IDs and physics are identical on every preset. The source BMW cockpit and steering wheel remain detailed inside. The FPS counter reports local performance; 60 FPS on Chromebook hardware has not been verified here.
 

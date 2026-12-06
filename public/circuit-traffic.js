@@ -39,28 +39,35 @@ function order(g){
   t.slot2=g.lanes[t.toLane].push(t)-1;}
 }
 const occupies=t=>(t.slot>=0?1<<t.lane:0)|(t.slot2>=0?1<<t.toLane:0);
-// The nearest cars ahead and behind position p in an ordered lane (cyclic).
+// The nearest cars ahead and behind position p in an ordered lane (cyclic),
+// left in aheadCar and behindCar. Results go in module variables so the
+// per-car loops allocate nothing (no garbage-collection pauses mid-drive).
+let aheadCar=null,behindCar=null;
 function around(list,p,self){
- const n=list.length;if(!n)return [null,null];let lo=0,hi=n;while(lo<hi){const m=(lo+hi)>>1;if(list[m].p<=p)lo=m+1;else hi=m;}
- let ahead=list[lo%n],behind=list[(lo-1+n)%n];
- if(behind===self)behind=n>1?list[(lo-2+n)%n]:null;if(ahead===self)ahead=n>1?list[(lo+1)%n]:null;
- return [ahead,behind];
+ const n=list.length;aheadCar=behindCar=null;if(!n)return;let lo=0,hi=n;while(lo<hi){const m=(lo+hi)>>1;if(list[m].p<=p)lo=m+1;else hi=m;}
+ aheadCar=list[lo%n];behindCar=list[(lo-1+n)%n];
+ if(behindCar===self)behindCar=n>1?list[(lo-2+n)%n]:null;if(aheadCar===self)aheadCar=n>1?list[(lo+1)%n]:null;
 }
-let leaderCar=null;
-function leaderIn(list,slot,t){const n=list.length;if(n<2){leaderCar=null;return [Infinity,t.cruise];}const lead=leaderCar=list[(slot+1)%n];return [wrapDistance(lead.p-t.p)-LENGTH,lead.speed];}
+// The car in front in an ordered lane: leaderCar, the gap to it (leadGap)
+// and its speed (leadAt).
+let leaderCar=null,leadGap=Infinity,leadAt=0;
+function leaderIn(list,slot,t){const n=list.length;if(n<2){leaderCar=null;leadGap=Infinity;leadAt=t.cruise;return;}const lead=leaderCar=list[(slot+1)%n];leadGap=wrapDistance(lead.p-t.p)-LENGTH;leadAt=lead.speed;}
 const playerSpeed=(p,t)=>Math.max(0,(p.speed||0)*Math.cos(p.heading||0)*t.direction);
 
 // Never three abreast: would this car, in the target lane, sit within one
 // short window together with a car in each of the other lanes?
+// Offsets (ahead positive, behind negative) of the nearest car within WALL in
+// each of the two other lanes; NaN where there is none.
 function wallAfter(g,t,target){
- const near=[];
- for(let lane=0;lane<LANES;lane++){if(lane===target)continue;const [a,b]=around(g.lanes[lane],t.p,t),options=[];
-  if(a&&a!==t){const d=wrapDistance(a.p-t.p);if(d<WALL)options.push(d);}
-  if(b&&b!==t){const d=wrapDistance(t.p-b.p);if(d<WALL)options.push(-d);}
-  if(!options.length)return false;near.push(options);}
- for(const a of near[0])for(const b of near[1])if(Math.max(0,a,b)-Math.min(0,a,b)<WALL)return true;
- return false;
+ let a0=NaN,b0=NaN,a1=NaN,b1=NaN,k=0;
+ for(let lane=0;lane<LANES;lane++){if(lane===target)continue;around(g.lanes[lane],t.p,t);let a=NaN,b=NaN;
+  if(aheadCar&&aheadCar!==t){const d=wrapDistance(aheadCar.p-t.p);if(d<WALL)a=d;}
+  if(behindCar&&behindCar!==t){const d=wrapDistance(t.p-behindCar.p);if(d<WALL)b=-d;}
+  if(a!==a&&b!==b)return false;
+  if(k===0){a0=a;b0=b;}else if(k===1){a1=a;b1=b;}k++;}
+ return abreast(a0,a1)||abreast(a0,b1)||abreast(b0,a1)||abreast(b0,b1);
 }
+const abreast=(a,b)=>a===a&&b===b&&Math.max(0,a,b)-Math.min(0,a,b)<WALL;
 // The first index in an ordered lane strictly ahead of position p.
 function firstAhead(list,p){let lo=0,hi=list.length;while(lo<hi){const m=(lo+hi)>>1;if(list[m].p<=p)lo=m+1;else hi=m;}return lo;}
 // Never three abreast. Walking ahead through the lanes this car is not in,
@@ -105,7 +112,7 @@ const brakeNeeded=(closing,gap)=>closing<=0?0:closing*closing/(2*Math.max(.1,gap
 function laneAdvantage(g,t,target,players,accNow,freed=0){
  // Someone from the far side is already indicating into or entering this lane here.
  for(const o of g.intent[target])if(o!==t&&o.lane!==t.lane&&Math.abs(loopDelta(o.p,t.p))<28)return -Infinity;
- const [ahead,behind]=around(g.lanes[target],t.p,t),x=laneX(t.direction,target);
+ around(g.lanes[target],t.p,t);const ahead=aheadCar,behind=behindCar,x=laneX(t.direction,target);
  let gap=ahead?wrapDistance(ahead.p-t.p)-LENGTH:Infinity,leadSpeed=ahead?ahead.speed:t.cruise;
  for(const p of players){if(Math.abs(p.x-x)>2.6)continue;const d=wrapDistance((p.distance-t.distance)*t.direction),ps=playerSpeed(p,t);
   if(d<HALF){if(d-LENGTH<gap){gap=d-LENGTH;leadSpeed=ps;}}else if(LOOP_LENGTH-d-LENGTH<8+Math.max(0,ps-t.speed)*3)return -Infinity;}
@@ -143,7 +150,7 @@ export function createCircuitTraffic(seed=1){
   return {id,direction,lane:0,x:0,vx:0,toLane:-1,laneT:0,phase:CRUISING,phaseClock:0,signal:0,decisionClock:rnd()*2,cooldown:rnd()*3,distance:0,speed:0,acceleration:0,targetAcceleration:0,reactionClock:rnd()*.5,wallGap:Infinity,followAcceleration:0,relax:1,leader:-1,age:0,travel:0,generation:0,color,model,braking:false,rng:(Math.imul(seed|0,2654435761)^Math.imul(id+1,40503)^0x9e3779b9)>>>0||1,...driverProfile(rnd,model)};});
  for(const g of groups(fleet))place(g.cars,rnd);
  fleet.seed=seed;fleet.accumulator=0;
- for(const g of groups(fleet)){order(g);for(const t of g.cars){const [gap]=leaderIn(g.lanes[t.lane],t.slot,t);t.speed=Math.min(t.cruise,Math.max(0,(gap-t.minimumGap)/t.headway));t.gap=gap;t.leadSpeed=t.speed;}}
+ for(const g of groups(fleet)){order(g);for(const t of g.cars){leaderIn(g.lanes[t.lane],t.slot,t);const gap=leadGap;t.speed=Math.min(t.cruise,Math.max(0,(gap-t.minimumGap)/t.headway));t.gap=gap;t.leadSpeed=t.speed;}}
  // Let the traffic drive for 40 s before anyone sees it, so it starts settled
  // into natural groups with nobody side by side across the road.
  for(let i=0;i<WARM_UP;i++)tick(fleet,[],.1);for(const t of fleet){t.age=0;t.travel=0;}
@@ -155,8 +162,8 @@ function tick(fleet,players,dt){
  // Car following: the nearer leader of each lane the car occupies, or a player.
  for(const g of all)for(const t of g.cars){
   let gap=Infinity,leadSpeed=t.cruise,lead=-1;
-  if(t.slot>=0){[gap,leadSpeed]=leaderIn(g.lanes[t.lane],t.slot,t);lead=leaderCar?leaderCar.id:-1;}
-  if(t.slot2>=0){const [other,speed]=leaderIn(g.lanes[t.toLane],t.slot2,t);if(other<gap){gap=other;leadSpeed=speed;lead=leaderCar?leaderCar.id:-1;}}
+  if(t.slot>=0){leaderIn(g.lanes[t.lane],t.slot,t);gap=leadGap;leadSpeed=leadAt;lead=leaderCar?leaderCar.id:-1;}
+  if(t.slot2>=0){leaderIn(g.lanes[t.toLane],t.slot2,t);if(leadGap<gap){gap=leadGap;leadSpeed=leadAt;lead=leaderCar?leaderCar.id:-1;}}
   for(const p of players){const d=wrapDistance((p.distance-t.distance)*t.direction)-LENGTH;if(Math.abs(p.x-t.x)<2.2&&d<gap){gap=d;leadSpeed=playerSpeed(p,t);lead=-2;}}
   // A new car close in front: accept the gap for now, then let it grow back.
   if(lead!==t.leader){if(lead>=0&&gap<t.gap&&t.speed>5)t.relax=Math.min(t.relax,Math.max(.25,(gap-t.minimumGap)/(t.speed*t.headway)));t.leader=lead;}

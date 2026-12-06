@@ -51,6 +51,7 @@ export function prepareCarLOD(player){
  const reduce=e=>{const g=e.full;g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3());
   return e.heavy?coarseGeometry(g,.02/e.scale):clusterGeometry(g,Math.max(size.x,size.y,size.z)/100);};
  let previous='';return (low,cockpit)=>{const key=low+':'+cockpit;if(key===previous)return;previous=key;for(const e of entries){const use=low&&!(cockpit&&e.cabin);if(use)e.reduced??=reduce(e);e.mesh.geometry=use?e.reduced:e.full;
-  // The engine bay is closed in by the bonnet: skip it outside the cockpit on Low.
-  if(e.engine)e.mesh.visible=e.visible&&!(low&&!cockpit);}};
+  // The engine bay is closed in by the bonnet, so it cannot be seen from the
+  // cockpit either: skip it on Low.
+  if(e.engine)e.mesh.visible=e.visible&&!low;}};
 }

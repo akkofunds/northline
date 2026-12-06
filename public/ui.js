@@ -14,7 +14,7 @@ function syncLoader(){
 new MutationObserver(syncLoader).observe(status,{childList:true,characterData:true,subtree:true});
 new MutationObserver(syncLoader).observe(start,{attributes:true,attributeFilter:['disabled']});
 syncLoader();
-const tips=['Low / Sharp keeps every traffic car and runs best on older laptops.','Pass traffic close — but not too close — above 70 mph to build your combo.','Press M to fly the map out to the whole circuit.','Press C for the real BMW cockpit view.','Meet friends in the parking court, then take the ramp onto the freeway.','Stuck against a barrier? B recovers your car.'];
+const tips=['Low keeps every traffic car and runs best on older laptops.','Pass traffic close — but not too close — above 70 mph to build your combo.','Press M to fly the map out to the whole circuit.','Press C for the real BMW cockpit view.','Meet friends in the parking court, then take the ramp onto the freeway.','Stuck against a barrier? B recovers your car.'];
 let tip=0;const tipTimer=setInterval(()=>{if(body.classList.contains('ready')){clearInterval(tipTimer);return;}tip=(tip+1)%tips.length;$('loader-tip').textContent=tips[tip];},3600);
 
 // A diagonal wipe whenever driving starts or resumes.
