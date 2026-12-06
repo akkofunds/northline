@@ -30,16 +30,17 @@ const W=.07;
 const spanCache=new Map();
 function mainSpans(dash,closed,simple){
  const key=dash+'|'+closed+'|'+simple;if(spanCache.has(key))return spanCache.get(key);
- const S=[],lane=(x0,x1,left)=>S.push({x0,x1,band:BAND.lane,t0:(x0-left)/4,t1:(x1-left)/4,tint:TINT.none}),
+ const S=[],lane=(x0,x1,left)=>S.push({x0,x1,band:BAND.lane,t0:(x0-left)/L.LANE_WIDTH,t1:(x1-left)/L.LANE_WIDTH,tint:TINT.none}),
   sh=(x0,x1,t0,t1,tint=TINT.shoulder)=>S.push({x0,x1,band:BAND.lane,t0,t1,tint}),pt=(x0,x1,tint=TINT.none)=>S.push({x0,x1,band:BAND.paint,t0:0,t1:1,tint});
- sh(L.ROAD_LEFT,-29-W,.36,.64);pt(-29-W,-29+W);
- if(simple)sh(-29+W,-13-W,.37,.63,TINT.none);
- else{const B=[-29,-25,-21,-17,-13];for(let k=0;k<4;k++){const a=B[k],b=B[k+1];lane(k===0||dash?a+W:a,k===3||dash?b-W:b,a);if(k<3&&dash)pt(b-W,b+W);}}
- pt(-13-W,-13+W,TINT.yellow);sh(-13+W,-9.45,.32,.68);sh(-8.75,-8,.41,.59);pt(-8,-7.86,TINT.yellow);
- if(simple)sh(-7.86,closed?7.86:8,.37,.63,TINT.none);
- else{const O=[-8,-4,0,4,8];for(let k=0;k<4;k++){const a=O[k],b=O[k+1];lane(k===0?-7.86:dash?a+W:a,k===3?(closed||dash?7.86:8):dash?b-W:b,a);if(k<3&&dash)pt(b-W,b+W);}}
- if(closed||(dash&&!simple))pt(7.86,8);
- if(closed)sh(8,L.ROAD_RIGHT,.33,.67);
+ // Three lanes between a left (yellow) and a right (white) solid edge line;
+ // lane lines are 3 m dashes. Shoulders run out to the barriers.
+ const lanes=(a,b)=>{if(simple){sh(a+W,b-W,.37,.63,TINT.none);return;}for(let k=0;k<L.LANES;k++){const x0=a+k*L.LANE_WIDTH,x1=x0+L.LANE_WIDTH;lane(k===0||dash?x0+W:x0,k===L.LANES-1||dash?x1-W:x1,x0);if(k<L.LANES-1&&dash)pt(x1-W,x1+W);}};
+ const [oa,ob]=L.ONCOMING_EDGES,[ra,rb]=L.OUR_EDGES;
+ sh(L.ROAD_LEFT,oa-W,.33,.67);pt(oa-W,oa+W);lanes(oa,ob);pt(ob-W,ob+W,TINT.yellow);sh(ob+W,L.MEDIAN_X-.35,.33,.67);
+ sh(L.MEDIAN_X+.35,ra-W,.33,.67);pt(ra-W,ra+W,TINT.yellow);lanes(ra,rb);
+ if(closed){pt(rb-W,rb+W);sh(rb+W,L.ROAD_RIGHT,.33,.67);}
+ // Merge and diverge zones: a dashed edge line and an auxiliary lane out to the slip road.
+ else{if(dash&&!simple)pt(rb-W,rb+W);lane(dash&&!simple?rb+W:rb-W,8,rb);}
  spanCache.set(key,S);return S;
 }
 function quadStrip(m,f0,f1,x0,x1,y,band,t0,t1,tint,uBase){
@@ -57,7 +58,7 @@ function roadSurface(m,fr,uBase,simple=false){
 
 // ---------------------------------------------------------------- ground band
 function vergeTint(j,q,f,slope){return slope>.75?TINT.rock:slope>.32?TINT.earth:TINT.verge;}
-function leftVerge(f){const e=L.bandEdge('left',f.s);return [{x:e.x,y:e.y,X:e.X,Z:e.Z},{x:-36,y:-.62},{x:-33.5,y:-.85,tint:TINT.ditch},{x:-31,y:-.05,tint:TINT.gravel},{x:L.ROAD_LEFT,y:0,tint:TINT.gravel}];}
+function leftVerge(f){const e=L.bandEdge('left',f.s),r=L.ROAD_LEFT;return [{x:e.x,y:e.y,X:e.X,Z:e.Z},{x:r-5.6,y:-.62},{x:r-3.1,y:-.85,tint:TINT.ditch},{x:r-.6,y:-.05,tint:TINT.gravel},{x:r,y:0,tint:TINT.gravel}];}
 function rightVerge(f){const p=L.pavedRight(f.s),e=L.bandEdge('right',f.s);return [{x:p,y:0,tint:TINT.gravel},{x:p+.6,y:-.05,tint:TINT.gravel},{x:p+3.1,y:-.85,tint:TINT.ditch},{x:p+5.6,y:-.62},{x:e.x,y:e.y,X:e.X,Z:e.Z}];}
 function serviceProfile(f){const s=f.s,c=serviceCenter(s),closed=L.rightRailClosed(s),left=closed?c-3.2:8,right=L.pavedRight(s);return [{x:left,y:0},{x:Math.max(left,right),y:0}];}
 function goreProfile(f){const c=serviceCenter(f.s),a=L.ROAD_RIGHT,b=Math.max(a,c-3.2),m0=Math.min(b,a+.5),m1=Math.max(m0,b-.5);return [{x:a,y:0,tint:TINT.gravel},{x:m0,y:-.04,tint:TINT.gravel},{x:m1,y:-.04},{x:b,y:0,tint:TINT.gravel}];}
@@ -159,7 +160,7 @@ function tunnelInterior(m,fr,uBase,low=false){
   wall([[mi,0],[mi,2.8]],BAND.tile,tile,tileUV);wall([[mi,2.8],[mi,c]],BAND.concrete,upper);
   wall([[ro,c],[mo,c]],BAND.concrete,ceil);wall([[mi,c],[lo,c]],BAND.concrete,ceil);
   // LED lines: continuous near the portals, then every other 3 m
-  if(depth<45||i%2===0)for(const x of low?[0,-20.4]:[-4,4,-25,-17])wall([[x+.15,c-.03],[x-.15,c-.03]],BAND.paint,TINT.led);
+  if(depth<45||i%2===0)for(const x of low?[0,2*L.MEDIAN_X]:[-2,2,2*L.MEDIAN_X-2,2*L.MEDIAN_X+2])wall([[x+.15,c-.03],[x-.15,c-.03]],BAND.paint,TINT.led);
  }
 }
 

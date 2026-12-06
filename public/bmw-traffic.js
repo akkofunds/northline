@@ -12,10 +12,3 @@ export function bmwTrafficParts(player){
  });
  return [...buckets.values()].map(part=>{const merged=mergeGeometries(part.geometries),geometry=clusterGeometry(merged,.018);merged.dispose();part.geometries.forEach(g=>g.dispose());return {...part,geometry};});
 }
-
-// Distant traffic keeps the model silhouette but collapses decorative materials.
-export function distantBMWParts(parts){
- const buckets=new Map();for(const p of parts){const key=(p.body?'paint':p.lamp?'lamp':p.material.transparent?'glass':'trim')+':'+(p.wheelCenter?p.wheelCenter.toArray().join(','):'body');
- if(!buckets.has(key))buckets.set(key,{...p,geometries:[]});const g=clusterGeometry(p.geometry,.16,true).toNonIndexed();g.deleteAttribute('uv');const color=p.body||p.lamp?new THREE.Color('#ffffff'):p.material.transparent?new THREE.Color('#253c47'):p.material.color.clone();const colors=[];for(let i=0;i<g.attributes.position.count;i++)colors.push(color.r,color.g,color.b);g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));buckets.get(key).geometries.push(g);}
- return [...buckets.values()].map(p=>{const geometry=mergeGeometries(p.geometries);p.geometries.forEach(g=>g.dispose());return {...p,geometry,farOnly:true,material:new THREE.MeshLambertMaterial({vertexColors:true,color:'#ffffff'})};});
-}
