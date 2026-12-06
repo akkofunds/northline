@@ -128,7 +128,7 @@ export class RouteMap{
   c.beginPath();this.path(c,cam,L);this.path(c,cam,Rt);c.strokeStyle=COLOR.edge;c.lineWidth=1.2;c.stroke();
   c.beginPath();this.path(c,cam,M);c.strokeStyle='rgba(160,220,255,.5)';c.lineWidth=1;c.stroke();
   // Lane dashes near the car.
-  c.beginPath();for(let s=Math.ceil((distance-40)/12)*12;s<distance+320;s+=12)for(const lx of [-4,0,4]){const p=roadPoint(s,lx),q=roadPoint(s+3.5,lx);this.path(c,cam,[cam.view(p.x,0,p.z),cam.view(q.x,0,q.z)]);}
+  c.beginPath();for(let s=Math.ceil((distance-40)/12)*12;s<distance+320;s+=12)for(const lx of [-2,2]){const p=roadPoint(s,lx),q=roadPoint(s+3.5,lx);this.path(c,cam,[cam.view(p.x,0,p.z),cam.view(q.x,0,q.z)]);}
   c.strokeStyle=COLOR.dash;c.lineWidth=1;c.stroke();
   // Your lane ahead, Tesla-style: a bright path that fades out.
   if(this.polygon(c,cam,[...this.roadPoints(cam,distance,distance+240,12,()=>state.x-1.7,.05),...this.roadPoints(cam,distance,distance+240,12,()=>state.x+1.7,.05).reverse()])){const P0=cam.project(car.x,0,car.z),P1=roadPoint(distance+240,state.x),Q=cam.project(P1.x,0,P1.z);

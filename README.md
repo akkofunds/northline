@@ -39,23 +39,29 @@ The key art in `public/assets/ui/` (≈ 240 KB of WebP) was rendered in the game
 
 Northline is a 5.82 mi (9.36 km) freeway loop around Lake Azur, built for long cruise-and-weave runs at dusk:
 
-- **Freeway:** four 4 m lanes each way with painted shoulders, a concrete median barrier with twin-arm lamps every 48 m, W-beam guardrails on closed verges, and lane lines cut into one trim-sheet texture so they stay crisp at speed.
+- **Freeway:** three 4 m lanes each way with painted shoulders, a concrete median barrier with twin-arm lamps every 48 m, W-beam guardrails on closed verges, and lane lines cut into one trim-sheet texture so they stay crisp at speed.
 - **Signs and gantries:** ten overhead gantries with route, tunnel, lane and exit signs, including the signed right exit back to the meet near the end of the lap.
 - **Tunnels:** Summit Tunnel (420 m) and Glacier Tunnel (540 m) run through the ridge with tiled walls, LED light strips, walkways and concrete portals in rock cuttings. The sun and sky light fade as you drive in and return at the exit.
 - **Overpasses:** four two-lane road bridges cross the freeway on piers outside the carriageway.
 - **Landscape:** the lake (animated ripples, sky reflection and sun glint) on the right, meadows and a lakeside maple row, fir forest and foothills on the left, and a ring of snow-capped mountains on the horizon under a dusk sky with clouds.
 - **Northline Meet:** the parking court with marked bays, a lit lounge with a canopy and neon sign, and floodlight masts beside the entrance.
 
-The road is streamed in 180 m sections built within a small per-frame time budget, with a light full-loop ring drawn everywhere else, so nothing pops in or leaves gaps. Every section draws in two batches (one trim-sheet atlas and one ground texture). The terrain is one 23k-triangle mesh that meets the road edges exactly. Road placement, the meet, collisions and all 900 traffic cars are unchanged.
+The road is streamed in 180 m sections built within a small per-frame time budget, with a light full-loop ring drawn everywhere else, so nothing pops in or leaves gaps. Every section draws in two batches (one trim-sheet atlas and one ground texture). The terrain is one 23k-triangle mesh that meets the road edges exactly. Road placement, the meet and collisions are unchanged.
 
 ## Traffic and graphics
 
-900 persistent cars circulate in fixed lanes (450 per direction; about 12 cars/km/lane), with irregular gaps and groups. Each driver independently samples a preferred speed of 80–130 km/h from the same distribution in every lane, plus individual reaction time, headway, acceleration and braking. Actual speeds respond to slower leaders and players. Rally and BMW traffic use mostly neutral paint. Rally brake lights illuminate the original rear lenses. Press F3 to inspect desired/actual speeds and braking. Nearby cars are selected separately for each driver, so friends kilometers apart still encounter the same shared population. Cars never change lanes. BMW wheels spin by distance traveled and steer about their hubs; the complete original cabin wheel rotates about its column. Dashboard and mirror images are source-model textures, not live instruments/reflections.
+900 persistent cars circulate on the loop (450 per direction over three lanes; about 16 cars/km/lane), in irregular groups with short, real-world gaps (median about 1.9 s). Each driver has their own preferred speed (82–142 km/h, mostly around 108, a few slow ones), reaction time, headway, acceleration and braking, and drives like a person:
+
+- **Following:** they brake for slower cars and players and, after someone cuts in close, accept the short gap and let it grow back instead of stamping on the brakes.
+- **Lane changes:** they overtake when the next lane is clearly better, move back right afterwards (slow drivers most of all), and let faster cars behind them through. Every change is announced: the indicator flashes for 1–2 s first, the car checks the gap again and then eases across over about 3–4 s. They never pull out in front of a closing player or someone they would make brake hard. About one lane change per car every two and a half minutes.
+- **No walls:** cars avoid riding three abreast. A driver catching two cars side by side in the other lanes holds back until they split, and if three do end up side by side, the rearmost lifts off and drops back. Walls are rare (about one per 2–3 km of carriageway) and most clear within a second or two, so there is a way through to weave.
+
+Rally and BMW traffic use mostly neutral paint. Rally brake lights illuminate the original rear lenses, and both models flash amber indicators at the corners of their headlights and tail lights. Press F3 to inspect desired/actual speeds, braking and indicators. Nearby cars are selected separately for each driver, so friends kilometers apart still encounter the same shared population, lane changes included. BMW wheels spin by distance traveled and steer about their hubs; the complete original cabin wheel rotates about its column. Dashboard and mirror images are source-model textures, not live instruments/reflections.
 
 Low / Sharp keeps pixel ratio 1 and antialiasing (no blur) and changes rendering only:
 
 - No shadows, three road sections of detail ahead, every tree drawn as a camera-facing cutout (one draw call for the whole forest).
-- Traffic uses lighter models sooner: near cars use a welded mesh (a traffic BMW drops from 265k to about 50k triangles), mid-range cars a coarser one, and cars beyond 150 m a 300–600 triangle silhouette. Off-camera cars are skipped.
+- Traffic uses lighter models sooner, all built while loading so nothing changes shape on screen. Beyond 35 m, cars switch to untextured copies whose colours are baked from the original textures before simplifying, so paint, glass, lights and trim stay clean (no rusty smears or dark blotches), and their sky reflections stay neutral so the orange sunset never turns dark paint copper: a traffic BMW drops from 263k to about 52k triangles near, 19k to 100 m, 5k to 240 m and about 1.3k beyond. Each level is one draw call. Off-camera cars are skipped.
 - Your own BMW keeps its body, lights and paint, but outside the cockpit the tyres, brakes, axles and cabin use welded meshes and the hidden engine bay is skipped (about 534k → 130k triangles).
 
 On a typical stretch this takes Low from about 1.2 million triangles per frame to about 400k. Traffic count, simulation, IDs and physics are identical on every preset. The source BMW cockpit and steering wheel remain detailed inside. The FPS counter reports local performance; 60 FPS on Chromebook hardware has not been verified here.

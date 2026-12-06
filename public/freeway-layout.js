@@ -7,8 +7,12 @@ import {LOOP_LENGTH,roadPoint,wrapDistance,loopDelta,hasServiceRoad,serviceCente
 
 export const SECTION=180,SECTIONS=LOOP_LENGTH/SECTION,ROW=3,FAR_ROW=15,COLUMN=30,COLUMNS=LOOP_LENGTH/COLUMN;
 export const MEDIAN_X=-9.1;                       // jersey barrier centre; base faces at -9.45 / -8.75
-export const ROAD_LEFT=-30.4,ROAD_RIGHT=9.4;      // paved carriageway edges
-export const RAIL_LEFT=-30,RAIL_RIGHT=9;          // W-beam lines (faces meet the +-8.7 physics bounds)
+export const ROAD_LEFT=-27.6,ROAD_RIGHT=9.4;      // paved carriageway edges
+export const RAIL_LEFT=-27.2,RAIL_RIGHT=9;          // W-beam lines (faces meet the +-8.7 physics bounds)
+// Three 4 m lanes each way between solid edge lines, with full shoulders.
+// The oncoming carriageway mirrors ours about the median.
+export const LANES=3,LANE_WIDTH=4;
+export const OUR_EDGES=Object.freeze([-6,6]),ONCOMING_EDGES=Object.freeze([2*MEDIAN_X-6,2*MEDIAN_X+6]);
 export const BAND_LEFT=-46,BAND_MARGIN=9,BAND_MIN_RIGHT=22; // verge band owned by road sections
 export const WATER_LEVEL=-1.6,VALLEY=-.6;
 export const DASH=12,DASH_PAINT=3;                // 3 m paint, 9 m gap
@@ -17,7 +21,7 @@ export const TUNNELS=Object.freeze([
  Object.freeze({start:4710,end:5250,height:44})
 ]);
 // Bore cross-section: two carriageways split by a 1 m median wall.
-export const BORE=Object.freeze({ours:Object.freeze([-8.75,10.2]),oncoming:Object.freeze([-31,-9.75]),ceiling:7.2,walk:.3,walkRight:8.8,walkLeft:-29.6});
+export const BORE=Object.freeze({ours:Object.freeze([-8.75,10.2]),oncoming:Object.freeze([-28.2,-9.75]),ceiling:7.2,walk:.3,walkRight:8.8,walkLeft:-26.8});
 export const PORTAL_TOP=11.6;
 export const BRIDGES=Object.freeze([1350,3690,6030,8370]);
 // Overhead sign gantries: slot = atlas sign, x = panel centre, w = width (m).
