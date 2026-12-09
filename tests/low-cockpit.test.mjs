@@ -22,5 +22,10 @@ assert.equal(cabin.renderOrder,0);assert.equal(interior.side,THREE.DoubleSide,'o
 set(true,true);
 assert.equal(cabin.renderOrder,-1);assert.equal(rim.renderOrder,-1);assert.equal(body.renderOrder,0);assert.equal(front.renderOrder,0);
 assert.equal(interior.side,THREE.FrontSide);assert.equal(rim.material.side,THREE.DoubleSide);assert.equal(paint.side,THREE.DoubleSide);
-set(false,true);original();set(true,true);set(false,false);original();
-console.log('PASS Low cockpit: solid cabin drawn first with one-sided faces, grille cutouts, other presets untouched and restored');
+// No shadow maps on Low: cabin materials get the roof-shade shader, the paint does not.
+assert.equal(typeof interior.onBeforeCompile,'function');assert(Object.hasOwn(interior,'onBeforeCompile')&&Object.hasOwn(grille,'onBeforeCompile')&&Object.hasOwn(rim.material,'onBeforeCompile'),'cabin shaded on Low');assert(!Object.hasOwn(paint,'onBeforeCompile'),'paint keeps the sun');
+const shader={uniforms:{},vertexShader:THREE.ShaderLib.physical.vertexShader,fragmentShader:THREE.ShaderLib.physical.fragmentShader};interior.onBeforeCompile(shader);
+assert(shader.uniforms.carInverse&&/vCabin=\(carInverse\*modelMatrix/.test(shader.vertexShader)&&/reflectedLight\.directDiffuse\*=shade/.test(shader.fragmentShader),'roof shade injected');
+set(false,true);original();assert(!Object.hasOwn(interior,'onBeforeCompile')&&!Object.hasOwn(interior,'customProgramCacheKey')&&!Object.hasOwn(grille,'onBeforeCompile'),'Balanced keeps the original shader');
+set(true,true);set(false,false);original();
+console.log('PASS Low cockpit: solid cabin drawn first with one-sided faces, roof shade instead of shadows, grille cutouts, other presets untouched and restored');
