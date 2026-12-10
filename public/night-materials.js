@@ -35,13 +35,18 @@ export function noise(){
  return noiseTexture;
 }
 
-// Shared uniforms: lamp colours and strengths change with the lighting preset.
+// Shared uniforms. Lamp strengths follow the daylight (street lamps switch on
+// around sunset); windowGlow scales lit windows (dim against daylight);
+// officeLights and homeLights are the shares of windows lit at this hour in
+// Chicago; skyAmbient is the daylight that reaches into rooms.
+export const LAMP_POWER=Object.freeze({lamp:260,park:420,uplight:.05});
 export const nightUniforms={
- lampColor:{value:new THREE.Color(1,.86,.68)},lampPower:{value:260},
+ lampColor:{value:new THREE.Color(1,.86,.68)},lampPower:{value:LAMP_POWER.lamp},
  ceilingColor:{value:new THREE.Color(.92,.97,1)},ceilingPower:{value:36},ceilingFill:{value:.55},
- parkColor:{value:new THREE.Color(1,.72,.42)},parkPower:{value:420},
- uplight:{value:new THREE.Color(1,.55,.26)},uplightPower:{value:.05},
- wetness:{value:0},noiseMap:{value:null},time:{value:0},quality:{value:2}
+ parkColor:{value:new THREE.Color(1,.72,.42)},parkPower:{value:LAMP_POWER.park},
+ uplight:{value:new THREE.Color(1,.55,.26)},uplightPower:{value:LAMP_POWER.uplight},
+ wetness:{value:0},noiseMap:{value:null},time:{value:0},quality:{value:2},
+ lamps:{value:1},windowGlow:{value:1},officeLights:{value:.3},homeLights:{value:.55},skyAmbient:{value:new THREE.Color(0,0,0)}
 };
 
 const LIT_VERTEX=`

@@ -5,8 +5,8 @@ import {TRACK_LENGTH,wrapS,deltaS,frame,deckPoint,basis,bounds,meetSpawn,laneOff
 import {CAR,createCar,stepCar,resolveBarriers,collideCar} from './car-physics.js';
 import {buildWorld} from './world.js';
 import {buildCity,isWater} from './city.js';
-import {lighting} from './graphics.js';
-import {nightUniforms,carLighting,streetLitVehicle,MODE} from './night-materials.js';
+import {lighting,TIME_MODES} from './graphics.js';
+import {nightUniforms,carLighting,streetLitVehicle,MODE,LAMP_POWER} from './night-materials.js';
 import {Post} from './post.js';
 import {CarAudio} from './car-audio.js';
 import {TrafficRenderer} from './traffic-render.js';
@@ -37,11 +37,15 @@ const scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#141a26',.00042);
 const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.05,9500);scene.add(camera);
 scene.add(new THREE.HemisphereLight('#24324f','#3b2a1c',.55));
 const moon=new THREE.DirectionalLight('#9fb4ff',.42);moon.castShadow=quality.shadows>0;moon.shadow.bias=-.0004;moon.shadow.normalBias=.03;Object.assign(moon.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:300});scene.add(moon,moon.target);
-const setLighting=lighting(scene,renderer,moon);setLighting('night');
+// The sky: Chicago's real sun and moon (Live), or a fixed day, sunset or night.
+let timeMode='live';try{timeMode=localStorage.getItem('northline-time')||'live';}catch{}if(!TIME_MODES.includes(timeMode))timeMode='live';
+const sky=lighting(scene,renderer,moon);sky.setMode(timeMode);
 const post=new Post(renderer,scene,camera);
 
 // ---------------------------------------------------------------- the city
 const city=buildCity(scene),world=buildWorld(scene);
+// Lamp heads, car park lamps and the bridge's cable lights: lit from dusk to dawn.
+const lampHeads=['lamp','parkLamp','cable'].map(k=>({material:world.materials[k],on:world.materials[k].color.clone(),off:new THREE.Color(k==='cable'?'#3a3d42':'#6d6e6c')}));
 
 // ---------------------------------------------------------------- the car
 // player: on the deck, turned by the heading. body: the sprung mass, pitching
@@ -51,6 +55,8 @@ const player=new THREE.Group();player.matrixAutoUpdate=false;scene.add(player);
 const body=new THREE.Group();body.name='BMW body';player.add(body);
 const PIVOT=new THREE.Vector3(0,.55,0),pivot=new THREE.Vector3();
 const headlights=[-1,1].map(side=>{const l=new THREE.SpotLight('#fff1dc',0,140,.36,.5,1.4);l.position.set(side*.72,.72,-2.1);l.target.position.set(side*.9,-.6,-34);l.visible=false;body.add(l,l.target);return l;});
+// Every light also lights what the towers' reflection probe sees (layer 1).
+scene.traverse(o=>{if(o.isLight)o.layers.enable(1);});
 let carModel=null,wheelRig=null,cabinRig=null,carLOD=null,carLow=null,modelReady=false,trafficReady=false;
 const traffic=new TrafficRenderer(scene,200);
 function readyToDrive(){if(!modelReady||!trafficReady)return;traffic.addBMW(player);$('start').disabled=false;$('start').textContent='Drive';$('load-status').textContent='Ready to drive';refreshServers();}
@@ -86,12 +92,27 @@ function applyQuality(){
  post.configure(quality);post.setSize(innerWidth,innerHeight);
  city.quality(quality);traffic.range=quality.trafficRange;traffic.low=qualityName==='low';traffic.lamps=quality.glow;
  nightUniforms.wetness.value=quality.wet;nightUniforms.quality.value=QUALITY_LEVEL.indexOf(qualityName);
- scene.fog.density=(scene.userData.fogDensity||.00042)*(qualityName==='low'?1.5:1);
+ scene.userData.fogScale=qualityName==='low'?1.5:1;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
  // Shader programs depend on the number of lights: switched only here.
  for(const l of headlights)l.visible=quality.headlights;
 }
 $('quality').value=qualityName;$('quality').onchange=applyQuality;$('pause-quality').onchange=()=>{$('quality').value=$('pause-quality').value;applyQuality();};
 applyQuality();
+function applyTime(mode){timeMode=TIME_MODES.includes(mode)?mode:'live';for(const id of ['time-of-day','pause-time'])$(id).value=timeMode;try{localStorage.setItem('northline-time',timeMode);}catch{}sky.setMode(timeMode);}
+for(const id of ['time-of-day','pause-time'])$(id).onchange=()=>applyTime($(id).value);
+applyTime(timeMode);
+// Daylight: street and car park lamps, window glow, headlights and the
+// light pools under traffic follow the sun.
+const skyAmbient=new THREE.Color();
+function daylight(){
+ const L=sky.state.levels,lamps=L.lamps,hemi=scene.children.find(o=>o.isHemisphereLight);
+ nightUniforms.lamps.value=lamps;nightUniforms.lampPower.value=LAMP_POWER.lamp*lamps;nightUniforms.parkPower.value=LAMP_POWER.park*lamps;nightUniforms.uplightPower.value=LAMP_POWER.uplight*lamps;
+ nightUniforms.windowGlow.value=.06+.94*lamps;nightUniforms.officeLights.value=sky.state.windows.office;nightUniforms.homeLights.value=sky.state.windows.home;
+ if(hemi)nightUniforms.skyAmbient.value.copy(hemi.color).multiplyScalar(hemi.intensity*(.08+.92*L.day));
+ for(const h of lampHeads)h.material.color.copy(h.off).lerp(h.on,lamps);
+ traffic.lamps=quality.glow*(.32+.68*lamps);traffic.poolLevel=lamps;
+ return lamps;
+}
 
 // ---------------------------------------------------------------- session
 function start(sharedSeed,slot=0){
@@ -294,9 +315,9 @@ function update(dt,time){
  placeCar();
  traffic.update(drawables(),dt,camera,scene.fog.density);
  wheelRig?.update(live?car.u*dt:0,car.steer);
- for(const l of headlights)l.intensity=quality.headlights?55:0;
  updateCamera(dt,time);
- world.cull(camera,quality.worldRange);city.update(time);setLighting.update(time,camera);nightUniforms.time.value=time;
+ world.cull(camera,quality.worldRange);sky.update(time,camera);const lamps=daylight();city.update(time,camera,lamps);nightUniforms.time.value=time;
+ for(const l of headlights)l.intensity=quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  if(started||convoy.code)updatePeers(dt,time*1000);
  audio.cockpit=cam===0;audio.update(car,{active:started&&!paused,dt});
@@ -309,16 +330,20 @@ function update(dt,time){
 }
 function hud(){
  const gear=!started||paused?'P':car.reverse?'R':Math.abs(car.u)<.5?'N':'D',mph=Math.round(Math.abs(car.u)*2.23694);
- hudText('performance',Math.round(fps)+' FPS · '+quality.label);hudText('speed',mph);if(dash.dataset.gear!==gear)dash.dataset.gear=gear;hudText('gear',gear==='D'?car.gear:'');
+ hudText('performance',Math.round(fps)+' FPS');hudText('speed',mph);if(dash.dataset.gear!==gear)dash.dataset.gear=gear;hudText('gear',gear==='D'?car.gear:'');
  $('rpm').style.transform=`scaleX(${(1-clamp((car.rpm-900)/6300,0,1)).toFixed(3)})`;
  hudText('score',Math.floor(score).toLocaleString());hudText('distance',(travelled/MILE).toFixed(2));hudText('combo',combo>1?`${combo.toFixed(1)}×`:'');hudText('camera-label',cam===0?'BMW COCKPIT':cam===1?'BONNET CAMERA':'CHASE CAMERA');
+ // The dash clock tells the time in the scene: Chicago's clock when the sky is
+ // live, the fixed sky's own hour for Day, Sunset and Night.
+ const st=sky.state,live=st.mode==='live'&&st.clock,minutes=live?st.clock.hour*60+st.clock.minute:Math.round(st.hour*60)%1440;
+ if(live||Number.isFinite(st.hour)){const hh=Math.floor(minutes/60),h=hh%12||12;hudText('dash-clock',`${h}:${String(minutes%60).padStart(2,'0')} ${hh<12?'AM':'PM'}`);}
 }
 function frameLoop(now){
  requestAnimationFrame(frameLoop);const raw=(now-last)/1000,dt=Math.min(raw,.05);last=now;fps=THREE.MathUtils.damp(fps,1/Math.max(raw,.001),2,dt);
- update(dt,now/1000);post.render(dt);
+ update(dt,now/1000);city.skyline.renderProbe(renderer,scene,camera.position);post.render(dt);
  if(frameCount%30===0){const d=renderer.domElement.dataset,info=renderer.info.render;Object.assign(d,{trafficCount:visible.length,drawCalls:info.calls,triangles:info.triangles,renderRatio:renderer.getPixelRatio(),speed:car.u.toFixed(2),distance:car.s.toFixed(1),x:car.x.toFixed(2),quality:qualityName,peers:convoy.players.size,trafficModels:[...new Set(visible.map(t=>t.kind))].join(','),brakingCars:visible.filter(t=>t.braking).length});}
 }
 requestAnimationFrame(frameLoop);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);post.setSize(innerWidth,innerHeight);});
 window.gameDiagnostics=()=>({started,paused,speed:car.u,distance:car.s,x:car.x,psi:car.psi,gear:car.gear,rpm:car.rpm,score,combo,modelReady,trafficReady,trafficCount:visible.length,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,quality:qualityName,race:race.status()});
-window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;}};
+window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},sky,city,setTime:applyTime};

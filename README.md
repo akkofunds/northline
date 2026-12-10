@@ -2,7 +2,7 @@
 
 ![Northline loading screen](docs/loading.jpg)
 
-Night driving in the browser on an original, elevated city expressway: the supplied BMW M4, 1,000 traffic vehicles (hatchbacks, BMWs, pickups and semis) to weave through, roll races against AI rivals or friends, and five graphics presets from Low to MAX. The game lives at `/`.
+Driving in the browser on an original, elevated city expressway, by day or night on Chicago's clock: the supplied BMW M4, 1,000 traffic vehicles (hatchbacks, BMWs, pickups and semis) to weave through, roll races against AI rivals or friends, and five graphics presets from Low to MAX. The game lives at `/`.
 
 ## Play locally
 
@@ -14,40 +14,44 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - T: start a roll race (above 35 mph on the expressway), or cancel one.
 - Drag / scroll: orbit / zoom the chase camera. V: recenter it.
 - M: open the whole loop on the dashboard map (and back).
-- Esc: pause and change graphics.
+- Esc: pause, change graphics or the time of day.
 - Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera.
 
 You start at **Northline Meet**, the harbour car park beside the eastbound carriageway. Drive out onto the expressway; it never ends. At each end of the city an elevated loop turns you onto the other carriageway, so the drive is one endless 11.9 mi (19.2 km) lap. Crashes affect the car but never end the session.
 
 ## Interface
 
-The UI is an original midnight-blue design: heavy slanted condensed type, diagonal slabs and white/cyan highlight blocks, with a minimal driving readout.
+The UI is an original, quiet design in greys and light greys, like a car's centre screen: light rounded panels, upright Barlow type and nothing just for decoration.
 
 | Menu | Driving |
 | --- | --- |
 | ![Main menu](docs/menu.jpg) | ![Driving with the dashboard](docs/drive.jpg) |
-| **Full-circuit map (M)** | **Pause** |
-| ![Full-circuit map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
+| **Full-loop map (M)** | **Pause** |
+| ![Full-loop map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
-- **Loading screen:** key art, a striped progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
-- **Main menu:** the live 3D car between a slanted menu (Drive / Session / Camera / Multiplayer, arrow keys or mouse) and a settings panel with art for each tab, plus the local date and time.
-- **Dashboard (bottom right):** one panel with the map and a minimal speed readout: MPH in a thin face, P R N D with the current gear, and a thin power bar. The map turns with your car and shows both carriageways, the harbour and the sea, traffic (semis in amber), race rivals and friends. It names where you are and what comes next (for example *Bay Bridge 0.6 mi*). M opens the whole loop.
-- **HUD:** points, combo and miles top left; close passes pop in as banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get skewed pedal buttons with the dashboard kept clear of them.
-- **Pause:** stats in big numbers, Resume / Settings / Restart, graphics, and a controls card.
+- **Loading screen:** key art, a thin progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
+- **Main menu:** the live 3D car between a light menu panel (Drive / Session / Camera / Multiplayer, arrow keys or mouse) and a settings card for each tab, with the date and time in Chicago above it.
+- **Dashboard (top right):** one small light grey panel: MPH, P R N D with the current gear, a thin power bar, the clock and the frame rate, beside the map. The map turns with your car and shows both carriageways, the harbour and the sea, traffic (semis darker), race rivals and friends. It names where you are and what comes next (for example *Bay Bridge 0.6 mi*). M opens the whole loop across the top of the screen.
+- **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
+- **Pause:** points, miles and lap, Resume / Roll race / Settings / Restart, graphics and time of day, and a controls card.
 
-The key art in `public/assets/ui/` (≈ 240 KB of WebP) was rendered in the game itself with cinematic cameras and graded in a blue duotone. The in-game HUD uses no blur, backdrop filters or animated shadows, writes text only when it changes, and redraws the map canvas about 20 times a second, so it adds little work on Low.
+The key art in `public/assets/ui/` was rendered in the game itself and graded to neutral grey. The in-game HUD uses no blur, backdrop filters or animated shadows, writes text only when it changes, and redraws the map canvas about 20 times a second, so it adds little work on Low.
 
 ## The Northline map
 
 Northline City Expressway is one closed 11.9 mi (19.2 km) loop through an original harbour city: two 3-lane carriageways side by side (eastbound A, westbound B), joined at each end by an elevated turnaround loop, so traffic on the far carriageway is the oncoming side.
 
 - **Harbour:** the meet car park with tall lamp rows, the start of the climb onto the viaducts.
-- **Downtown:** the expressway rides 16–24 m up between towers; for 600 m the westbound deck runs directly above the eastbound one (the stacked section, lit by ceiling strips).
+- **Downtown:** the expressway rides 16–24 m up between towers; for 600 m the westbound deck runs directly above the eastbound one (the stacked section, lit by ceiling strips). The tallest towers are glass skyscrapers with mirror-like glass; behind every pane the shader draws a room (interior mapping: ceiling lights, blinds and a back wall), so the facades have depth and light up floor by floor after dark.
 - **Riverside and the Bay Bridge:** a 940 m cable-stayed bridge with two pylons, climbing to 42.5 m over the bay inlet.
 - **Industrial sweepers and the Airport Tunnel:** fast clothoid bends, then a 725 m tunnel 8.5 m below ground.
 - **Turnarounds:** the east and west loops (72 m radius, the tightest corners on the map) bring you back the other way.
 
 Grades reach 6.9%, the road banks into the bends, and where the carriageways cross there is at least 7.7 m of headroom. Every corner is a clothoid (the curvature builds up smoothly), so the road flows like a real expressway. The city is generated with a fixed seed, so every player sees the same one: a street grid with sodium-lit streets and working traffic lights, thousands of buildings with windows that light up at night, the harbour and the sea. The expressway itself has concrete parapets, box girders, portal piers where one deck crosses another, and street lamps on the median.
+
+## Day and night
+
+**Live · Central Time** (the default) puts the sun and moon where they really are over Chicago, on US Central Time (CST, or CDT in summer): sunrise and sunset come at the real times for the date, the sunlight warms towards evening, twilight glows after sunset, and the moon shows its real phase. Street lamps come on around sunset and go off around sunrise. Office windows fill through the morning and empty after six (and stay mostly dark at weekends); homes light up in the evening. **Day**, **Sunset** and **Night** fix the sky instead. Choose it in the menu or on the pause screen; the dashboard clock shows the time in the scene.
 
 ## Traffic
 
@@ -71,7 +75,7 @@ The BMW M4 drives on a single-track model with combined-slip tyres, load transfe
 | --- | --- |
 | **Low** | No post-processing or shadows, native resolution, the nearest city only and lighter traffic models: built for Chromebooks and laptops. |
 | **Balanced** | Bloom on lamps, headlights and windows, 4× MSAA, shadows, headlights that light the road, the outer city. |
-| **High** | Sharper shadows, real lights at the nearest street lamps, more traffic drawn further out. |
+| **High** | Sharper shadows, real lights at the nearest street lamps, more traffic drawn further out, and the city reflected in the towers' glass (a live reflection probe). |
 | **Ultra** | Ambient occlusion, 4096 shadows, a damp road. |
 | **MAX** | Renders at 1.5× the screen resolution, a wet, reflective road, eight live street lights and the furthest draw distance: meant for a fast desktop GPU (MAX has been checked in a software renderer, not yet on a real one). |
 
@@ -95,9 +99,9 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-`npm test` runs 19 test files: the loop (continuity across the seam, elevation and grades, turnaround radius, headroom where the decks cross, the bridge, tunnel and meet), the car (acceleration, top speed, braking, grip, stability control, pitch and roll, grades, reverse, walls and contact), races (packet checks, start rules, the AI's pace and clean driving through traffic, joining a player's race), the traffic (1,000 vehicles all round the loop, lane changes and walls), the dashboard readout, the graphics presets, BMW wheel geometry, traffic level-of-detail budgets, public rooms with 20 concurrent HTTP clients and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
+`npm test` runs 21 test files: the loop (continuity across the seam, elevation and grades, turnaround radius, headroom where the decks cross, the bridge, tunnel and meet), the car (acceleration, top speed, braking, grip, stability control, pitch and roll, grades, reverse, walls and contact), races (packet checks, start rules, the AI's pace and clean driving through traffic, joining a player's race), the traffic (1,000 vehicles all round the loop, lane changes and walls), the dashboard readout, the sun and moon over Chicago (sunrise and sunset times, the CST/CDT switch, the moon's phase, window lighting by the hour), the downtown towers (the model file, cores kept behind the glass, fitting towers to city lots), the graphics presets, BMW wheel geometry, traffic level-of-detail budgets, public rooms with 20 concurrent HTTP clients and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
 
-Browser-checked in a software renderer: the menu, the meet, chase, cockpit and bonnet cameras, the stacked deck, the bridge, the tunnel, the turnaround loops, carriageway B and a race start on Low, plus MAX with bloom, ambient occlusion and shadows. Frame rates on real hardware, 20 rendered browser clients and public cross-network deployment remain unverified.
+Browser-checked in a software renderer: the menu, the meet, chase, cockpit and bonnet cameras, the stacked deck, the bridge, the tunnel, the turnaround loops, carriageway B and a race start on Low, plus MAX with bloom, ambient occlusion and shadows, the day, sunset and night skies and the downtown towers on High. Frame rates on real hardware, 20 rendered browser clients and public cross-network deployment remain unverified.
 
 ## Scope and assets
 
@@ -107,8 +111,9 @@ This is an independent browser prototype: an original city and road network in t
 - Rally car (the hatchback traffic): user-supplied `rally_car_unity3d.glb`; no separate license supplied.
 - Semi (`public/assets/semi.glb`): "semi truck" by zairiqzairiq (https://sketchfab.com/zairiqzairiq), https://sketchfab.com/3d-models/semi-truck-672abd5b5e5b4cd9baf20c528a9e2f77, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: re-oriented and scaled for the traffic, textures packed into one atlas.
 - Pickup (`public/assets/pickup.glb`): "Gmc Sierra Work Truck" by Renafox (https://sketchfab.com/kryik1023), https://sketchfab.com/3d-models/gmc-sierra-work-truck-1fae2b50fbe14d2c98296a2560a38399, licensed **CC BY-NC 4.0** (https://creativecommons.org/licenses/by-nc/4.0/). Changes: re-oriented and scaled for the traffic, textures resized. **NonCommercial:** this model may not be used in a commercial release; replace it before selling or monetising the game.
+- Skyscrapers (`public/assets/skyscrapers.glb`): "Low Poly Skyscrapers" by exleute (https://sketchfab.com/exleute), https://sketchfab.com/3d-models/low-poly-skyscrapers-4d51f4281a8649528569021411820d28, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: split into seven towers, glass panes tagged for the window shader, roofs and cores rebuilt where the supplied file was cut short, cores set back behind the glass.
 - Three.js r170 and its post-processing add-ons (`public/assets/jsm/`): MIT, https://github.com/mrdoob/three.js
 - PeerJS 1.5.4: MIT, https://github.com/peers/peerjs
-- Barlow and Barlow Condensed fonts: SIL Open Font License 1.1, The Barlow Project Authors, https://github.com/jpt/barlow (`public/assets/fonts/OFL.txt`).
+- Barlow font: SIL Open Font License 1.1, The Barlow Project Authors, https://github.com/jpt/barlow (`public/assets/fonts/OFL.txt`).
 - UI key art and README screenshots: rendered from this game.
 - The expressway, the city, the street lighting, the sky and the car sounds are procedural and were created for this project. Cockpit and steering wheel: supplied BMW geometry.

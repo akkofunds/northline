@@ -45,7 +45,9 @@ function lampGlow(capacity){
   vertexShader:`attribute vec3 aPos;attribute vec3 aDir;attribute vec4 aColor;uniform float fogDensity;uniform float strength;varying vec2 vUv;varying vec3 vColor;
 void main(){vec3 toCam=cameraPosition-aPos;float dist=length(toCam);vec3 v=toCam/max(dist,1e-3);
  float facing=smoothstep(-.25,.65,dot(aDir,v));float fog=exp(-fogDensity*fogDensity*dist*dist);
- vec4 mv=viewMatrix*vec4(aPos+v*.25,1.);mv.xy+=position.xy*aColor.a*(1.+dist*.004);
+ // Up close a glow shrinks to about the size of the lamp, so a car alongside
+ // shows red lamps rather than red balls; far off it grows to stay visible.
+ vec4 mv=viewMatrix*vec4(aPos+v*.25,1.);mv.xy+=position.xy*aColor.a*(1.+dist*.004)*mix(.45,1.,smoothstep(3.,30.,dist));
  gl_Position=projectionMatrix*mv;vUv=position.xy;vColor=aColor.rgb*facing*fog*strength;}`,
   fragmentShader:`varying vec2 vUv;varying vec3 vColor;
 void main(){float r2=dot(vUv,vUv);float a=(exp(-r2*10.)+.16*exp(-r2*2.6))*(1.-smoothstep(.8,1.,r2));gl_FragColor=vec4(vColor*a,1.);}`});
@@ -89,7 +91,7 @@ const B={f:[0,0,0],r:[0,0,0],u:[0,0,0]},P={},K={};
 export class TrafficRenderer {
  constructor(scene,capacity=190){
   this.scene=scene;this.capacity=capacity;this.palette=PALETTE.map(c=>new THREE.Color(c));this.frustum=new THREE.Frustum();this.viewProj=new THREE.Matrix4();this.sphere=new THREE.Sphere(new THREE.Vector3(),5);
-  this.models=[];this.meshes=[];this.ready=false;this.bmwReady=false;this.low=false;this.range=1100;this.lamps=1;this.states=new Map();this.clock=0;
+  this.models=[];this.meshes=[];this.ready=false;this.bmwReady=false;this.low=false;this.range=1100;this.lamps=1;this.poolLevel=1;this.states=new Map();this.clock=0;
   this.matrix=new THREE.Matrix4();this.hub=new THREE.Matrix4();this.turn=new THREE.Matrix4();this.spin=new THREE.Matrix4();this.white=new THREE.Color(1,1,1);this.eye=new THREE.Vector3();
   this.bakedMaterial=streetLitVehicle(bakedMaterial());this.brakeColor=lampColor(true);this.tailColor=lampColor(false);
   this.glow=lampGlow(capacity*4);this.pools=lightPools(capacity);scene.add(this.glow,this.pools);
@@ -226,6 +228,6 @@ export class TrafficRenderer {
   });
   // Empty instanced meshes are skipped entirely instead of issuing empty draws.
   for(const mesh of this.meshes)mesh.visible=mesh.count>0;
-  for(const mesh of [this.glow,this.pools]){const g=mesh.geometry;for(const a of Object.values(g.attributes))if(a.isInstancedBufferAttribute)a.needsUpdate=true;mesh.visible=g.instanceCount>0&&this.lamps>0;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=this.lamps;}
+  for(const mesh of [this.glow,this.pools]){const g=mesh.geometry;for(const a of Object.values(g.attributes))if(a.isInstancedBufferAttribute)a.needsUpdate=true;const strength=this.lamps*(mesh===this.pools?this.poolLevel:1);mesh.visible=g.instanceCount>0&&strength>.005;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=strength;}
  }
 }
