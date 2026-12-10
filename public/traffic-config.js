@@ -1,17 +1,32 @@
+import {TRACK_LENGTH,LANES,laneOffset} from './track.js';
 // Shared server/client tuning. This is a game setting, not a per-player density slider.
-export const TRAFFIC_CONFIG=Object.freeze({vehiclesPerDirection:450,lanesPerDirection:3,laneWidth:4,vehiclesPerKmPerLane:450/(9.36*3),minKph:82,maxKph:142,length:4.6,wallWindow:12,step:1/30,renderAhead:1000,renderBehind:350,packetSize:120});
-// Lane centres in road coordinates. Ours sit at -4/0/4; the oncoming
-// carriageway mirrors them about the median barrier (x = -9.1). Lane 0 is the
-// fast lane beside the median, lane 2 the slow lane by the shoulder, in both
-// directions, so "keep right" always means a higher lane number.
-export const laneX=(direction,lane)=>direction>0?(lane-1)*TRAFFIC_CONFIG.laneWidth:-18.2-(lane-1)*TRAFFIC_CONFIG.laneWidth;
-export function driverProfile(random,model=0){
- // Preferred speeds spread like a real motorway: most drivers around 108 km/h
- // (sd 12), a few slow ones, the BMWs a little quicker.
- const normal=(random()+random()+random()+random()-2)*1.732;
- const kph=Math.max(TRAFFIC_CONFIG.minKph,Math.min(TRAFFIC_CONFIG.maxKph,(random()<.08?86+random()*10:108+normal*12)+(model===1?4:0)));
- return {cruise:kph/3.6,accelerationStrength:1.1+random()*1.2,comfortableBrake:1.8+random()*1.2,emergencyBrake:6.5+random()*2,reactionTime:.15+random()*.2,headway:.7+random()*.7,minimumGap:2+random()*1.5,throttleResponse:.35+random()*.35,speedResponse:.25+random()*.35,
+const VEHICLES=1000;
+export const TRAFFIC_CONFIG=Object.freeze({vehicles:VEHICLES,lanes:LANES,vehiclesPerKmPerLane:VEHICLES/(TRACK_LENGTH/1000*LANES),minKph:78,maxKph:142,wallWindow:12,step:1/30,packetSize:120,render:150,renderRange:1100});
+// Lane centres across a carriageway: lane 0 is the fast lane beside the
+// median, lane 2 the slow lane by the shoulder, so "keep right" always means
+// a higher lane number.
+export const laneX=lane=>laneOffset(lane);
+// Vehicle kinds: the hatchback, the BMW, the pickup and the semi.
+export const KIND=Object.freeze({hatch:0,bmw:1,pickup:2,semi:3});
+export const KINDS=4;
+// Body sizes (metres, mirrors excluded) and masses for collisions.
+export const LENGTHS=Object.freeze([4.5,4.75,5.86,16.2]);
+export const WIDTHS=Object.freeze([1.85,1.95,2.05,2.55]);
+export const MASSES=Object.freeze([1350,1700,2650,16000]);
+export function pickKind(random){const r=random();return r<.6?KIND.hatch:r<.8?KIND.bmw:r<.92?KIND.pickup:KIND.semi;}
+export function driverProfile(random,kind=0){
+ // Preferred speeds spread like a real urban expressway: most cars around
+ // 108 km/h (sd 12), a few slow ones, the BMWs a little quicker, pickups a
+ // touch slower; semis 82 to 98 km/h, keeping right, slow to accelerate.
+ const normal=(random()+random()+random()+random()-2)*1.732,truck=kind===KIND.semi;
+ let kph=(random()<.08?86+random()*10:108+normal*12)+(kind===KIND.bmw?5:kind===KIND.pickup?-3:0);
+ if(truck)kph=82+random()*16;
+ kph=Math.max(TRAFFIC_CONFIG.minKph,Math.min(TRAFFIC_CONFIG.maxKph,kph));
+ return {cruise:kph/3.6,accelerationStrength:truck?.42+random()*.2:kind===KIND.pickup?.95+random()*.8:1.1+random()*1.2,comfortableBrake:truck?1.4+random()*.5:1.8+random()*1.2,emergencyBrake:truck?5+random():6.5+random()*2,
+  reactionTime:.15+random()*.2,headway:truck?1.3+random()*.6:.7+random()*.7,minimumGap:truck?3+random()*1.5:2+random()*1.5,throttleResponse:truck?.7+random()*.4:.35+random()*.35,speedResponse:.25+random()*.35,
   // Lane changing: how much a driver weighs others, how strongly they return
   // right (slow drivers most; one in ten barely bother), signal and manoeuvre times.
-  politeness:.1+random()*.4,keepRight:(random()<.1?0:.08+random()*.12)+.25*Math.max(0,Math.min(1,(112-kph)/25)),signalTime:1+random()*1.2,changeTime:2.8+random()*1.6,patience:.8+random()*1.6};
+  politeness:truck?.5+random()*.3:.1+random()*.4,keepRight:truck?.6:(random()<.1?0:.08+random()*.12)+.25*Math.max(0,Math.min(1,(110-kph)/25)),signalTime:truck?2+random()*1.5:1+random()*1.2,changeTime:truck?5+random()*2:2.8+random()*1.6,patience:truck?3+random()*3:.8+random()*1.6,
+  // A slow wander around the preferred speed, so the traffic never settles into a fixed pattern.
+  wobble:random()*Math.PI*2,wobbleRate:.02+random()*.04};
 }

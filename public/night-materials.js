@@ -1,0 +1,237 @@
+import * as THREE from 'three';
+import {TRACK_LENGTH,EDGE,LANE_WIDTH,PARKING,sOnA} from './track.js';
+import {patch} from './material-patch.js';
+
+// Street lighting along the expressway. Lamps hang from poles on the median
+// barrier at a fixed spacing (a whole number per lap, so the pattern closes
+// up at the end of the loop). Tunnels and the covered deck have ceiling
+// strips; the harbour car park has its own rows of tall lamps.
+export const LAMPS=Object.freeze({
+ spacing:TRACK_LENGTH/Math.round(TRACK_LENGTH/42),x:-4.4,height:10.4,pole:EDGE.left-.35,
+ ceilingSpacing:6,ceilingHeight:5.35,
+ parkSpacing:32,parkRows:Object.freeze([12.4,29]),parkHeight:12.5
+});
+// Road surface modes (vertex attribute aRoad.w).
+export const MODE=Object.freeze({none:0,open:1,covered:2,parking:3});
+// Lane-line dash period (3 m line, 9 m gap), whole number per lap.
+export const DASH=TRACK_LENGTH/Math.round(TRACK_LENGTH/12);
+const parkingRange=[sOnA(PARKING.from-PARKING.taper),sOnA(PARKING.to+PARKING.taper)];
+
+let noiseTexture=null;
+// Tiling value noise (several octaves) in the four channels: fine grain,
+// patches, wheel polish and stains for the asphalt and concrete.
+export function noise(){
+ if(noiseTexture||typeof document==='undefined')return noiseTexture;
+ const size=256,c=document.createElement('canvas');c.width=c.height=size;const ctx=c.getContext('2d'),img=ctx.createImageData(size,size);
+ let seed=9127;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const octave=g=>{const v=new Float32Array(g*g);for(let i=0;i<v.length;i++)v[i]=rnd();return (x,y)=>{const fx=x/size*g,fy=y/size*g,ix=Math.floor(fx),iy=Math.floor(fy),tx=fx-ix,ty=fy-iy,sx=tx*tx*(3-2*tx),sy=ty*ty*(3-2*ty),at=(a,b)=>v[((b%g+g)%g)*g+((a%g+g)%g)];const a=at(ix,iy),b=at(ix+1,iy),cc=at(ix,iy+1),d=at(ix+1,iy+1);return a+(b-a)*sx+(cc-a)*sy+(a-b-cc+d)*sx*sy;};};
+ const o=[octave(64),octave(128),octave(8),octave(16),octave(32),octave(4)];
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=(y*size+x)*4;
+  img.data[i]=Math.round((o[0](x,y)*.5+o[1](x,y)*.5)*255);
+  img.data[i+1]=Math.round((o[2](x,y)*.6+o[3](x,y)*.4)*255);
+  img.data[i+2]=Math.round((o[4](x,y)*.5+o[1](x,y)*.5)*255);
+  img.data[i+3]=Math.round((o[5](x,y)*.7+o[2](x,y)*.3)*255);}
+ ctx.putImageData(img,0,0);noiseTexture=new THREE.CanvasTexture(c);noiseTexture.wrapS=noiseTexture.wrapT=THREE.RepeatWrapping;noiseTexture.colorSpace=THREE.NoColorSpace;noiseTexture.anisotropy=8;
+ return noiseTexture;
+}
+
+// Shared uniforms. Lamp strengths follow the daylight (street lamps switch on
+// around sunset); windowGlow scales lit windows (dim against daylight);
+// officeLights and homeLights are the shares of windows lit at this hour in
+// Chicago; skyAmbient is the daylight that reaches into rooms.
+export const LAMP_POWER=Object.freeze({lamp:260,park:420,uplight:.05});
+export const nightUniforms={
+ lampColor:{value:new THREE.Color(1,.86,.68)},lampPower:{value:LAMP_POWER.lamp},
+ ceilingColor:{value:new THREE.Color(.92,.97,1)},ceilingPower:{value:36},ceilingFill:{value:.55},
+ parkColor:{value:new THREE.Color(1,.72,.42)},parkPower:{value:LAMP_POWER.park},
+ uplight:{value:new THREE.Color(1,.55,.26)},uplightPower:{value:LAMP_POWER.uplight},
+ wetness:{value:0},noiseMap:{value:null},time:{value:0},quality:{value:2},
+ lamps:{value:1},windowGlow:{value:1},officeLights:{value:.3},homeLights:{value:.55},skyAmbient:{value:new THREE.Color(0,0,0)}
+};
+
+const LIT_VERTEX=`
+attribute vec4 aRoad;attribute vec3 aFwd;attribute vec3 aRight;
+varying vec4 vRoad;varying vec3 vFwd;varying vec3 vRight;varying vec3 vWorld;`;
+const LIT_FRAGMENT_HEAD=`
+varying vec4 vRoad;varying vec3 vFwd;varying vec3 vRight;varying vec3 vWorld;
+uniform vec3 lampColor;uniform float lampPower;uniform vec3 ceilingColor;uniform float ceilingPower;uniform float ceilingFill;
+uniform vec3 parkColor;uniform float parkPower;uniform float wetness;uniform sampler2D noiseMap;uniform float time;uniform float quality;`;
+// After three.js has declared PhysicalMaterial and the BRDFs.
+const LIT_FRAGMENT_PARS=`
+// One point lamp at road-frame offset (dx right, dh up, ds back) from this
+// fragment: physically based diffuse and specular, with a shield so no
+// light goes above the lamp head.
+void roadLamp(vec3 dx,vec3 color,float power,inout ReflectedLight reflectedLight,const in PhysicalMaterial material,vec3 normal,vec3 geometryPosition,vec3 geometryViewDir){
+ vec3 up=normalize(cross(vRight,vFwd));
+ vec3 lampWorld=vWorld+vRight*dx.x+up*dx.y-vFwd*dx.z;
+ vec3 toL=(viewMatrix*vec4(lampWorld,1.)).xyz-geometryPosition;float d2=dot(toL,toL);vec3 l=toL*inversesqrt(d2);
+ float ndl=saturate(dot(normal,l));if(ndl<=0.)return;
+ float shield=smoothstep(.05,.45,dx.y*inversesqrt(d2));
+ vec3 irradiance=color*power*shield*ndl/(d2+4.);
+ reflectedLight.directDiffuse+=irradiance*BRDF_Lambert(material.diffuseColor);
+ reflectedLight.directSpecular+=irradiance*BRDF_GGX(l,geometryViewDir,normal,material);
+}
+void streetLighting(inout ReflectedLight reflectedLight,const in PhysicalMaterial material,vec3 normal,vec3 geometryPosition,vec3 geometryViewDir){
+ float mode=vRoad.w;if(mode<.5)return;
+ float x=vRoad.x,s=vRoad.y,up=vRoad.z;
+ if(mode<1.5){
+  float n=floor(s/${LAMPS.spacing.toFixed(6)}+.5);
+  for(int i=-1;i<=1;i++){float ds=s-(n+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+ }else if(mode<2.5){
+  float n=floor(s/${LAMPS.ceilingSpacing.toFixed(3)}+.5);
+  for(int i=-1;i<=1;i++){float ds=s-(n+float(i))*${LAMPS.ceilingSpacing.toFixed(3)};roadLamp(vec3(.8-x,${LAMPS.ceilingHeight.toFixed(3)}-up,ds),ceilingColor,ceilingPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+  // Many strips down the tube: an even fill on top of the nearest three.
+  reflectedLight.directDiffuse+=ceilingColor*ceilingFill*BRDF_Lambert(material.diffuseColor)*(.6+.4*saturate(dot(normal,normalize((viewMatrix*vec4(cross(vRight,vFwd),0.)).xyz))));
+ }else{
+  float n=floor(s/${LAMPS.parkSpacing.toFixed(3)}+.5);
+  for(int r=0;r<2;r++){float row=r==0?${LAMPS.parkRows[0].toFixed(2)}:${LAMPS.parkRows[1].toFixed(2)};
+   for(int i=-1;i<=1;i++){float ds=s-(n+float(i))*${LAMPS.parkSpacing.toFixed(3)};roadLamp(vec3(row-x,${LAMPS.parkHeight.toFixed(3)}-up,ds),parkColor,parkPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}}
+  // The expressway lamps still reach the near edge of the car park.
+  float n2=floor(s/${LAMPS.spacing.toFixed(6)}+.5);
+  for(int i=-1;i<=1;i++){float ds=s-(n2+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+ }
+}`;
+
+// Adds street lighting to a standard material whose geometry carries road
+// coordinates (aRoad: lateral x, distance s, height above deck, mode) and the
+// deck's forward and right directions. extraFragment runs before lighting
+// (it may change diffuseColor, roughness and the normal).
+export function streetLit(material,{key,extraPars='',extraFragment='',extraUniforms={}}={}){
+ material.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,nightUniforms,extraUniforms);
+  shader.vertexShader=LIT_VERTEX+'\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vRoad=aRoad;vFwd=aFwd;vRight=aRight;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+extraPars+'\n'+shader.fragmentShader
+   .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LIT_FRAGMENT_PARS)
+   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n'+extraFragment)
+   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);');
+ };
+ material.customProgramCacheKey=()=>'street-lit-'+key;
+ return material;
+}
+
+// Vehicles: the lamps light cars, pickups and semis as they pass under them.
+// Instanced traffic carries its road position per instance (aInstRoad:
+// lateral x, distance s, height above the deck and mode, at the instance's
+// own origin) and its heading (aInstFwd); a single car (the player's) takes
+// the same from the carLighting uniforms. Each fragment finds its own road
+// coordinates from its offset to that origin.
+export const carLighting={carRoad:{value:new THREE.Vector4(0,0,0,MODE.open)},carFwd:{value:new THREE.Vector3(0,0,-1)},carOrigin:{value:new THREE.Vector3()}};
+const VEHICLE_VERTEX_HEAD=`
+#ifdef USE_INSTANCING
+attribute vec4 aInstRoad;attribute vec3 aInstFwd;
+#else
+uniform vec4 carRoad;uniform vec3 carFwd;uniform vec3 carOrigin;
+#endif
+varying vec4 vRoad;varying vec3 vFwd;varying vec3 vRight;varying vec3 vWorld;`;
+const VEHICLE_VERTEX=`{
+#ifdef USE_INSTANCING
+ vec4 road=aInstRoad;vec3 fw=aInstFwd;vec4 wp=modelMatrix*instanceMatrix*vec4(transformed,1.);vec3 origin=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+#else
+ vec4 road=carRoad;vec3 fw=carFwd;vec4 wp=modelMatrix*vec4(transformed,1.);vec3 origin=carOrigin;
+#endif
+ fw=normalize(vec3(fw.x,0.,fw.z)+vec3(0.,0.,1e-6));vec3 rt=normalize(cross(fw,vec3(0.,1.,0.)));vec3 d=wp.xyz-origin;
+ vRoad=vec4(road.x+dot(d,rt),road.y+dot(d,fw),road.z+d.y,road.w);vFwd=fw;vRight=rt;vWorld=wp.xyz;
+}`;
+export function streetLitVehicle(material){
+ if(!material?.isMeshStandardMaterial)return material;
+ return patch(material,'street-lit-vehicle',shader=>{
+  Object.assign(shader.uniforms,nightUniforms,carLighting);
+  shader.vertexShader=VEHICLE_VERTEX_HEAD+'\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n'+VEHICLE_VERTEX);
+  shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+shader.fragmentShader
+   .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LIT_FRAGMENT_PARS)
+   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);');
+ });
+}
+
+// Asphalt with painted markings: yellow edge by the median, white edge by the
+// shoulder, dashed lane lines, a dashed edge past the car park and its bays.
+const ASPHALT=`
+// Anti-aliased markings; fw is the screen-space derivative, taken before
+// any branching.
+float lineMask(float x,float centre,float width,float fw){float w=fw*.75;return 1.-smoothstep(width*.5-w,width*.5+w,abs(x-centre));}
+float dashMask(float s,float period,float on,float fw){float f=fract(s/period);float w=fw/period*1.5;return smoothstep(0.,w,f)*(1.-smoothstep(on-w,on,f));}
+float periodicLine(float v,float period,float width,float fw){float d=abs(fract(v/period+.5)-.5)*period;float w=fw*.75;return 1.-smoothstep(width*.5-w,width*.5+w,d);}`;
+const ASPHALT_FRAGMENT=`{
+ float x=vRoad.x,s=vRoad.y,mode=vRoad.w,fwx=fwidth(x),fws=fwidth(s);
+ vec4 n1=texture2D(noiseMap,vec2(x,s)*.19),n2=texture2D(noiseMap,vec2(x*.031,s*.011)),n3=texture2D(noiseMap,vec2(x,s)*.9);
+ // Base: dark aggregate with patches; tyres polish the wheel tracks.
+ float lanePos=fract((x+${(LANE_WIDTH*1.5).toFixed(3)})/${LANE_WIDTH.toFixed(3)})*${LANE_WIDTH.toFixed(3)};
+ float tracks=mode<2.5&&abs(x)<${(LANE_WIDTH*1.5).toFixed(3)}?smoothstep(.6,.15,abs(abs(lanePos-${(LANE_WIDTH/2).toFixed(3)})-.92)):0.;
+ float shade=.62+.3*n1.r+.22*(n2.g-.5)+.12*(n3.b-.5)-.12*tracks;
+ diffuseColor.rgb*=shade;
+ roughnessFactor=clamp(roughnessFactor-.16*tracks-.08*(n2.a-.5),.05,1.);
+ // Wet patches (puddles) on the MAX preset and in the rain look.
+ float puddle=wetness*smoothstep(.52,.68,n2.g*.7+n1.a*.3);
+ roughnessFactor=mix(roughnessFactor,.07,max(puddle,wetness*.45));diffuseColor.rgb*=1.-.45*max(puddle,wetness*.4);
+ vec3 paint=vec3(0.);float paintMask=0.;
+ if(mode<2.5){
+  float edgeL=lineMask(x,-5.55,.15,fwx),edgeR=lineMask(x,5.55,.15,fwx);
+  bool gore=s>${parkingRange[0].toFixed(1)}&&s<${parkingRange[1].toFixed(1)}&&vRoad.w>0.;
+  if(gore)edgeR*=dashMask(s,4.,.5,fws);
+  float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
+  float worn=.75+.25*n3.r;
+  paint=vec3(.78,.55,.08)*edgeL*worn+vec3(.8)*max(edgeR,lanes)*worn;paintMask=max(edgeL,max(edgeR,lanes));
+ }else{
+  // Car park: rows of 2.7 m bays (one by the entry lane, a double row in
+  // the middle, one along the far wall) with aisles between.
+  float bay=periodicLine(s,2.7,.12,fws);
+  float inRow=step(12.,x)*step(x,17.5)+step(23.5,x)*step(x,34.5)+step(40.5,x)*step(x,46.);
+  float stripe=bay*inRow+lineMask(x,29.,.12,fwx)+lineMask(x,12.,.12,fwx);
+  paint=vec3(.82)*min(1.,stripe)*(.7+.3*n3.r);paintMask=min(1.,stripe);
+ }
+ diffuseColor.rgb=mix(diffuseColor.rgb,paint,paintMask);
+ roughnessFactor=mix(roughnessFactor,.55,paintMask*(1.-wetness));
+}`;
+export function asphaltMaterial(){
+ const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.105,.105,.11),roughness:.86,metalness:0});
+ return streetLit(m,{key:'asphalt',extraPars:ASPHALT,extraFragment:ASPHALT_FRAGMENT});
+}
+// Concrete parapets, walls and tunnel linings, lit by the same lamps.
+const CONCRETE_FRAGMENT=`{
+ vec4 n1=texture2D(noiseMap,vec2(vRoad.y*.13,vRoad.z*.4+vRoad.x*.07)),n2=texture2D(noiseMap,vec2(vRoad.y*.021,vRoad.z*.07));
+ diffuseColor.rgb*=.78+.28*n1.r+.18*(n2.a-.5);
+ // Panel joints every 6 m and grime at the foot.
+ float joint=1.-smoothstep(.0,.04,abs(fract(vRoad.y/6.)-.5)-.47);
+ diffuseColor.rgb*=1.-.25*joint-.25*smoothstep(.35,0.,vRoad.z)*(1.-n1.g*.5);
+}`;
+export function litConcrete(color='#8d8b86',key='concrete'){
+ const m=new THREE.MeshStandardMaterial({color,roughness:.88,metalness:0});
+ return streetLit(m,{key,extraFragment:CONCRETE_FRAGMENT});
+}
+// Tunnel lining: pale tiles to 3 m, dark paint above.
+const TILE_FRAGMENT=`{
+ float s=vRoad.y,up=vRoad.z;
+ vec2 g=vec2(s/.6,up/.3);vec2 f=abs(fract(g)-.5);float grout=smoothstep(.46,.49,max(f.x,f.y));
+ vec4 n=texture2D(noiseMap,vec2(s*.05,up*.2));
+ vec3 tile=mix(vec3(.62,.6,.55),vec3(.42,.41,.38),grout)*(.85+.25*n.r);
+ vec3 paint=vec3(.06,.065,.07)*(.8+.4*n.g);
+ float band=step(3.05,up);diffuseColor.rgb=mix(tile,paint,band);
+ // A green-white emergency stripe at 1.1 m.
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.42,.2),(1.-smoothstep(.04,.06,abs(up-1.15)))*(1.-band));
+ roughnessFactor=mix(.25,.9,max(band,grout));
+}`;
+export function tunnelTiles(){
+ const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.35,metalness:0});
+ return streetLit(m,{key:'tunnel-tiles',extraFragment:TILE_FRAGMENT});
+}
+// Structure below the deck (piers, girders, deck soffits): lit only by the
+// city's sodium glow bouncing up from the streets below, fading with height.
+export function uplitConcrete(color='#7d7a74'){
+ const m=new THREE.MeshStandardMaterial({color,roughness:.92,metalness:0});
+ m.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,{uplight:nightUniforms.uplight,uplightPower:nightUniforms.uplightPower,noiseMap:nightUniforms.noiseMap});
+  shader.vertexShader='varying vec3 vUpWorld;varying vec3 vUpNormal;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vUpWorld=(modelMatrix*vec4(transformed,1.)).xyz;vUpNormal=normalize(mat3(modelMatrix)*objectNormal);');
+  shader.fragmentShader='varying vec3 vUpWorld;varying vec3 vUpNormal;uniform vec3 uplight;uniform float uplightPower;uniform sampler2D noiseMap;\n'+shader.fragmentShader
+   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n{vec4 n=texture2D(noiseMap,vUpWorld.xz*.05+vUpWorld.y*.11);diffuseColor.rgb*=.75+.35*n.r;diffuseColor.rgb*=1.-.3*smoothstep(1.5,0.,vUpWorld.y)*n.g;}')
+   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n{float h=max(0.,vUpWorld.y);float facing=.35+.65*saturate(-vUpNormal.y)+.25*(1.-abs(vUpNormal.y));reflectedLight.directDiffuse+=uplight*uplightPower*facing*exp(-h/16.)*BRDF_Lambert(material.diffuseColor)*3.14159;}');
+ };
+ m.customProgramCacheKey=()=>'uplit-concrete';
+ return m;
+}
+export function metalMaterial(color='#5d646a',roughness=.45,metalness=.7){return new THREE.MeshStandardMaterial({color,roughness,metalness});}
+// Light sources themselves (lamp heads, tunnel strips, cable lights): bright
+// enough to bloom on the presets with post-processing.
+export function glowMaterial(color,intensity=1){
+ const c=new THREE.Color(color).multiplyScalar(intensity);
+ return new THREE.MeshBasicMaterial({color:c,toneMapped:true,fog:true});
+}

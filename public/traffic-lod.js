@@ -1,4 +1,5 @@
 import * as THREE from './assets/three.module.js';
+import {patch} from './material-patch.js';
 // Untextured, vertex-coloured copies of a traffic model for mid and far range.
 // Each part's colours are baked from its own texture at its own UVs *before*
 // vertices are welded, so welding can never smear the atlas across the body
@@ -34,7 +35,7 @@ export function bakePart(part){
  let mat=null;if(px&&m.map){m.map.updateMatrix?.();const e=m.map.matrix?.elements;if(e&&!(e[0]===1&&e[4]===1&&e[6]===0&&e[7]===0&&e[1]===0&&e[3]===0))mat=e;}
  const glow=m.emissive&&!m.emissiveMap?[m.emissive.r*(m.emissiveIntensity??1),m.emissive.g*(m.emissiveIntensity??1),m.emissive.b*(m.emissiveIntensity??1)]:[0,0,0];
  const gloss=part.paint==='all'||part.glass||(m.metalness??0)>=.5||(m.roughness??1)<=.35?1:0;
- const c=part.wheelCenter||{x:0,y:0,z:0},test=part.paintTest||rallyPaintTest;
+ const c=part.wheelCenter||{x:0,y:0,z:0},test=part.paintTest||rallyPaintTest,vc=m.vertexColors?g.attributes.color:null;
  const P=new Float32Array(n*3),N=new Float32Array(n*3),C=new Float32Array(n*3),S=new Uint8Array(n*2),t=[1,1,1];
  for(let i=0;i<n;i++){
   P[i*3]=pos.getX(i)+c.x;P[i*3+1]=pos.getY(i)+c.y;P[i*3+2]=pos.getZ(i)+c.z;N[i*3]=nor.getX(i);N[i*3+1]=nor.getY(i);N[i*3+2]=nor.getZ(i);
@@ -44,7 +45,7 @@ export function bakePart(part){
   let paint=part.paint==='all';if(part.paint==='mask'&&px&&test(t[0],t[1],t[2])){paint=true;t[0]=t[1]=t[2]=1;}
   if(part.glass){C.set(GLASS,i*3);}
   else if(paint){C[i*3]=C[i*3+1]=C[i*3+2]=1;}
-  else{C[i*3]=Math.min(1,base.r*t[0]+glow[0]);C[i*3+1]=Math.min(1,base.g*t[1]+glow[1]);C[i*3+2]=Math.min(1,base.b*t[2]+glow[2]);}
+  else{const vr=vc?vc.getX(i):1,vg=vc?vc.getY(i):1,vb=vc?vc.getZ(i):1;C[i*3]=Math.min(1,base.r*t[0]*vr+glow[0]);C[i*3+1]=Math.min(1,base.g*t[1]*vg+glow[1]);C[i*3+2]=Math.min(1,base.b*t[2]*vb+glow[2]);}
   S[i*2]=paint?1:0;S[i*2+1]=paint||gloss?1:0;
  }
  const index=g.index?Uint32Array.from(g.index.array):Uint32Array.from({length:n},(_,i)=>i);
@@ -105,7 +106,7 @@ export function bakedGeometry(parts,cell){
 // otherwise light whole panels copper on dark cars, which reads as rust.
 export function bakedMaterial(){
  const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.28});
- m.onBeforeCompile=s=>{
+ patch(m,'traffic-baked-v2',s=>{
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 surface;\nvarying vec2 vSurface;').replace('#include <color_vertex>',`#include <color_vertex>
  vSurface=surface;
  #ifdef USE_INSTANCING_COLOR
@@ -115,7 +116,7 @@ export function bakedMaterial(){
  #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
  radiance=mix(vec3(dot(radiance,vec3(.2126,.7152,.0722))),radiance,.2);
  #endif`);
- };
- m.customProgramCacheKey=()=>'traffic-baked-v2';m.name='traffic-baked';return m;
+ });
+ m.name='traffic-baked';return m;
 }
 export const triangles=g=>(g.index?g.index.count:g.attributes.position.count)/3;

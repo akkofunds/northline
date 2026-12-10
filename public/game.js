@@ -1,125 +1,349 @@
-import {selectWorld} from './drive-world.js';
-import {TRAFFIC_CONFIG} from './traffic-config.js';
-import {prepareCarLOD} from './geometry-lod.js';
-import {snapshotTraffic} from './traffic-snapshot.js';
 import * as THREE from 'three';
-import {QUALITY} from './performance.js';
-import {createVehicle,stepVehicle} from './driving.js';
-import {lighting} from './graphics.js';
-import {overlapCars,resolveImpact,resolveBarriers} from './collisions.js';
+import {GLTFLoader} from './assets/GLTFLoader.js';
+import {QUALITY,renderScale} from './performance.js';
+import {TRACK_LENGTH,wrapS,deltaS,frame,deckPoint,basis,bounds,meetSpawn,laneOffset,LANES,EDGE} from './track.js';
+import {CAR,createCar,stepCar,resolveBarriers,collideCar} from './car-physics.js';
+import {buildWorld} from './world.js';
+import {buildCity,isWater} from './city.js';
+import {lighting,TIME_MODES} from './graphics.js';
+import {nightUniforms,carLighting,streetLitVehicle,MODE,LAMP_POWER} from './night-materials.js';
+import {Post} from './post.js';
+import {CarAudio} from './car-audio.js';
+import {TrafficRenderer} from './traffic-render.js';
+import {stepCircuitTraffic,nearbyTraffic,roughPosition,TOTAL_TRAFFIC} from './circuit-traffic.js';
+import {KIND,WIDTHS,MASSES} from './traffic-config.js';
+import {selectWorld} from './drive-world.js';
+import {snapshotTraffic} from './traffic-snapshot.js';
 import {RunState} from './run-state.js';
-import {RallyTraffic} from './rally-traffic.js';
-import {rigBMW,cloneBMW} from './wheels.js';
-import {fixBMWGlass} from './car-materials.js';
-import {urbanHighway} from './city.js';
-import {trafficSpawn,recoverVehicle,MAX_TRAFFIC,laneX as spawnLaneX} from './traffic-layout.js';
-import {roadX,roadHeading,setRouteSeed,getRouteSeed,LOOP_LENGTH,LOOP_RADIUS,loopDelta,relativePoint,rampCenter,rampBounds,wrapDistance,hasServiceRoad,serviceCenter,meetSpawn} from './route.js';
-import {smoothRemote} from './remote-pose.js';
-import {TOTAL_TRAFFIC,stepCircuitTraffic,nearbyTraffic} from './circuit-traffic.js';
+import {rigBMW} from './wheels.js';
+import {fixBMWGlass,lowCarMaterials} from './car-materials.js';
+import {prepareCarLOD} from './geometry-lod.js';
 import {rigCockpit} from './bmw-cockpit.js';
 import {RouteMap} from './route-map.js';
 import {Convoy} from './multiplayer.js';
-import {mergeGeometries} from './assets/BufferGeometryUtils.js';
-import {GLTFLoader} from './assets/GLTFLoader.js';
-const $=id=>document.getElementById(id), clamp=THREE.MathUtils.clamp, MILE=1609.344, dash=$('dash'), hudCache=new Map();
-const hudText=(id,value)=>{value=String(value);if(hudCache.get(id)!==value){hudCache.set(id,value);$(id).textContent=value;}};let powerShown='';
-const trafficDebug=document.createElement('pre');trafficDebug.id='traffic-debug';trafficDebug.hidden=true;document.body.append(trafficDebug);addEventListener('keydown',e=>{if(e.code==='F3'){e.preventDefault();trafficDebug.hidden=!trafficDebug.hidden;}});
+import {smoothRemote} from './remote-pose.js';
+import {Race} from './race.js';
 
-let qualityName='balanced';try{qualityName=localStorage.getItem('midnight-quality')||'balanced';}catch{}if(!QUALITY[qualityName])qualityName='balanced';let quality=QUALITY[qualityName],renderRatio=Math.min(devicePixelRatio,quality.pixelRatio),perfElapsed=0;
-const scene=new THREE.Scene();scene.background=new THREE.Color('#a1b6c2');scene.fog=new THREE.FogExp2('#c4b6a5',.00115);
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(renderRatio);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;$('world').appendChild(renderer.domElement);
-const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,12000);
-scene.add(new THREE.HemisphereLight('#c4d9ec','#514b38',1.3));const sun=new THREE.DirectionalLight('#fff0ca',3.4);sun.position.set(-70,100,-90);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-55,right:55,top:70,bottom:-90,near:1,far:300});sun.shadow.bias=-.0003;scene.add(sun);scene.add(sun.target);
-function mat(color,roughness=.8,metalness=0){return new THREE.MeshStandardMaterial({color,roughness,metalness});}
-const asphaltCanvas=document.createElement('canvas');asphaltCanvas.width=asphaltCanvas.height=256;const ac=asphaltCanvas.getContext('2d');ac.fillStyle='#555b60';ac.fillRect(0,0,256,256);let randSeed=44;function random(){randSeed=(randSeed*1664525+1013904223)>>>0;return randSeed/4294967296;}for(let i=0;i<18000;i++){let v=60+random()*65;ac.fillStyle=`rgba(${v},${v},${v},.32)`;ac.fillRect(random()*256,random()*256,1,1);}const roadTex=new THREE.CanvasTexture(asphaltCanvas);roadTex.wrapS=roadTex.wrapT=THREE.RepeatWrapping;roadTex.repeat.set(6,1);roadTex.anisotropy=8;
-const roadmat=new THREE.MeshStandardMaterial({map:roadTex,color:'#858b92',roughness:.96}),white=mat('#d5d6cb'),concrete=mat('#a6a69a'),metal=mat('#88949a',.4,.65),grass=mat('#647448'),trunk=mat('#635445');
-function box(w,h,d,m,parent=scene,x=0,y=0,z=0){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.receiveShadow=true;parent.add(o);return o;}
-function batch(group){const buckets=new Map();for(const o of [...group.children]){if(!o.isMesh||o.isInstancedMesh)continue;o.updateMatrix();const geo=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrix);if(!buckets.has(o.material))buckets.set(o.material,[]);buckets.get(o.material).push(geo);group.remove(o);o.geometry.dispose();}for(const [material,geos] of buckets){const mesh=new THREE.Mesh(mergeGeometries(geos),material);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);geos.forEach(g=>g.dispose());}}
-const city=urbanHighway(scene,roadmat,renderer);city.quality(quality);city.update(0);
-function makeCar(color,van=false){
- const g=new THREE.Group(),paint=mat(color,.28,.6),glass=mat('#1b2932',.12,.45),tire=mat('#141518');
- function profile(points,width,material){const shape=new THREE.Shape();points.forEach((p,i)=>i?shape.lineTo(...p):shape.moveTo(...p));shape.closePath();const geo=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:true,bevelThickness:.035,bevelSize:.035,bevelSegments:2,steps:1});geo.translate(0,0,-width/2);geo.rotateY(Math.PI/2);const mesh=new THREE.Mesh(geo,material);g.add(mesh);}
- profile([[-2.2,.38],[-2.22,.8],[-1.65,.94],[1.25,.9],[2.18,.7],[2.2,.36]],1.78,paint);
- profile(van?[[-1.7,.86],[-1.7,1.95],[1.2,1.95],[1.65,.86]]:[[-1.4,.87],[-.9,1.48],[.65,1.48],[1.38,.87]],1.49,glass);
- box(1.52,.065,van?2.9:1.65,paint,g,0,van?1.99:1.53,van?.25:.1);
- box(1.68,.12,.08,metal,g,0,.4,2.22);box(1.25,.23,.05,tire,g,0,.55,-2.23);
- for(const x of [-.92,.92])for(const z of [-1.43,1.4]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.335,.335,.22,18),tire);w.rotation.z=Math.PI/2;w.position.set(x,.35,z);g.add(w);const rim=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.23,12),metal);rim.rotation.z=Math.PI/2;rim.position.copy(w.position);g.add(rim);}
- const red=new THREE.MeshStandardMaterial({color:'#ff302b',emissive:'#e0160c',emissiveIntensity:1.7});const lamp=new THREE.MeshStandardMaterial({color:'#fff6da',emissive:'#fff6da',emissiveIntensity:1});for(const x of [-.64,.64]){box(.48,.09,.05,red,g,x,.77,2.22);box(.48,.08,.05,lamp,g,x,.76,-2.22);}box(.36,.16,.052,white,g,0,.58,2.23);
- batch(g);return g;
+const $=id=>document.getElementById(id),clamp=THREE.MathUtils.clamp,MILE=1609.344,dash=$('dash'),hudCache=new Map();
+const hudText=(id,value)=>{value=String(value);if(hudCache.get(id)!==value){hudCache.set(id,value);$(id).textContent=value;}};
+const SEED=38127,QUALITY_LEVEL=['low','balanced','high','ultra','max'];
+
+// ---------------------------------------------------------------- renderer
+let qualityName='balanced';try{qualityName=localStorage.getItem('northline-quality')||'balanced';}catch{}if(!QUALITY[qualityName])qualityName='balanced';let quality=QUALITY[qualityName];
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance',stencil:false});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(renderScale(quality,devicePixelRatio));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.enabled=quality.shadows>0;renderer.shadowMap.type=THREE.PCFSoftShadowMap;$('world').appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#141a26',.00042);
+const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.05,9500);scene.add(camera);
+scene.add(new THREE.HemisphereLight('#24324f','#3b2a1c',.55));
+const moon=new THREE.DirectionalLight('#9fb4ff',.42);moon.castShadow=quality.shadows>0;moon.shadow.bias=-.0004;moon.shadow.normalBias=.03;Object.assign(moon.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:300});scene.add(moon,moon.target);
+// The sky: Chicago's real sun and moon (Live), or a fixed day, sunset or night.
+let timeMode='live';try{timeMode=localStorage.getItem('northline-time')||'live';}catch{}if(!TIME_MODES.includes(timeMode))timeMode='live';
+const sky=lighting(scene,renderer,moon);sky.setMode(timeMode);
+const post=new Post(renderer,scene,camera);
+
+// ---------------------------------------------------------------- the city
+const city=buildCity(scene),world=buildWorld(scene);
+// Lamp heads, car park lamps and the bridge's cable lights: lit from dusk to dawn.
+const lampHeads=['lamp','parkLamp','cable'].map(k=>({material:world.materials[k],on:world.materials[k].color.clone(),off:new THREE.Color(k==='cable'?'#3a3d42':'#6d6e6c')}));
+
+// ---------------------------------------------------------------- the car
+// player: on the deck, turned by the heading. body: the sprung mass, pitching
+// and rolling about its centre of mass on the suspension; the wheels stay
+// with the player, on the road.
+const player=new THREE.Group();player.matrixAutoUpdate=false;scene.add(player);
+const body=new THREE.Group();body.name='BMW body';player.add(body);
+const PIVOT=new THREE.Vector3(0,.55,0),pivot=new THREE.Vector3();
+const headlights=[-1,1].map(side=>{const l=new THREE.SpotLight('#fff1dc',0,140,.36,.5,1.4);l.position.set(side*.72,.72,-2.1);l.target.position.set(side*.9,-.6,-34);l.visible=false;body.add(l,l.target);return l;});
+// Every light also lights what the towers' reflection probe sees (layer 1).
+scene.traverse(o=>{if(o.isLight)o.layers.enable(1);});
+let carModel=null,wheelRig=null,cabinRig=null,carLOD=null,carLow=null,modelReady=false,trafficReady=false;
+const traffic=new TrafficRenderer(scene,200);
+function readyToDrive(){if(!modelReady||!trafficReady)return;traffic.addBMW(player);$('start').disabled=false;$('start').textContent='Drive';$('load-status').textContent='Ready to drive';refreshServers();}
+new GLTFLoader().load('./assets/bmw.glb',gltf=>{
+ const model=gltf.scene,b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);const center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});fixBMWGlass(model);body.add(model);carModel=model;
+ player.updateMatrixWorld(true);wheelRig=rigBMW(model,player);cabinRig=rigCockpit(model,body);carLOD=prepareCarLOD(player);carLow=lowCarMaterials(body);
+ const lit=new Set();player.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material))if(!lit.has(m)){lit.add(m);streetLitVehicle(m);}});
+ for(const g of cabinRig.glazing)for(const m of [].concat(g.inside))streetLitVehicle(m);
+ modelReady=true;readyToDrive();
+},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
+traffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.error(e);$('load-status').textContent='Traffic models could not load. Reload to try again.';});
+
+// ---------------------------------------------------------------- state
+const spawn0=meetSpawn(0);
+let car=createCar(spawn0.distance,spawn0.x),started=false,paused=false,editing=false,cam=2,score=0,combo=1,comboTimer=0,invincible=0,noticeTime=0,travelled=0,lastS=car.s,frameCount=0,fps=60,recoveryGrace=0,stuckTime=0,wrongWay=0;
+const keys={},run=new RunState(),audio=new CarAudio();
+let driveWorld=selectWorld(null,SEED),fleet=driveWorld.fleet;
+const race=new Race({notice:(t,s)=>notice(t,s),hud:$('race-hud'),onFinish:(place,total)=>{const prize=[6000,3500,2000,1000][place-1]||500;score+=prize*Math.max(1,total-1)/3;}});
+$('traffic-population').textContent=TOTAL_TRAFFIC.toLocaleString();
+const routeMap=new RouteMap($('route-map'),{waterAt:isWater});
+const convoy=new Convoy(status=>{$('room-status').textContent=status;$('online-status').textContent=status;if(convoy.code)$('room-code').value=convoy.code;},welcome=>{start(welcome.seed,Number(welcome.slot)||0);if(Number.isFinite(welcome.distance)){car.s=wrapS(welcome.distance);if(Number.isFinite(welcome.x))car.x=welcome.x;lastS=car.s;}notice('Joined '+(convoy.serverName||'the room'));});
+function useWorld(seed){const next=selectWorld(driveWorld,seed);if(next===driveWorld)return;driveWorld=next;fleet=next.fleet;}
+function notice(text,seconds=2){$('notice').textContent=text;noticeTime=seconds;}
+
+// ---------------------------------------------------------------- quality
+function applyQuality(){
+ qualityName=$('quality').value;if(!QUALITY[qualityName])qualityName='balanced';$('pause-quality').value=qualityName;quality=QUALITY[qualityName];try{localStorage.setItem('northline-quality',qualityName);}catch{}
+ renderer.setPixelRatio(renderScale(quality,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);
+ renderer.shadowMap.enabled=quality.shadows>0;moon.castShadow=quality.shadows>0;
+ if(quality.shadows){moon.shadow.mapSize.set(quality.shadows,quality.shadows);const r=quality.shadows>=4096?60:quality.shadows>=2048?48:36;Object.assign(moon.shadow.camera,{left:-r,right:r,top:r,bottom:-r});moon.shadow.camera.updateProjectionMatrix();}
+ if(moon.shadow.map){moon.shadow.map.dispose();moon.shadow.map=null;}
+ post.configure(quality);post.setSize(innerWidth,innerHeight);
+ city.quality(quality);traffic.range=quality.trafficRange;traffic.low=qualityName==='low';traffic.lamps=quality.glow;
+ nightUniforms.wetness.value=quality.wet;nightUniforms.quality.value=QUALITY_LEVEL.indexOf(qualityName);
+ scene.userData.fogScale=qualityName==='low'?1.5:1;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
+ // Shader programs depend on the number of lights: switched only here.
+ for(const l of headlights)l.visible=quality.headlights;
 }
-const player=new THREE.Group();scene.add(player);let fallback=makeCar('#a9b9c1');player.add(fallback);let carLOD=null;let modelReady=false;let wheelRig=null,cabinRig=null;let trafficReady=false;function readyToDrive(){if(!modelReady||!trafficReady)return;rallyTraffic.addBMW(player);$('start').disabled=false;refreshServers();$('start').textContent='Drive';$('load-status').textContent='Ready to drive';}
-new GLTFLoader().load('./assets/bmw.glb',gltf=>{let model=gltf.scene;let b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);let center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});fixBMWGlass(model);player.remove(fallback);player.add(model);wheelRig=rigBMW(model,player);cabinRig=rigCockpit(model,player);carLOD=prepareCarLOD(player);modelReady=true;readyToDrive();},undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
-const traffic=[];const colors=['#a8aeb0','#273e55','#c6c3b8','#863e35','#313538','#b0a58b'];for(let i=0;i<MAX_TRAFFIC;i++){let car=new THREE.Group();scene.add(car);traffic.push({mesh:car,z:-50-i*29,x:0,lane:0,speed:0,passed:false,cooldown:0});}
-const rallyTraffic=new RallyTraffic(scene,MAX_TRAFFIC);rallyTraffic.camera=camera;rallyTraffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.error(e);$('load-status').textContent='Rally model could not load. Reload to try again.';});
-const run=new RunState();
-const orbit={yaw:0,pitch:.14,distance:6.2,dragging:false,lastX:0,lastY:0,lastLook:0};
-const keys={};let started=false,paused=false,editing=false,speed=0,px=2.25,lateral=0,distance=0,score=0,combo=1,invincible=0,cam=2,noticeTime=0,trafficCount=96,muted=false,last=performance.now(),worldTravel=0;
-let tripStart=0;let vehicle=createVehicle(),gameTime=0,frameCount=0,fps=60;
-scene.add(camera);const routeMap=new RouteMap($('route-map'));const setLighting=lighting(scene,renderer,sun);setLighting('golden');
-const convoy=new Convoy(status=>{$('room-status').textContent=status;$('online-status').textContent=status;if(convoy.code)$('room-code').value=convoy.code;},welcome=>{start(welcome.seed);vehicle.distance=Number(welcome.distance)||0;vehicle.x=Number.isFinite(welcome.x)?welcome.x:serviceCenter(vehicle.distance);tripStart=vehicle.distance;trafficCount=clamp(Number(welcome.density)||72,36,MAX_TRAFFIC);notice('Joined convoy');});
-const remoteCars=new Map(),passStates=new Map();let driveWorld=selectWorld(null,getRouteSeed()),circuitTraffic=driveWorld.fleet;
-$('traffic-population').textContent=TOTAL_TRAFFIC;
-function useWorld(seed){const next=selectWorld(driveWorld,seed);if(next===driveWorld)return;driveWorld=next;circuitTraffic=next.fleet;setRouteSeed(next.seed);city.reset();}
-function applyQuality(){qualityName=$('quality').value;$('pause-quality').value=qualityName;quality=QUALITY[qualityName];try{localStorage.setItem('midnight-quality',qualityName);}catch{}renderRatio=Math.min(devicePixelRatio,quality.pixelRatio);renderer.setPixelRatio(renderRatio);renderer.shadowMap.enabled=quality.shadows;sun.shadow.mapSize.set(qualityName==='high'?2048:1024,qualityName==='high'?2048:1024);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}scene.fog.density=qualityName==='low'?.00042:.00026;city.quality(quality);rallyTraffic.range=quality.trafficRange;rallyTraffic.low=qualityName==='low';if(!convoy.code){trafficCount=Math.min(MAX_TRAFFIC,quality.traffic);traffic.forEach((t,i)=>t.mesh.visible=i<trafficCount);} }
-$('quality').value=qualityName;$('quality').onchange=applyQuality;$('pause-quality').onchange=()=>{$('quality').value=$('pause-quality').value;applyQuality();};applyQuality();
-function resetTraffic(t,i){const spawn=trafficSpawn(i,trafficCount,random);Object.assign(t,spawn);t.x=spawnLaneX(t.lane);t.vx=0;t.signal=0;t.speed=t.cruise;t.passed=t.z>0;t.cooldown=4+random()*12;t.mesh.visible=i<trafficCount;t.mesh.position.set(t.x,0,t.z);}
-function notice(text){$('notice').textContent=text;noticeTime=2;}
-let audio,osc,osc2,gain,filter,windGain;
-function initAudio(){if(audio){audio.resume();return;}try{audio=new AudioContext();gain=audio.createGain();gain.gain.value=0;gain.connect(audio.destination);osc=audio.createOscillator();osc.type='sawtooth';osc2=audio.createOscillator();osc2.type='triangle';filter=audio.createBiquadFilter();filter.type='lowpass';filter.frequency.value=280;osc.connect(filter);osc2.connect(filter);filter.connect(gain);osc.start();osc2.start();const noise=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate),data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;const source=audio.createBufferSource();source.buffer=noise;source.loop=true;const windFilter=audio.createBiquadFilter();windFilter.type='lowpass';windFilter.frequency.value=500;windGain=audio.createGain();windGain.gain.value=0;source.connect(windFilter).connect(windGain).connect(audio.destination);source.start();}catch{}}
-let recoveryGrace=0,stuckTime=0;
-function recover(){if(!started||paused)return;const wasService=hasServiceRoad(vehicle.distance)&&vehicle.x>10;recoverVehicle(vehicle,roadHeading(vehicle.distance),traffic.slice(0,trafficCount));if(wasService)vehicle.x=serviceCenter(vehicle.distance);recoveryGrace=2.5;stuckTime=0;notice('Recovered');}
-function start(sharedSeed){if(typeof sharedSeed!=='number')sharedSeed=undefined;if(!modelReady||!trafficReady)return;initAudio();useWorld(sharedSeed);recoveryGrace=2.5;stuckTime=0;run.reset();orbit.yaw=0;orbit.pitch=.14;orbit.distance=6.2;started=true;paused=false;editing=false;vehicle=createVehicle();Object.assign(vehicle,meetSpawn());trafficClock=.05;passStates.clear();speed=0;px=vehicle.x;lateral=0;distance=vehicle.distance;tripStart=distance;score=0;combo=1;invincible=0;trafficCount=Math.min(MAX_TRAFFIC,convoy.code?MAX_TRAFFIC:quality.traffic);cam=Number($('view').value);document.body.classList.add('playing');$('pause-panel').hidden=true;$('start').textContent='Drive';Object.keys(keys).forEach(k=>keys[k]=false);notice('Northline meet · follow the lane to the freeway');}
-function pause(){if(!started)return;paused=!paused;editing=false;$('pause-panel').hidden=!paused;const trip=Math.max(0,distance-tripStart);$('pause-stats').innerHTML=`<span><b>${Math.round(score).toLocaleString()}</b>PTS</span><span><b>${(trip/MILE).toFixed(2)}</b>MI</span><span><b>${Math.floor(trip/LOOP_LENGTH)+1}</b>LAP</span>${convoy.code?'<em>Multiplayer traffic continues while paused</em>':''}`;Object.keys(keys).forEach(k=>keys[k]=false);}
-function cycleCamera(){cam=cam===2?0:2;$('view').value=String(cam);}
+$('quality').value=qualityName;$('quality').onchange=applyQuality;$('pause-quality').onchange=()=>{$('quality').value=$('pause-quality').value;applyQuality();};
+applyQuality();
+function applyTime(mode){timeMode=TIME_MODES.includes(mode)?mode:'live';for(const id of ['time-of-day','pause-time'])$(id).value=timeMode;try{localStorage.setItem('northline-time',timeMode);}catch{}sky.setMode(timeMode);}
+for(const id of ['time-of-day','pause-time'])$(id).onchange=()=>applyTime($(id).value);
+applyTime(timeMode);
+// Daylight: street and car park lamps, window glow, headlights and the
+// light pools under traffic follow the sun.
+const skyAmbient=new THREE.Color();
+function daylight(){
+ const L=sky.state.levels,lamps=L.lamps,hemi=scene.children.find(o=>o.isHemisphereLight);
+ nightUniforms.lamps.value=lamps;nightUniforms.lampPower.value=LAMP_POWER.lamp*lamps;nightUniforms.parkPower.value=LAMP_POWER.park*lamps;nightUniforms.uplightPower.value=LAMP_POWER.uplight*lamps;
+ nightUniforms.windowGlow.value=.06+.94*lamps;nightUniforms.officeLights.value=sky.state.windows.office;nightUniforms.homeLights.value=sky.state.windows.home;
+ if(hemi)nightUniforms.skyAmbient.value.copy(hemi.color).multiplyScalar(hemi.intensity*(.08+.92*L.day));
+ for(const h of lampHeads)h.material.color.copy(h.off).lerp(h.on,lamps);
+ traffic.lamps=quality.glow*(.32+.68*lamps);traffic.poolLevel=lamps;
+ return lamps;
+}
+
+// ---------------------------------------------------------------- session
+function start(sharedSeed,slot=0){
+ if(!modelReady||!trafficReady)return;audio.start();useWorld(Number.isInteger(sharedSeed)?sharedSeed:(convoy.code?driveWorld.seed:SEED));
+ const spawn=meetSpawn(slot);car=createCar(spawn.distance,spawn.x);lastS=car.s;recoveryGrace=2;stuckTime=0;run.reset();race.cancel();
+ orbit.yaw=0;orbit.pitch=.16;orbit.distance=6.4;started=true;paused=false;editing=false;score=0;combo=1;comboTimer=0;invincible=0;travelled=0;passStates.clear();chaseInit=false;
+ cam=Number($('view').value);document.body.classList.add('playing');$('pause-panel').hidden=true;$('start').textContent='Drive';Object.keys(keys).forEach(k=>keys[k]=false);
+ notice('Northline meet · drive out onto the expressway',3);
+}
+function pause(){if(!started)return;paused=!paused;editing=false;$('pause-panel').hidden=!paused;$('pause-stats').innerHTML=`<span><b>${Math.round(score).toLocaleString()}</b>PTS</span><span><b>${(travelled/MILE).toFixed(2)}</b>MI</span><span><b>${Math.floor(travelled/TRACK_LENGTH)+1}</b>LAP</span>${convoy.code?'<em>Multiplayer traffic continues while paused</em>':''}`;Object.keys(keys).forEach(k=>keys[k]=false);}
 function resume(){paused=false;editing=false;$('pause-panel').hidden=true;document.body.classList.add('playing');}
-$('start').onclick=()=>{if(editing){resume();return;}start();};$('pause').onclick=pause;$('resume').onclick=resume;$('restart').onclick=start;$('settings').onclick=()=>{editing=true;document.querySelector('[data-tab=drive]').click();$('pause-panel').hidden=true;document.body.classList.remove('playing');$('start').textContent='Return to driving';};$('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'Sound off':'Sound on';};$('touch-camera').onclick=cycleCamera;
-const canvas=renderer.domElement;canvas.style.touchAction='none';canvas.addEventListener('pointerdown',e=>{if(!started||paused||editing)return;cam=2;$('view').value='2';orbit.dragging=true;orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(!orbit.dragging)return;orbit.yaw-=(e.clientX-orbit.lastX)*.006;orbit.pitch=clamp(orbit.pitch+(e.clientY-orbit.lastY)*.004,.07,1.05);orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();});for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{orbit.dragging=false;orbit.lastLook=performance.now();});canvas.addEventListener('wheel',e=>{if(!started||paused||cam!==2)return;e.preventDefault();orbit.distance=clamp(orbit.distance+e.deltaY*.008,4.8,12);},{passive:false});
+const VIEWS=[2,0,1];function cycleCamera(){cam=VIEWS[(VIEWS.indexOf(cam)+1)%VIEWS.length];$('view').value=String(cam);}
+// Back on the road: the lane with the most room around the car, standing still.
+function recover(){
+ if(!started||paused)return;let best=1,room=-1;
+ for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
+ if(car.x<=EDGE.right)car.x=laneOffset(best);
+ Object.assign(car,{psi:0,u:0,v:0,r:0,steer:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+}
+function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
+function toggleRace(){if(!started||paused)return;race.toggle(car,{traffic:convoy.snapshot&&!convoy.isHost?visible:fleet,players:raceOthers()});}
+$('start').onclick=()=>{if(editing){resume();return;}start();};$('pause').onclick=pause;$('resume').onclick=resume;$('restart').onclick=()=>start();
+$('settings').onclick=()=>{editing=true;document.querySelector('[data-tab=drive]').click();$('pause-panel').hidden=true;document.body.classList.remove('playing');$('start').textContent='Return to driving';};
+$('sound').onclick=()=>{audio.muted=!audio.muted;$('sound').textContent=audio.muted?'Sound off':'Sound on';};$('touch-camera').onclick=cycleCamera;
+$('race-start').onclick=()=>{resume();toggleRace();};$('touch-race').onclick=toggleRace;
+
+// ---------------------------------------------------------------- input
+const orbit={yaw:0,pitch:.16,distance:6.4,dragging:false,lastX:0,lastY:0,lastLook:0};
+const canvas=renderer.domElement;canvas.style.touchAction='none';
+canvas.addEventListener('pointerdown',e=>{if(!started||paused||editing)return;if(cam!==2){cam=2;$('view').value='2';}orbit.dragging=true;orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove',e=>{if(!orbit.dragging)return;orbit.yaw-=(e.clientX-orbit.lastX)*.006;orbit.pitch=clamp(orbit.pitch+(e.clientY-orbit.lastY)*.004,.04,1.05);orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{orbit.dragging=false;orbit.lastLook=performance.now();});
+canvas.addEventListener('wheel',e=>{if(!started||paused||cam!==2)return;e.preventDefault();orbit.distance=clamp(orbit.distance+e.deltaY*.008,4.4,14);},{passive:false});
 document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('selected',b===button));for(const id of ['drive','camera','convoy'])$('tab-'+id).hidden=id!==button.dataset.tab;});
 $('fov').oninput=()=>{$('fov-label').textContent=$('fov').value+'°';};$('motion').oninput=()=>{$('motion-label').textContent=$('motion').value+'%';};$('view').onchange=()=>cam=Number($('view').value);
-$('quick-join').onclick=()=>{if(modelReady&&trafficReady)convoy.joinServer('', $('driver-name').value);};$('refresh-servers').onclick=refreshServers;async function refreshServers(){const list=$('server-list');list.textContent='Loading servers…';try{const response=await fetch('/api/rooms');if(!response.ok)throw Error();const rooms=await response.json();if(!Array.isArray(rooms))throw Error();$('quick-join').disabled=!modelReady||!trafficReady;$('quick-join').textContent='Quick Join · 20-player servers';list.replaceChildren();for(const room of rooms){const button=document.createElement('button');button.textContent=room.name+' · '+room.players+'/20 drivers';button.disabled=room.players>=20||!modelReady||!trafficReady;button.onclick=()=>convoy.joinServer(room.id,$('driver-name').value);list.append(button);}}catch{$('quick-join').disabled=true;$('quick-join').textContent='Public servers offline';list.textContent='This game link has no live public server. Private rooms below still connect directly with friends. The owner needs to deploy the multiplayer host before Quick Join is available.';}}refreshServers();
+$('quick-join').onclick=()=>{if(modelReady&&trafficReady)convoy.joinServer('',$('driver-name').value);};$('refresh-servers').onclick=refreshServers;
+async function refreshServers(){const list=$('server-list');list.textContent='Loading servers…';try{const response=await fetch('/api/rooms');if(!response.ok)throw Error();const rooms=await response.json();if(!Array.isArray(rooms))throw Error();$('quick-join').disabled=!modelReady||!trafficReady;$('quick-join').textContent='Quick Join · 20-player servers';list.replaceChildren();for(const room of rooms){const button=document.createElement('button');button.textContent=room.name+' · '+room.players+'/20 drivers';button.disabled=room.players>=20||!modelReady||!trafficReady;button.onclick=()=>convoy.joinServer(room.id,$('driver-name').value);list.append(button);}}catch{$('quick-join').disabled=true;$('quick-join').textContent='Public servers offline';list.textContent='This game link has no live public server. Private rooms below still connect directly with friends.';}}
+refreshServers();
 $('host').onclick=()=>convoy.open(true,'',$('driver-name').value);$('join').onclick=()=>convoy.open(false,$('room-code').value,$('driver-name').value);$('leave').onclick=()=>convoy.leave();
-addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(e.key==='Escape'){if(editing)resume();else pause();}if(e.key.toLowerCase()==='c')cycleCamera();if(e.key.toLowerCase()==='m')routeMap.toggle();if(e.key.toLowerCase()==='v'){orbit.yaw=0;orbit.pitch=.14;}if(e.key.toLowerCase()==='r'&&started)start();if(e.key.toLowerCase()==='b')recover();});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(started&&!paused&&!convoy.code)pause();});document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.key]=false;});
-function crash(){combo=1;invincible=2;}
-let trafficClock=0;
-function updateTraffic(dt){const contacts=[];trafficClock+=dt;
- if(trafficClock>=.05){const trafficDt=trafficClock;trafficClock=0;
- const previousTraffic=new Map(traffic.filter(t=>t.id!==undefined).map(t=>[t.id,{z:t.z,x:t.x}]));
- const shared=convoy.snapshot&&!convoy.isHost;
- let visible;
- if(shared){const snap=convoy.snapshot;useWorld(snap.seed);visible=snapshotTraffic(snap,distance,(performance.now()-(convoy.snapshotAt||performance.now()))/1000);}
- else{stepCircuitTraffic(circuitTraffic,[{x:px,distance,speed,heading:vehicle.heading},...convoy.players.values()],trafficDt);visible=nearbyTraffic(circuitTraffic,distance,MAX_TRAFFIC);}
- trafficCount=Math.min(visible.length,MAX_TRAFFIC);
- for(let i=0;i<MAX_TRAFFIC;i++){const t=traffic[i],v=visible[i];t.mesh.visible=!!v;if(!v)continue;const prev=previousTraffic.get(v.id),passed=passStates.has(v.id)?passStates.get(v.id):v.z>0;const z=shared&&prev&&Math.abs(prev.z-v.z)<20?THREE.MathUtils.damp(prev.z,v.z,20,dt):v.z,x=shared&&prev&&Math.abs(prev.x-v.x)<3?THREE.MathUtils.damp(prev.x,v.x,12,dt):v.x;Object.assign(t,v);t.z=z;t.x=x;t.passed=passed;t.laneYaw=-(t.direction||1)*Math.atan2(t.vx||0,Math.max(5,t.speed));}
- }else for(const t of traffic){if(t.mesh.visible){t.distance+=t.speed*(t.direction||1)*dt;t.z=loopDelta(distance,t.distance);t.x+=(t.vx||0)*dt;}}
- for(let i=0;i<trafficCount;i++){let t=traffic[i];if(recoveryGrace<=0&&Math.abs(t.z)<7){const h=roadHeading(distance-t.z)-t.z/LOOP_RADIUS+(t.direction<0?Math.PI:0)-(t.laneYaw||0);const tp=relativePoint(distance-t.z,t.x,distance);const hit=overlapCars({x:vehicle.x,z:0,heading:vehicle.heading,width:2,length:4.65},{x:tp.x,z:-tp.z,heading:h,width:1.85,length:4.5});if(hit){const impact=resolveImpact(vehicle,hit,{x:Math.sin(h)*t.speed,z:Math.cos(h)*t.speed},1450);contacts.push({id:'car-'+i,impact});if(convoy.isHost||!convoy.code){t.speed=Math.max(0,t.speed-impact*.28);if(circuitTraffic[t.id])circuitTraffic[t.id].speed=t.speed;}}}if(t.z>4&&!t.passed){t.passed=true;let gap=Math.abs(t.x-px);if(gap<3.1&&gap>1.85&&speed>32&&invincible===0){combo=Math.min(combo+.5,8);score+=250*combo;notice(`Close pass +${Math.round(250*combo)}`);}else if(speed>t.speed)score+=35;}if(t.z<-20)t.passed=false;passStates.set(t.id,t.passed);}for(const t of traffic){const tp=relativePoint(distance-t.z,t.x,distance);t.mesh.position.set(tp.x,0,tp.z);t.mesh.rotation.y=t.z/LOOP_RADIUS-roadHeading(distance-t.z)+(t.direction<0?Math.PI:0)+(t.laneYaw||0);t.frontSteer=(t.laneYaw||0)*2-Math.atan(((roadHeading(distance-t.z+3)-roadHeading(distance-t.z))/3+1/LOOP_RADIUS)*2.82);}return contacts;
+addEventListener('keydown',e=>{
+ if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;
+ const k=e.key.toLowerCase();if(e.key==='Escape'){if(editing)resume();else pause();}if(k==='c')cycleCamera();if(k==='m')routeMap.toggle();if(k==='v'){orbit.yaw=0;orbit.pitch=.16;}if(k==='r'&&started)start();if(k==='b')recover();if(k==='t')toggleRace();
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(started&&!paused&&!convoy.code&&!race.active)pause();});
+document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true;};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.key]=false;});
+// Gamepads and wheels: analogue steering and pedals (standard mapping:
+// left stick, right and left triggers, A/B handbrake, X reverse, Y camera).
+let padCamera=false;
+function gamepad(){
+ const pads=navigator.getGamepads?.()||[];
+ for(const p of pads){if(!p||!p.connected)continue;const dz=v=>Math.abs(v)<.07?0:(v-Math.sign(v)*.07)/.93;
+  const steer=dz(p.axes[0]||0),throttle=p.buttons[7]?.value||0,brake=p.buttons[6]?.value||0,y=!!p.buttons[3]?.pressed;
+  if(y&&!padCamera)cycleCamera();padCamera=y;
+  if(Math.abs(steer)>0||throttle>.02||brake>.02||p.buttons.some(b=>b.pressed))return {steer:Math.sign(steer)*Math.pow(Math.abs(steer),1.3),throttle,brake,handbrake:!!(p.buttons[0]?.pressed||p.buttons[1]?.pressed),reverse:!!p.buttons[2]?.pressed};}
+ return null;
 }
-const camPosition=new THREE.Vector3(),camAim=new THREE.Vector3();
-function updateCamera(dt,time){
- carLOD?.(qualityName==='low',started&&cam===0);const motion=Number($('motion').value)/100;const baseFov=Number($('fov').value);player.visible=true;document.body.classList.toggle('cockpit',started&&cam===0);cabinRig?.setView(started&&!editing&&cam===0);
- if(!started||editing){camera.position.set(px+5,2.1,7.4);camera.lookAt(px-1.5,.95,-.3);camera.fov=54;camera.updateProjectionMatrix();return;}
- const bob=(Math.sin(distance*1.9)*.0015+Math.sin(distance*.73)*.003)*Math.min(speed/25,1)*motion;
- if(cam===0){const eye=new THREE.Vector3(-.355,1.045,.16).applyAxisAngle(new THREE.Vector3(0,1,0),-vehicle.heading);camPosition.set(px+eye.x,eye.y+bob,eye.z);camAim.set(camPosition.x+Math.sin(vehicle.heading)*25,camPosition.y-.9,camPosition.z-Math.cos(vehicle.heading)*25);}
- else if(cam===2){const angle=orbit.yaw-vehicle.heading,radius=orbit.distance*Math.cos(orbit.pitch);camPosition.set(px+Math.sin(angle)*radius,1+Math.sin(orbit.pitch)*orbit.distance,Math.cos(angle)*radius);camAim.set(px+Math.sin(vehicle.heading)*1.2,1,-Math.cos(vehicle.heading)*1.5);}
- camera.near=cam===0?.035:.1;if(cam===0)camera.position.copy(camPosition);else camera.position.lerp(camPosition,1-Math.exp(-dt*8));camera.lookAt(camAim);camera.rotateZ(vehicle.roll*(cam===0?.2:.08)*motion);camera.fov=THREE.MathUtils.damp(camera.fov,(cam===0?Math.max(66,baseFov):baseFov)+(cam===2?Math.min(7,speed*.085):0),8,dt);camera.updateProjectionMatrix();
- if(invincible>1.7){camera.position.x+=Math.sin(time*71)*.035*motion;camera.position.y+=Math.cos(time*67)*.015*motion;}
- cabinRig?.update(vehicle.steer);
-}
-function updatePeers(dt,now){
- convoy.tick(now,{x:px,distance,speed,heading:vehicle.heading,steer:vehicle.steer,score,density:trafficCount,seed:getRouteSeed()},circuitTraffic);
- for(const [id,p] of convoy.players){if(!modelReady)continue;let remote=remoteCars.get(id);if(!remote){const clone=cloneBMW(player);cabinRig?.restoreClone(clone.model);remote={mesh:clone.model,rig:clone.rig,pose:{x:p.x,distance:p.distance,heading:p.heading,steer:p.steer||0}};scene.add(remote.mesh);remoteCars.set(id,remote);}smoothRemote(remote.pose,p,dt);const pose=remote.pose,z=loopDelta(distance,pose.distance);remote.mesh.visible=Math.abs(z)<quality.trafficRange;const rp=relativePoint(pose.distance,pose.x,distance);remote.mesh.position.set(rp.x,.025,rp.z);remote.mesh.rotation.set(0,-pose.heading+z/LOOP_RADIUS,0);remote.rig.update((p.speed||0)*dt,pose.steer);}
- for(const [id,remote] of remoteCars)if(!convoy.players.has(id)){scene.remove(remote.mesh);remoteCars.delete(id);}
- if(frameCount%20===0){$('leaderboard').replaceChildren();if(convoy.code){const entries=[{name:$('driver-name').value+' (you)',score},...convoy.players.values()].sort((a,b)=>b.score-a.score);entries.forEach((p,i)=>{let row=document.createElement('div');row.textContent=`${i+1}  ${p.name}  ·  ${Math.round(p.score)} pts`;$('leaderboard').appendChild(row);});}}
-}
-function update(dt,time,visualDt=dt){if(visualDt)frameCount++;gameTime+=dt;let throttle=0,brake=0;
- if(started&&(!paused||convoy.code)){const contacts=[];recoveryGrace=Math.max(0,recoveryGrace-dt);{throttle=!paused&&(keys.w||keys.arrowup)?1:0;brake=paused||keys.s||keys.arrowdown?1:0;const steer=paused?0:(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);const previousDistance=vehicle.distance;stepVehicle(vehicle,{throttle,brake,steer,assisted:true,reverse:!paused&&keys.q,handbrake:!paused&&keys[' ']},dt);vehicle.heading-=(vehicle.distance-previousDistance)/LOOP_RADIUS;vehicle.x-=roadX(vehicle.distance)-roadX(previousDistance);contacts.push(...resolveBarriers(vehicle,roadHeading(vehicle.distance),rampBounds(vehicle.distance,vehicle.x)));speed=vehicle.speed;px=vehicle.x;distance=vehicle.distance;lateral=vehicle.lateral;worldTravel=distance;score+=Math.max(0,speed)*dt*.15;invincible=Math.max(0,invincible-dt);}const trafficContacts=updateTraffic(dt);const allContacts=[...contacts,...trafficContacts];if(run.step(dt,allContacts))crash();if(!paused&&throttle&&Math.abs(vehicle.speed)<4&&(allContacts.length||invincible>0)){stuckTime+=dt;if(stuckTime>.65)recover();}else stuckTime=0;speed=vehicle.speed;px=vehicle.x;distance=vehicle.distance;}
- if(!visualDt)return;dt=visualDt;
- rallyTraffic.update(traffic,started&&!paused?dt:0);if(wheelRig){wheelRig.update(started&&!paused?vehicle.speed*dt:0,vehicle.steer);renderer.domElement.dataset.trafficCount=trafficCount;renderer.domElement.dataset.renderRatio=renderer.getPixelRatio();renderer.domElement.dataset.trafficAhead=traffic.slice(0,trafficCount).filter(t=>t.z<0&&t.z> -500).length;renderer.domElement.dataset.trafficBehind=traffic.slice(0,trafficCount).filter(t=>t.z>0).length;renderer.domElement.dataset.routeSeed=getRouteSeed();renderer.domElement.dataset.heading=vehicle.heading.toFixed(3);renderer.domElement.dataset.roadCenter=roadX(distance).toFixed(2);renderer.domElement.dataset.wheelSpin=wheelRig.wheels[0].angle.toFixed(3);renderer.domElement.dataset.frontSteer=wheelRig.wheels.find(w=>w.front).steer.rotation.y.toFixed(3);}
 
- routeMap.update(distance,px,vehicle.heading,convoy.players,getRouteSeed(),traffic,trafficCount);city.update(distance);player.position.set(px,.025,0);player.rotation.set(0,-vehicle.heading,0);updateCamera(dt,time);
- if(started||convoy.code)updatePeers(dt,time*1000);
- if(frameCount%3===0){const trip=Math.max(0,distance-tripStart),gear=!started||paused?'P':Math.abs(speed)<.5?'N':vehicle.gear==='R'?'R':'D';hudText('performance',Math.round(fps)+' FPS · '+quality.label+' · Lap '+(Math.floor(trip/LOOP_LENGTH)+1));hudText('speed',Math.round(Math.abs(speed)*2.23694));if(dash.dataset.gear!==gear)dash.dataset.gear=gear;hudText('gear',gear==='D'?vehicle.gear:'');const power=(1-clamp((vehicle.rpm-900)/6300,0,1)).toFixed(3);if(power!==powerShown){powerShown=power;$('rpm').style.transform=`scaleX(${power})`;}hudText('score',Math.floor(score).toLocaleString());hudText('distance',(trip/MILE).toFixed(2));hudText('combo',combo>1?`${combo.toFixed(1)}×`:'');hudText('camera-label',cam===0?'BMW COCKPIT':'CHASE CAMERA');}
- if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('notice').textContent='';}if(audio){const audible=!muted&&!paused&&started;gain.gain.setTargetAtTime(audible?.012+throttle*.015:0,audio.currentTime,.1);windGain.gain.setTargetAtTime(audible?Math.abs(speed)/86*.045:0,audio.currentTime,.2);osc.frequency.setTargetAtTime(vehicle.rpm/60*1.5,audio.currentTime,.1);osc2.frequency.setTargetAtTime(vehicle.rpm/60*3,audio.currentTime,.1);filter.frequency.setTargetAtTime(180+throttle*350+speed*2,audio.currentTime,.1);}
+// ---------------------------------------------------------------- road and car pose
+const RF={},RB={},BOUND={};
+function road(s,out){frame(s,RF);out.k=RF.k;out.g=RF.g;out.b=RF.b;frame(s+2.5,RB);const ahead=RB.g;frame(s-2.5,RB);out.vc=(ahead-RB.g)/5;return out;}
+const BASIS={f:[0,0,0],r:[0,0,0],u:[0,0,0]},POS={},carFwd=new THREE.Vector3(0,0,-1),carUp=new THREE.Vector3(0,1,0),carPos=new THREE.Vector3();
+// The car in the world: the deck under it, turned by its heading; the body
+// on its springs.
+function placeCar(){
+ basis(car.s,BASIS);deckPoint(car.s,car.x,0,POS);const f=BASIS.f,r=BASIS.r,u=BASIS.u,c=Math.cos(car.psi),s=Math.sin(car.psi);
+ const fx=f[0]*c+r[0]*s,fy=f[1]*c+r[1]*s,fz=f[2]*c+r[2]*s,rx=r[0]*c-f[0]*s,ry=r[1]*c-f[1]*s,rz=r[2]*c-f[2]*s;
+ player.matrix.set(rx,u[0],-fx,POS.x,ry,u[1],-fy,POS.y,rz,u[2],-fz,POS.z,0,0,0,1);player.matrixWorldNeedsUpdate=true;
+ carFwd.set(fx,fy,fz);carUp.set(u[0],u[1],u[2]);carPos.set(POS.x,POS.y,POS.z);
+ body.rotation.set(-car.pitch,0,car.roll);pivot.copy(PIVOT).applyEuler(body.rotation);body.position.copy(PIVOT).sub(pivot);
+ const mode=car.x>EDGE.right+.5?MODE.parking:MODE.open;carLighting.carRoad.value.set(car.x,car.s,0,mode);carLighting.carFwd.value.copy(carFwd);carLighting.carOrigin.value.copy(carPos);
 }
-traffic.forEach(resetTraffic);function frame(now){requestAnimationFrame(frame);const raw=(now-last)/1000;const dt=Math.min(raw,.05);last=now;fps=THREE.MathUtils.damp(fps,1/Math.max(raw,.001),2,dt);const steps=Math.max(1,Math.ceil(dt/(1/120)));for(let i=0;i<steps;i++)update(dt/steps,now/1000,i===steps-1?dt:0);
-renderer.render(scene,camera);if(frameCount%30===0){if(!trafficDebug.hidden)trafficDebug.textContent='TRAFFIC / F3 to close\n'+TOTAL_TRAFFIC+' drivers · '+TRAFFIC_CONFIG.vehiclesPerKmPerLane.toFixed(1)+' vehicles / km / lane · lane changes\n ID  LANE   WANT   ACTUAL   ACCEL   BRAKE   GAP\n'+traffic.filter(t=>t.mesh.visible).slice(0,16).map(t=>[String(t.id).padStart(3),((t.signal<0?'<':t.signal>0?'>':' ')+(t.lane+1)).padStart(4),t.cruise?(t.cruise*3.6).toFixed(0).padStart(6):'     —',(t.speed*3.6).toFixed(0).padStart(7),Number.isFinite(t.acceleration)?t.acceleration.toFixed(1).padStart(7):'      —',(t.braking?'ON':'off').padStart(6),Number.isFinite(t.gap)?t.gap.toFixed(0).padStart(6):'     —'].join(' ')).join('\n');renderer.domElement.dataset.routeSeed=getRouteSeed();renderer.domElement.dataset.fleetSample=JSON.stringify(circuitTraffic.slice(0,4).map(t=>({id:t.id,distance:t.distance,speed:t.speed,cruise:t.cruise})));renderer.domElement.dataset.brakingCars=traffic.filter(t=>t.braking&&t.mesh.visible).length;renderer.domElement.dataset.trafficModels=[...new Set(traffic.filter(t=>t.mesh.visible).map(t=>t.model))].join(',');renderer.domElement.dataset.sharedFleet=convoy.snapshot?.fleet?.length||0;renderer.domElement.dataset.peers=convoy.players.size;renderer.domElement.dataset.triangles=renderer.info.render.triangles;renderer.domElement.dataset.drawCalls=renderer.info.render.calls;}}requestAnimationFrame(frame);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-window.gameDiagnostics=()=>({started,paused,speed,distance,score,modelReady,trafficCount,trafficReady,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,interiorTriangles:cabinRig?.triangles});
+
+// ---------------------------------------------------------------- traffic
+let visible=[],pickClock=1;const passStates=new Map(),me={x:0,distance:0,speed:0,heading:0},drivers=[me];
+const sharedTraffic=()=>!!(convoy.snapshot&&!convoy.isHost);
+function updateTraffic(dt){
+ const shared=sharedTraffic();
+ me.x=car.x;me.distance=car.s;me.speed=car.u;me.heading=car.psi;drivers.length=1;for(const p of convoy.players.values())drivers.push(p);for(const r of race.rivals)drivers.push(r);
+ if(!shared)stepCircuitTraffic(fleet,started?drivers:drivers.slice(1),dt);
+ pickClock+=dt;
+ if(pickClock>=.05){pickClock=0;
+  if(shared){useWorld(convoy.snapshot.seed);visible=snapshotTraffic(convoy.snapshot,car.s,car.x,(performance.now()-(convoy.snapshotAt||performance.now()))/1000);}
+  else visible=nearbyTraffic(fleet,car.s,quality.traffic,car.x,quality.trafficRange);
+ }else for(const t of visible){t.distance=wrapS(t.distance+t.speed*dt);t.x+=(t.vx||0)*dt;}
+}
+// Contacts with traffic and rivals, in the road frame.
+function contactsWithTraffic(){
+ const contacts=[];if(recoveryGrace>0)return contacts;
+ for(const t of visible){const z=deltaS(t.distance,car.s);if(Math.abs(z)>14||Math.abs(t.x-car.x)>4)continue;
+  const kind=t.kind|0,hit=collideCar(car,{x:t.x,z,heading:Math.atan2(t.vx||0,Math.max(4,t.speed)),length:t.length,width:WIDTHS[kind],speed:t.speed,lateral:t.vx||0,mass:MASSES[kind]});
+  if(!hit)continue;car.s=wrapS(car.s);contacts.push({id:'car-'+t.id,impact:hit.impact});if(hit.impact>.8)audio.impact(hit.impact);
+  // The other driver feels it too: the host (or solo game) changes the real car.
+  if(!sharedTraffic()){const real=fleet[t.id];if(real){real.speed=Math.max(0,real.speed-hit.impulse/MASSES[kind]);t.speed=real.speed;}}
+ }
+ for(const r of race.rivals){const z=deltaS(r.distance,car.s);if(Math.abs(z)>8||Math.abs(r.x-car.x)>4)continue;
+  const hit=collideCar(car,{x:r.x,z,heading:r.heading,length:CAR.length,width:CAR.width,speed:r.speed,lateral:r.vx,mass:CAR.mass});
+  if(hit){car.s=wrapS(car.s);contacts.push({id:'rival-'+r.id,impact:hit.impact});r.bump(hit);if(hit.impact>.8)audio.impact(hit.impact);}}
+ return contacts;
+}
+// Close passes: a car you overtake within a metre of your door, above
+// 115 km/h, builds the combo; closer and past a semi, more.
+function scorePasses(dt){
+ comboTimer=Math.max(0,comboTimer-dt);if(comboTimer===0&&combo>1)combo=Math.max(1,combo-dt*.5);
+ for(const t of visible){const z=deltaS(car.s,t.distance);if(Math.abs(z)>40){passStates.delete(t.id);continue;}const behind=z>(t.length||4.6)/2+CAR.length/2,was=passStates.get(t.id);
+  if(was===false&&behind&&invincible===0){const gap=Math.abs(t.x-car.x)-(WIDTHS[t.kind|0]+CAR.width)/2,rel=car.u-t.speed;
+   if(gap>-.05&&gap<1.1&&car.u>32&&rel>6){const bonus=Math.round((gap<.5?400:250)*combo*(t.kind===KIND.semi?1.5:1));score+=bonus;combo=Math.min(combo+.5,8);comboTimer=6;notice((gap<.5?'Close call +':'Near miss +')+bonus,1.4);audio.whoosh(Math.sign(t.x-car.x),Math.min(1,rel/40));}
+   else if(rel>3){score+=10*combo;if(gap<2.5)audio.whoosh(Math.sign(t.x-car.x),Math.min(.6,rel/60));}}
+  passStates.set(t.id,behind);}
+ if(passStates.size>800)passStates.clear();
+}
+function crash(){if(combo>1)notice('Crashed · combo lost',1.6);combo=1;comboTimer=0;invincible=1.5;}
+
+// ---------------------------------------------------------------- physics
+const STEP=1/240;let accumulator=0;
+function physics(dt,input){
+ accumulator+=dt;let steps=0;const contacts=[];
+ while(accumulator>=STEP&&steps<24){
+  stepCar(car,input,STEP,road);car.s=wrapS(car.s);const b=bounds(car.s,BOUND);for(const c of resolveBarriers(car,b.left,b.right))if(c.impact>0)contacts.push(c);
+  accumulator-=STEP;steps++;
+ }
+ if(steps>=24)accumulator=0;
+ return contacts;
+}
+
+// ---------------------------------------------------------------- camera
+const eye=new THREE.Vector3(),aim=new THREE.Vector3(),chasePos=new THREE.Vector3(),tmp=new THREE.Vector3(),dir=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false;const chaseDir=new THREE.Vector3(0,0,-1);
+function updateCamera(dt,time){
+ const motion=Number($('motion').value)/100,baseFov=Number($('fov').value),speed=Math.abs(car.u),inCar=started&&!editing&&cam===0;
+ carLOD?.(quality.lowCar,inCar);carLow?.(quality.lowCar,inCar);document.body.classList.toggle('cockpit',inCar);cabinRig?.setView(inCar,quality.lowCar);
+ if(!started||editing){
+  // Menu: a slow orbit round the car at the meet.
+  const a=time*.1;camera.position.copy(carPos).add(tmp.set(Math.sin(a)*7.2,1.9,Math.cos(a)*7.2));camera.up.set(0,1,0);camera.lookAt(carPos.x,carPos.y+.8,carPos.z);camera.fov=50;camera.near=.1;camera.updateProjectionMatrix();chaseInit=false;return;
+ }
+ body.updateMatrixWorld(true);
+ if(cam===0||cam===1){
+  // Cockpit and bonnet: fixed to the body; the head leans a little against
+  // the g-forces and stays nearer level than the body does.
+  if(cam===0)eye.set(-.355-car.ay*.0032*motion,1.045,.16+car.ax*.0025*motion);else eye.set(0,1.13,-.95);
+  eye.applyMatrix4(body.matrixWorld);camera.position.copy(eye);body.getWorldQuaternion(q);camera.quaternion.copy(q);
+  camera.rotateX(-.035+car.pitch*.5);camera.rotateZ(-car.roll*.55);
+  if(speed>20){const buzz=Math.min(1,(speed-20)/60)*motion;camera.rotateX(Math.sin(time*43)*.0007*buzz);camera.rotateZ(Math.sin(time*37+1)*.0006*buzz);}
+  camera.near=cam===0?.035:.08;camera.fov=THREE.MathUtils.damp(camera.fov,cam===0?Math.max(62,baseFov):baseFov+4,6,dt);
+ }else{
+  // Chase: behind the direction the car is travelling, lagging into the
+  // corners, a little further back and lower as the speed builds.
+  dir.copy(carFwd);if(speed>3)dir.applyAxisAngle(carUp,-Math.atan2(car.v,Math.max(3,car.u))*.6);
+  if(!chaseInit){chaseDir.copy(dir);chaseInit=true;camera.position.copy(carPos).addScaledVector(dir,-orbit.distance).addScaledVector(carUp,2);}
+  chaseDir.lerp(dir,1-Math.exp(-dt*(3.5+speed*.04))).normalize();
+  const dist=orbit.distance*(1+Math.min(speed,80)*.0016),h=Math.sin(orbit.pitch)*dist+.55,back=Math.cos(orbit.pitch)*dist;
+  tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw);chasePos.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
+  if(!orbit.dragging&&performance.now()-orbit.lastLook>2600)orbit.yaw*=Math.exp(-dt*1.6);
+  camera.position.lerp(chasePos,1-Math.exp(-dt*14));aim.copy(carPos).addScaledVector(carUp,1.05).addScaledVector(chaseDir,1.5);
+  camera.up.copy(carUp).lerp(tmp.set(0,1,0),.6).normalize();camera.lookAt(aim);camera.near=.1;
+  camera.fov=THREE.MathUtils.damp(camera.fov,baseFov+Math.min(10,speed*.11),5,dt);
+  const shake=Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
+ }
+ if(invincible>1.2){camera.position.x+=Math.sin(time*71)*.03*motion;camera.position.y+=Math.cos(time*67)*.015*motion;}
+ camera.updateProjectionMatrix();cabinRig?.update(car.steer);
+}
+
+// ---------------------------------------------------------------- other drivers
+const remotePoses=new Map(),hash=s=>{let h=0;for(const c of String(s))h=(Math.imul(h,31)+c.charCodeAt(0))|0;return Math.abs(h);};
+function updatePeers(dt,now){
+ convoy.tick(now,{x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld.seed,race:race.packet()},fleet);
+ for(const [id,p] of convoy.players){let pose=remotePoses.get(id);if(!pose){pose={x:p.x,distance:p.distance,heading:p.heading,steer:0};remotePoses.set(id,pose);}
+  // smoothRemote works on plain distances: unwrap across the loop's end.
+  const target={...p,distance:pose.distance+deltaS(p.distance,pose.distance)};smoothRemote(pose,target,dt);pose.distance=wrapS(pose.distance);}
+ for(const id of remotePoses.keys())if(!convoy.players.has(id))remotePoses.delete(id);
+ if(frameCount%20===0){$('leaderboard').replaceChildren();if(convoy.code){const entries=[{name:$('driver-name').value+' (you)',score},...convoy.players.values()].sort((a,b)=>b.score-a.score);entries.forEach((p,i)=>{const row=document.createElement('div');row.textContent=`${i+1}  ${p.name}  ·  ${Math.round(p.score)} pts`;$('leaderboard').appendChild(row);});}}
+}
+// Everything the traffic renderer draws: traffic, rivals, other players.
+const drawList=[];
+function drawables(){
+ drawList.length=0;for(const t of visible)drawList.push(t);
+ for(const r of race.rivals)drawList.push({id:'r'+r.id,kind:KIND.bmw,color:r.color,distance:r.distance,x:r.x,psi:r.heading,speed:r.speed,acceleration:r.acceleration,braking:r.braking});
+ for(const [id,pose] of remotePoses){const p=convoy.players.get(id);drawList.push({id:'p'+id,kind:KIND.bmw,color:10+hash(id)%6,distance:pose.distance,x:pose.x,psi:pose.heading,speed:p?.speed||0,acceleration:0,braking:false});}
+ return drawList;
+}
+
+// ---------------------------------------------------------------- frame
+let last=performance.now();
+function update(dt,time){
+ frameCount++;
+ const input={throttle:0,brake:0,steer:0,handbrake:false,reverse:false};
+ if(started&&!paused&&!editing){const pad=gamepad();input.throttle=keys.w||keys.arrowup?1:0;input.brake=keys.s||keys.arrowdown?1:0;input.steer=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);input.handbrake=!!keys[' '];input.reverse=!!keys.q;
+  if(pad){input.throttle=Math.max(input.throttle,pad.throttle);input.brake=Math.max(input.brake,pad.brake);if(pad.steer)input.steer=pad.steer;input.handbrake||=pad.handbrake;input.reverse||=pad.reverse;}}
+ else if(started)input.brake=1;
+ const live=started&&(!paused||convoy.code);
+ if(live){
+  recoveryGrace=Math.max(0,recoveryGrace-dt);invincible=Math.max(0,invincible-dt);
+  const contacts=physics(dt,input);updateTraffic(dt);contacts.push(...contactsWithTraffic());
+  if(run.step(dt,contacts))crash();
+  if(!paused&&input.throttle&&Math.abs(car.u)<2.5&&contacts.length){stuckTime+=dt;if(stuckTime>1.5)recover();}else stuckTime=Math.max(0,stuckTime-dt);
+  const moved=deltaS(car.s,lastS);if(Math.abs(moved)<60)travelled+=Math.max(0,moved);lastS=car.s;
+  if(!paused){score+=Math.max(0,car.u-20)*dt*.12*combo;scorePasses(dt);}
+  wrongWay=Math.abs(car.psi)>2.1&&car.u>5?wrongWay+dt:0;if(wrongWay>1&&noticeTime<=0)notice('Wrong way',1);
+  race.update(dt,car,sharedTraffic()?visible:fleet,raceOthers());
+ }else updateTraffic(dt);
+ placeCar();
+ traffic.update(drawables(),dt,camera,scene.fog.density);
+ wheelRig?.update(live?car.u*dt:0,car.steer);
+ updateCamera(dt,time);
+ world.cull(camera,quality.worldRange);sky.update(time,camera);const lamps=daylight();city.update(time,camera,lamps);nightUniforms.time.value=time;
+ for(const l of headlights)l.intensity=quality.headlights?55*lamps:0;
+ moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
+ if(started||convoy.code)updatePeers(dt,time*1000);
+ audio.cockpit=cam===0;audio.update(car,{active:started&&!paused,dt});
+ if(frameCount%3===0)hud();
+ if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('notice').textContent='';}
+ if(frameCount%2===0){const others=[];for(const t of visible){roughPosition(t.distance,t.x,POS);others.push({x:POS.x,z:POS.z,kind:t.kind});}
+  for(const r of race.rivals){roughPosition(r.distance,r.x,POS);others.push({x:POS.x,z:POS.z,rival:true,name:r.name});}
+  for(const [id,pose] of remotePoses){roughPosition(pose.distance,pose.x,POS);others.push({x:POS.x,z:POS.z,player:true,name:convoy.players.get(id)?.name||''});}
+  routeMap.update({distance:car.s,x:car.x,heading:Math.atan2(carFwd.x,-carFwd.z),position:carPos},others);}
+}
+function hud(){
+ const gear=!started||paused?'P':car.reverse?'R':Math.abs(car.u)<.5?'N':'D',mph=Math.round(Math.abs(car.u)*2.23694);
+ hudText('performance',Math.round(fps)+' FPS');hudText('speed',mph);if(dash.dataset.gear!==gear)dash.dataset.gear=gear;hudText('gear',gear==='D'?car.gear:'');
+ $('rpm').style.transform=`scaleX(${(1-clamp((car.rpm-900)/6300,0,1)).toFixed(3)})`;
+ hudText('score',Math.floor(score).toLocaleString());hudText('distance',(travelled/MILE).toFixed(2));hudText('combo',combo>1?`${combo.toFixed(1)}×`:'');hudText('camera-label',cam===0?'BMW COCKPIT':cam===1?'BONNET CAMERA':'CHASE CAMERA');
+ // The dash clock tells the time in the scene: Chicago's clock when the sky is
+ // live, the fixed sky's own hour for Day, Sunset and Night.
+ const st=sky.state,live=st.mode==='live'&&st.clock,minutes=live?st.clock.hour*60+st.clock.minute:Math.round(st.hour*60)%1440;
+ if(live||Number.isFinite(st.hour)){const hh=Math.floor(minutes/60),h=hh%12||12;hudText('dash-clock',`${h}:${String(minutes%60).padStart(2,'0')} ${hh<12?'AM':'PM'}`);}
+}
+function frameLoop(now){
+ requestAnimationFrame(frameLoop);const raw=(now-last)/1000,dt=Math.min(raw,.05);last=now;fps=THREE.MathUtils.damp(fps,1/Math.max(raw,.001),2,dt);
+ update(dt,now/1000);city.skyline.renderProbe(renderer,scene,camera.position);post.render(dt);
+ if(frameCount%30===0){const d=renderer.domElement.dataset,info=renderer.info.render;Object.assign(d,{trafficCount:visible.length,drawCalls:info.calls,triangles:info.triangles,renderRatio:renderer.getPixelRatio(),speed:car.u.toFixed(2),distance:car.s.toFixed(1),x:car.x.toFixed(2),quality:qualityName,peers:convoy.players.size,trafficModels:[...new Set(visible.map(t=>t.kind))].join(','),brakingCars:visible.filter(t=>t.braking).length});}
+}
+requestAnimationFrame(frameLoop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);post.setSize(innerWidth,innerHeight);});
+window.gameDiagnostics=()=>({started,paused,speed:car.u,distance:car.s,x:car.x,psi:car.psi,gear:car.gear,rpm:car.rpm,score,combo,modelReady,trafficReady,trafficCount:visible.length,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,quality:qualityName,race:race.status()});
+window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},sky,city,setTime:applyTime};

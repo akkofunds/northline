@@ -1,22 +1,21 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#020a22"><title>Northline — Midnight Run</title>
-<link rel="preload" href="assets/fonts/barlow-condensed-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="assets/ui/hero.webp" as="image">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1011"><title>Northline — Midnight Run</title>
+<link rel="preload" href="assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="assets/ui/hero.webp" as="image">
 <link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="ui.js"></script></head>
 <body><div id="world"></div><div class="vignette"></div>
 
 <div id="loader">
  <div class="loader-art" aria-hidden="true"></div>
- <div class="loader-brand" aria-hidden="true"><span>MIDNIGHT RUN</span><b>NORTHLINE</b></div>
- <div class="loader-box"><b class="loader-title">NOW LOADING<i>.</i><i>.</i><i>.</i></b><div class="loader-bar" aria-hidden="true"><i></i></div><span id="loader-status" role="status">Preparing your BMW M4</span></div>
- <p class="loader-tip"><b>TIP</b><span id="loader-tip">Low / Sharp keeps every traffic car and runs best on older laptops.</span></p>
+ <div class="loader-brand" aria-hidden="true"><b>NORTHLINE</b><span>Midnight Run</span></div>
+ <div class="loader-box"><div class="loader-bar" aria-hidden="true"><i></i></div><span id="loader-status" role="status">Preparing your BMW M4</span></div>
+ <p class="loader-tip" id="loader-tip">Low keeps every traffic car and runs best on older laptops.</p>
 </div>
 
 <header><div class="brand">NORTHLINE <span>MIDNIGHT RUN</span></div><div id="online-status">Solo drive</div><button id="pause" aria-label="Pause game">Pause</button></header>
 
 <main id="menu">
- <div class="menu-deco" aria-hidden="true"><i class="slab"></i><i class="stripe"></i><i class="dots"></i><div class="ticker"><span>NORTHLINE ／ MIDNIGHT RUN ／ FREE ROAM ／ ALPINE LAKE CIRCUIT ／ 5.82 MI LOOP ／ 900 DRIVERS ／ </span><span>NORTHLINE ／ MIDNIGHT RUN ／ FREE ROAM ／ ALPINE LAKE CIRCUIT ／ 5.82 MI LOOP ／ 900 DRIVERS ／ </span></div></div>
  <div class="menu-side">
-  <div class="logo"><span class="logo-kicker">MIDNIGHT RUN</span><h1 class="logo-word" data-text="NORTHLINE">NORTHLINE</h1><span class="logo-sub">FREE ROAM · ALPINE LAKE CIRCUIT</span></div>
+  <div class="logo"><span class="logo-kicker">Midnight Run</span><h1 class="logo-word">NORTHLINE</h1><span class="logo-sub">Free roam · Harbour Expressway</span></div>
   <nav class="menu-list" aria-label="Main menu">
    <button id="start" class="primary" disabled>Loading car…</button>
    <button class="selected" data-tab="drive">Session</button>
@@ -24,20 +23,21 @@
    <button data-tab="convoy">Multiplayer</button>
   </nav>
   <div id="load-status" role="status">Preparing your BMW M4</div>
-  <div class="machine"><small>MACHINE</small><b>BMW <em>M4</em></b><span>Widebody Competition</span><div class="specs"><span>RWD</span><span>6-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
+  <div class="machine"><small>Machine</small><b>BMW <em>M4</em></b><span>Widebody Competition</span><div class="specs"><span>RWD</span><span>8-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
  </div>
  <div class="menu-clock" aria-hidden="true"><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
  <aside class="menu-panel">
   <section id="tab-drive" class="setup-panel">
-   <figure class="panel-art" style="--art:url(assets/ui/portal.webp)"><figcaption><small>CIRCUIT</small><b>Alpine Lake</b></figcaption></figure>
-   <div class="stats"><div><b>5.82</b><small>MI LOOP</small></div><div><b id="traffic-population">900</b><small>TRAFFIC</small></div><div><b>2</b><small>TUNNELS</small></div></div>
-   <label>Graphics<select id="quality"><option value="low">Low / Sharp</option><option value="balanced" selected>Balanced</option><option value="high">High detail</option></select></label>
-   <p class="help">Low keeps sharp rendering and all traffic. Distant cars use lighter geometry; shadows and scenery detail are reduced. FPS depends on your device.</p>
-   <p class="help keys"><kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> handbrake</p>
+   <figure class="panel-art" style="--art:url(assets/ui/portal.webp)"><figcaption><small>EXPRESSWAY</small><b>Northline Loop</b></figcaption></figure>
+   <div class="stats"><div><b>11.9</b><small>MI LOOP</small></div><div><b id="traffic-population">1,000</b><small>TRAFFIC</small></div><div><b>42</b><small>M HIGH</small></div></div>
+   <label>Graphics<select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
+   <label>Time of day<select id="time-of-day"><option value="live" selected>Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+   <p class="help">Low runs without effects for older laptops. Balanced adds bloom and anti-aliasing, High sharper shadows, more of the city and the city reflected in the towers' glass, Ultra ambient occlusion and wet patches. MAX renders above screen resolution with rain-wet roads, for a fast desktop graphics card. Live time follows the real sun and moon over Chicago (US Central Time).</p>
+   <p class="help keys"><kbd>T</kbd> roll race <kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> handbrake</p>
   </section>
   <section id="tab-camera" class="setup-panel" hidden>
    <figure class="panel-art" style="--art:url(assets/ui/overpass.webp)"><figcaption><small>VIEW</small><b>Camera</b></figcaption></figure>
-   <label>View<select id="view"><option value="0">BMW cockpit</option><option value="2" selected>Chase · free orbit</option></select></label>
+   <label>View<select id="view"><option value="0">BMW cockpit</option><option value="1">Bonnet</option><option value="2" selected>Chase · free orbit</option></select></label>
    <label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
    <label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label>
    <p class="help">Drag on the road to orbit around your car. Scroll to zoom. The camera keeps your chosen angle. V recenters it; C switches views.</p>
@@ -47,7 +47,7 @@
    <label>Driver name<input id="driver-name" maxlength="18" value="Driver" autocomplete="off"></label>
    <button id="quick-join" class="primary" disabled>Quick Join · 20-player servers</button>
    <details><summary>Choose a server</summary><button id="refresh-servers">Refresh servers</button><div id="server-list" aria-live="polite"></div></details>
-   <p class="help">A 5.82 mi loop with an entrance ramp and continuous traffic. Meet friends in the parking court, then take the entrance onto the freeway.</p>
+   <p class="help">An 11.9 mi elevated expressway round the harbour city, with 1,000 drivers in the traffic. Meet friends at the harbour car park, then roll out onto the expressway. Press T at speed with friends close by to race them.</p>
    <div class="room-controls"><button id="host">Private room</button><button id="leave">Leave room</button></div>
    <label>Room code<input id="room-code" placeholder="Enter your friend's code" maxlength="40" autocomplete="off"></label>
    <button id="join">Join room</button>
@@ -60,28 +60,28 @@
 <div id="hud">
  <div class="run-info"><div class="score"><b id="score">0</b><span>PTS</span><span id="combo"></span></div><div class="trip"><b id="distance">0.00</b><span>MI</span></div></div>
  <div id="notice" role="status"></div>
+ <div id="race-hud" aria-live="polite" hidden></div>
  <div id="leaderboard"></div>
  <section id="dash" data-gear="P" aria-label="Speed and route map">
-  <div id="map-panel"><canvas id="route-map" aria-label="3D route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><span id="map-next"></span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div></div>
-  <div class="speedo"><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div></div>
-  <div class="dash-foot"><span id="camera-label">CHASE CAMERA</span><span id="performance">60 FPS</span></div>
+  <div class="speedo"><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
+   <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
+  <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span></div>
  </section>
- <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
+ <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span><kbd>T</kbd>Race</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
 </div>
 
 <div id="pause-panel" class="modal" hidden>
- <div class="pause-deco" aria-hidden="true"><span class="pause-word">PAUSE</span><i class="pause-slab"></i></div>
- <figure class="pause-art" aria-hidden="true"></figure>
- <div class="pause-keys"><b>CONTROLS</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Handbrake</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span><kbd>R</kbd>Back to meet</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div>
  <div class="pause-body">
-  <small class="kicker">NORTHLINE ／ SESSION</small>
+  <small class="kicker">Northline · Session</small>
   <h2>Paused</h2>
   <p id="pause-stats"></p>
-  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="settings">Settings</button><button id="restart">Restart</button></nav>
-  <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low / Sharp</option><option value="balanced">Balanced</option><option value="high">High detail</option></select></label>
+  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Settings</button><button id="restart">Restart</button></nav>
+  <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
+  <label class="pause-graphics" for="pause-time">Time of day<select id="pause-time"><option value="live">Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
  </div>
+ <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Handbrake</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span><kbd>T</kbd>Roll race</span><span><kbd>R</kbd>Back to meet</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
 </div>
 
-<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button></div>
-<div id="wipe" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button><button id="touch-race">Race</button></div>
+<div id="wipe" aria-hidden="true"></div>
 <script type="module" src="game.js"></script></body></html>

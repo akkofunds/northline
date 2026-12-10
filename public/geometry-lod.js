@@ -33,6 +33,7 @@ export const sourceGeometry=new WeakMap();
 // Parts of the BMW that are dense but small on screen outside the cockpit:
 // tyres, brake discs, the axle assemblies and the cabin.
 const HEAVY=/Material\.002|InteriorA|Coloured_|^(main|disk\.001|Material\.001|metalblack|sidetyre)$/;
+const SEEN_FROM_SEAT=/Interior|Glass|glass|Coloured_|Carbon|phong2|Grille|^dark$|PaintTNR/;
 export function prepareCarLOD(player){
  const entries=[];player.updateMatrixWorld(true);
  const playerScale=player.getWorldScale(new THREE.Vector3()).x||1;
@@ -40,9 +41,11 @@ export function prepareCarLOD(player){
   if(!mesh.isMesh)return;
   let wheel=false;for(let o=mesh;o&&o!==player;o=o.parent)if(o.name==='BMW steering wheel')wheel=true;
   if(wheel)return;const full=mesh.geometry;
-  // Keep the source cabin in cockpit view. Outside, small badges and hidden
+  // Everything seen from the driver's seat keeps its source geometry in the
+  // cockpit: cabin, door trim and mirrors (Coloured_), carbon trim, vents,
+  // seals, the screen and the bonnet. Outside, small badges and hidden
   // interior detail do not need hundreds of thousands of triangles.
-  const tags=mesh.material?.name||'',cabin=/Interior|Glass|glass/.test(tags);
+  const tags=mesh.material?.name||'',cabin=SEEN_FROM_SEAT.test(tags);
   const engine=/EngineA/.test(tags),heavy=HEAVY.test(tags),scale=mesh.getWorldScale(new THREE.Vector3()).x/playerScale||1;
   sourceGeometry.set(mesh,full);
   entries.push({mesh,full,reduced:null,cabin,engine,heavy,scale,visible:mesh.visible});
@@ -51,6 +54,7 @@ export function prepareCarLOD(player){
  const reduce=e=>{const g=e.full;g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3());
   return e.heavy?coarseGeometry(g,.02/e.scale):clusterGeometry(g,Math.max(size.x,size.y,size.z)/100);};
  let previous='';return (low,cockpit)=>{const key=low+':'+cockpit;if(key===previous)return;previous=key;for(const e of entries){const use=low&&!(cockpit&&e.cabin);if(use)e.reduced??=reduce(e);e.mesh.geometry=use?e.reduced:e.full;
-  // The engine bay is closed in by the bonnet: skip it outside the cockpit on Low.
-  if(e.engine)e.mesh.visible=e.visible&&!(low&&!cockpit);}};
+  // The engine bay is closed in by the bonnet, so it cannot be seen from the
+  // cockpit either: skip it on Low.
+  if(e.engine)e.mesh.visible=e.visible&&!low;}};
 }

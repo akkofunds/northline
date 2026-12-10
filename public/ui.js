@@ -1,5 +1,6 @@
+import {centralClock} from './daylight.js';
 // Interface glue that needs no game state: the loading screen, transition
-// wipe, notice pop-in, menu clock and keyboard navigation of the menus.
+// fade, notice pop-in, menu clock and keyboard navigation of the menus.
 const $=id=>document.getElementById(id),body=document.body;
 
 // Loading screen mirrors the menu status and lifts once the car can drive.
@@ -14,13 +15,13 @@ function syncLoader(){
 new MutationObserver(syncLoader).observe(status,{childList:true,characterData:true,subtree:true});
 new MutationObserver(syncLoader).observe(start,{attributes:true,attributeFilter:['disabled']});
 syncLoader();
-const tips=['Low / Sharp keeps every traffic car and runs best on older laptops.','Pass traffic close — but not too close — above 70 mph to build your combo.','Press M to fly the map out to the whole circuit.','Press C for the real BMW cockpit view.','Meet friends in the parking court, then take the ramp onto the freeway.','Stuck against a barrier? B recovers your car.'];
+const tips=['Low runs without effects and suits older laptops. MAX is for a fast desktop graphics card.','Pass traffic close — but not too close — above 70 mph to build your combo.','Press T at speed on the expressway for a roll race to the line four miles on.','At the end of the expressway the loop turns you round onto the other carriageway.','Press M to fly the map out to the whole loop.','Press C for the BMW cockpit and bonnet views.','Meet friends at the harbour car park, then roll out onto the expressway.','Stuck against a barrier? B recovers your car.'];
 let tip=0;const tipTimer=setInterval(()=>{if(body.classList.contains('ready')){clearInterval(tipTimer);return;}tip=(tip+1)%tips.length;$('loader-tip').textContent=tips[tip];},3600);
 
-// A diagonal wipe whenever driving starts or resumes.
+// A short fade in from dark whenever driving starts or resumes.
 const wipe=$('wipe');let playing=body.classList.contains('playing');
 function sweep(){wipe.classList.remove('go');void wipe.offsetWidth;wipe.classList.add('go');}
-wipe.lastElementChild.addEventListener('animationend',()=>wipe.classList.remove('go'));
+wipe.addEventListener('animationend',()=>wipe.classList.remove('go'));
 new MutationObserver(()=>{const now=body.classList.contains('playing');if(now&&!playing){sweep();blurInside('menu');}playing=now;}).observe(body,{attributes:true,attributeFilter:['class']});
 // A hidden menu button must not keep focus while driving: Enter would press it.
 function blurInside(id){const el=document.activeElement;if(el&&el!==body&&$(id).contains(el))el.blur();}
@@ -29,9 +30,9 @@ function blurInside(id){const el=document.activeElement;if(el&&el!==body&&$(id).
 const notice=$('notice');
 new MutationObserver(()=>{if(!notice.textContent)return;notice.classList.remove('pop');void notice.offsetWidth;notice.classList.add('pop');}).observe(notice,{childList:true,characterData:true,subtree:true});
 
-// Menu clock.
-const DAYS=['SUN','MON','TUE','WED','THU','FRI','SAT'],pad=n=>String(n).padStart(2,'0');
-function clock(){const d=new Date();$('clock-date').textContent=`${d.getMonth()+1}/${pad(d.getDate())}`;$('clock-day').textContent=DAYS[d.getDay()];$('clock-time').textContent=`${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+// Menu clock: the time in Chicago (US Central Time), which the sky follows.
+const pad=n=>String(n).padStart(2,'0');
+function clock(){const c=centralClock();$('clock-date').textContent=`${c.month}/${pad(c.day)}`;$('clock-day').textContent=c.weekday.toUpperCase();$('clock-time').textContent=`${c.hour%12||12}:${pad(c.minute)} ${c.hour<12?'AM':'PM'} ${c.zone}`;}
 clock();setInterval(()=>{if(!body.classList.contains('playing'))clock();},15000);
 
 // Arrow keys move through the big menu lists (main menu and pause).

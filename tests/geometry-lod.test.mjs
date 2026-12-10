@@ -18,3 +18,15 @@ let source=0,low=0;bmw.traverse(o=>{if(!o.isMesh)return;const baked=o.geometry.c
  for(const index of lod.index.array)assert(index<lod.attributes.position.count);const n=lod.attributes.normal;for(let i=0;i<n.count;i++){const l=Math.hypot(n.getX(i),n.getY(i),n.getZ(i));assert(Number.isFinite(l)&&l>.5&&l<1.5);}});
 assert(low<source*.3,`Low BMW LOD must save at least 70% of triangles: ${low}/${source}`);
 console.log(`PASS Low BMW LOD: ${source} → ${low} triangles (${Math.round((1-low/source)*100)}% fewer) with unit normals`);
+
+// Player BMW on Low: in the cockpit every part seen from the seat (door trim and
+// mirrors, carbon, paint) keeps its source geometry; the wheels stay simplified
+// and the engine bay stays hidden. Outside the cockpit they all use the Low copies.
+import {prepareCarLOD} from '../public/geometry-lod.js';
+{const part=(name,size=1)=>new THREE.Mesh(new THREE.SphereGeometry(size,48,32),new THREE.MeshStandardMaterial({name}));
+ const player=new THREE.Group(),trim=part('bBMW_M4CompetitionG82TNR0_2021Coloured_Material_004'),paint=part('bBMW_M4CompetitionG82TNR0_2021PaintTNR_Material_004',2),rim=part('main',.4),engine=part('bBMW_M4CompetitionG82TNR0_2021EngineA_Material1');
+ player.add(trim,paint,rim,engine);const full=new Map([trim,paint,rim,engine].map(m=>[m,m.geometry]));const lod=prepareCarLOD(player);
+ lod(true,false);for(const m of [trim,paint,rim])assert.notEqual(m.geometry,full.get(m),'outside the cockpit Low uses lighter copies');assert(!engine.visible);
+ lod(true,true);assert.equal(trim.geometry,full.get(trim),'mirrors and door trim stay full detail in the cockpit');assert.equal(paint.geometry,full.get(paint));assert.notEqual(rim.geometry,full.get(rim),'wheels cannot be seen from the seat');assert(!engine.visible);
+ lod(false,true);for(const m of [trim,paint,rim])assert.equal(m.geometry,full.get(m));assert(engine.visible);
+ console.log('PASS Low cockpit keeps source geometry for every part seen from the seat');}
