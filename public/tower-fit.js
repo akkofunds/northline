@@ -30,8 +30,9 @@ export function fitTower(b){
 // centimetres behind it, and on one design in front of a recessed face: the
 // glass went black there, and far off the depth buffer could not tell them
 // apart. Its walls are drawn in towards the middle until every one is at
-// least 0.22 model units (about 1-4 m in the city) further back; the roof, a
-// hair higher, stays. positions: flat x, y, z array of the core and roof.
+// least 0.22 model units (about 1-4 m in the city) further back; its cap, a
+// hair higher and hidden under the roof deck, stays. positions: flat x, y, z
+// array of the core and its cap.
 export function sinkCorePositions(a,depth=.22){
  const n=a.length/3;let top=-Infinity;for(let i=0;i<n;i++)top=Math.max(top,a[i*3+1]);
  const wall=[];for(let i=0;i<n;i++)if(a[i*3+1]<top-1e-3)wall.push(i);

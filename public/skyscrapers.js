@@ -141,24 +141,26 @@ export class Skyscrapers {
  load(url=TOWER_URL){
   return new GLTFLoader().loadAsync(url).then(gltf=>{
    const glass=this.glassMaterial=glassMaterial(),shell=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.6}),body=new THREE.MeshStandardMaterial({color:'#1c1e22',roughness:.85,metalness:.05,side:THREE.DoubleSide});
+   // The model's own roofs (a deck inside a parapet) and base plates.
+   const roof=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,metalness:0,side:THREE.DoubleSide});
    this.types=TOWER_MODELS.map((model,type)=>{
     // The model's nodes are the seven towers in order.
     const node=gltf.scene.children[type],parts=[];node?.traverse(o=>{if(o.isMesh)parts.push(o);});
     const pick=name=>parts.find(o=>o.material.name===name)?.geometry;
     const count=Math.max(1,this.towers.filter(t=>t.type===type).length);
-    let g=pick('glass'),s=pick('shell'),b=pick('body');if(!g||!s||!b)throw Error('Tower '+type+' is incomplete in '+url);
+    let g=pick('glass'),s=pick('shell'),b=pick('body'),r=pick('roof');if(!g||!s||!b||!r)throw Error('Tower '+type+' is incomplete in '+url);
     // Frames and cores: one normal per face, computed here. (Flat shading in
     // the shader gives NaN on a face seen exactly edge-on, and bloom spreads
     // a single NaN pixel over the whole frame.)
-    s=s.toNonIndexed();s.computeVertexNormals();b=b.toNonIndexed();sinkCore(b);b.computeVertexNormals();
+    s=s.toNonIndexed();s.computeVertexNormals();b=b.toNonIndexed();sinkCore(b);b.computeVertexNormals();r=r.toNonIndexed();r.computeVertexNormals();
     g.setAttribute('aPane',g.getAttribute('_pane'));g.setAttribute('aPaneSize',g.getAttribute('_panesize'));g.deleteAttribute('_pane');g.deleteAttribute('_panesize');
     const make=(geometry,material,extra)=>{const m=new THREE.InstancedMesh(geometry,material,count);m.frustumCulled=false;m.count=0;m.matrixAutoUpdate=false;
      for(const [name,size] of extra){const a=new THREE.InstancedBufferAttribute(new Float32Array(count*size),size);a.setUsage(THREE.DynamicDrawUsage);geometry.setAttribute(name,a);}
      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.group.add(m);return m;};
-    const set={glass:make(g,glass,[['aShape',4],['aLook',4]]),shell:make(s,shell,[]),body:make(b,body,[])};
+    const set={glass:make(g,glass,[['aShape',4],['aLook',4]]),shell:make(s,shell,[]),body:make(b,body,[]),roof:make(r,roof,[])};
     set.shell.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);set.shell.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    set.glass.name='tower-glass-'+type;set.shell.name='tower-frames-'+type;set.body.name='tower-core-'+type;
-    set.glass.layers.enable(1);set.body.layers.enable(1);
+    set.glass.name='tower-glass-'+type;set.shell.name='tower-frames-'+type;set.body.name='tower-core-'+type;set.roof.name='tower-roof-'+type;
+    set.glass.layers.enable(1);set.body.layers.enable(1);set.roof.layers.enable(1);
     return set;
    });
    if(this.probe){glass.envMap=this.probe.target.texture;glass.needsUpdate=true;}
@@ -196,7 +198,7 @@ export class Skyscrapers {
    if(!this.frustum.intersectsSphere(this.spheres[k]))continue;
    if(this.ready&&d<this.glassRange){
     const set=this.types[t.type],c=counts[t.type],m=this.matrices[k].elements;
-    set.glass.instanceMatrix.array.set(m,c[0]*16);set.body.instanceMatrix.array.set(m,c[0]*16);
+    set.glass.instanceMatrix.array.set(m,c[0]*16);set.body.instanceMatrix.array.set(m,c[0]*16);set.roof.instanceMatrix.array.set(m,c[0]*16);
     set.glass.geometry.attributes.aShape.array.set([t.sh,t.sv,TOWER_MODELS[t.type].pitch,TOWER_MODELS[t.type].size[1]],c[0]*4);
     set.glass.geometry.attributes.aLook.array.set([t.seed,t.lit,t.tint,t.crown?1:0],c[0]*4);c[0]++;
     if(d<this.shellRange){set.shell.instanceMatrix.array.set(m,c[1]*16);set.shell.instanceColor.array.set(FRAMES[t.frame].map(v=>v/.5),c[1]*3);c[1]++;}
@@ -206,7 +208,7 @@ export class Skyscrapers {
   }
   boxes.count=nb;boxes.visible=nb>0;boxes.instanceMatrix.needsUpdate=true;bs.needsUpdate=true;bst.needsUpdate=true;
   if(counts)this.types.forEach((set,type)=>{const [n,f]=counts[type];
-   for(const [mesh,c] of [[set.glass,n],[set.body,n],[set.shell,f]]){mesh.count=c;mesh.visible=c>0;mesh.instanceMatrix.needsUpdate=true;}
+   for(const [mesh,c] of [[set.glass,n],[set.body,n],[set.roof,n],[set.shell,f]]){mesh.count=c;mesh.visible=c>0;mesh.instanceMatrix.needsUpdate=true;}
    set.glass.geometry.attributes.aShape.needsUpdate=true;set.glass.geometry.attributes.aLook.needsUpdate=true;set.shell.instanceColor.needsUpdate=true;});
  }
 }

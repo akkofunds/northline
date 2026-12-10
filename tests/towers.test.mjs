@@ -12,7 +12,7 @@ function readTowers(){
  const positions=i=>{const a=json.accessors[i],v=json.bufferViews[a.bufferView];assert.equal(a.componentType,5126);assert.ok(!v.byteStride||v.byteStride===12);
   const start=bin.byteOffset+(v.byteOffset||0)+(a.byteOffset||0);return new Float32Array(bin.buffer.slice(start,start+a.count*12));};
  return json.meshes.map(mesh=>{const part=name=>mesh.primitives.find(p=>json.materials[p.material].name===name);
-  return {name:mesh.name,extras:mesh.extras,glass:positions(part('glass').attributes.POSITION),body:positions(part('body').attributes.POSITION)};});
+  return {name:mesh.name,extras:mesh.extras,glass:positions(part('glass').attributes.POSITION),body:positions(part('body').attributes.POSITION),roof:positions(part('roof').attributes.POSITION)};});
 }
 function hull(points){
  const pts=[...new Map(points.map(p=>[p.map(v=>v.toFixed(5)).join(),p])).values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -49,6 +49,19 @@ test('the core always sits well behind the glass (no black faces)', ()=>{
   // The glass is the outside of the tower: nothing of it inside the core.
   const core=hull(footprint(body).filter((_,i)=>body[i*3+1]<top-1e-3));
   for(const p of footprint(t.glass))assert.ok(depthInside(core,p)<0,`${t.name}: glass inside the core`);
+ }
+});
+
+test('every tower keeps the model\'s own roof, over its core', ()=>{
+ for(const t of readTowers()){
+  const top=t.extras.size[1];let deck=Infinity,coreTop=-Infinity;
+  for(let i=1;i<t.roof.length;i+=3)if(t.roof[i]>top/2)deck=Math.min(deck,t.roof[i]);
+  for(let i=1;i<t.body.length;i+=3)coreTop=Math.max(coreTop,t.body[i]);
+  assert.ok(deck<top&&deck>top-.3,`${t.name}: a roof deck just under the parapet`);
+  assert.ok(coreTop<deck,`${t.name}: the core stays under the deck`);
+  // The roof spans the whole tower (centred on its footprint): it reaches the outside on every side.
+  const e=[Infinity,-Infinity,Infinity,-Infinity];for(let i=0;i<t.roof.length;i+=3){if(t.roof[i+1]<top/2)continue;e[0]=Math.min(e[0],t.roof[i]);e[1]=Math.max(e[1],t.roof[i]);e[2]=Math.min(e[2],t.roof[i+2]);e[3]=Math.max(e[3],t.roof[i+2]);}
+  const [w,,d]=t.extras.size;[-w/2,w/2,-d/2,d/2].forEach((v,k)=>assert.ok(Math.abs(e[k]-v)<.03,`${t.name}: roof outline ${e[k]} vs tower ${v}`));
  }
 });
 
