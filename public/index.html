@@ -73,7 +73,7 @@
  <div id="race-hud" aria-live="polite" hidden></div>
  <div id="leaderboard"></div>
  <section id="dash" data-gear="P" aria-label="Speed and route map">
-  <div class="speedo"><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
+  <div class="speedo"><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
   <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span></div>
  </section>

@@ -24,6 +24,8 @@ import {Convoy} from './multiplayer.js';
 import {smoothRemote} from './remote-pose.js';
 import {Race} from './race.js';
 import {loadGarage,saveGarage,garageRig,PAINTS,paintName,drawPlate,cleanPlate} from './garage.js';
+import {modelLamps,lampMaterial,lampMesh,blink,TurnSignal,BMW_LAMPS} from './vehicle-lamps.js';
+import {bmwLampParts} from './bmw-traffic.js';
 
 const $=id=>document.getElementById(id),clamp=THREE.MathUtils.clamp,MILE=1609.344,dash=$('dash'),hudCache=new Map();
 const hudText=(id,value)=>{value=String(value);if(hudCache.get(id)!==value){hudCache.set(id,value);$(id).textContent=value;}};
@@ -64,7 +66,7 @@ const PIVOT=new THREE.Vector3(0,.55,0),pivot=new THREE.Vector3();
 const headlights=[-1,1].map(side=>{const l=new THREE.SpotLight('#fff1dc',0,140,.36,.5,1.4);l.position.set(side*.72,.72,-2.1);l.target.position.set(side*.9,-.6,-34);l.visible=false;body.add(l,l.target);return l;});
 // Every light also lights what the towers' reflection probe sees (layer 1).
 scene.traverse(o=>{if(o.isLight)o.layers.enable(1);});
-let carModel=null,wheelRig=null,cabinRig=null,carLOD=null,carLow=null,modelReady=false,trafficReady=false;
+let carModel=null,wheelRig=null,cabinRig=null,carLOD=null,carLow=null,carLamps=null,modelReady=false,trafficReady=false;
 // The garage (paint, finish, plates): loaded from this browser, applied once the car is in.
 let garage=loadGarage(),applyGarage=null;const carPaints=new Set(),carPlates=[];
 const traffic=new TrafficRenderer(scene,200);
@@ -77,6 +79,9 @@ $('start').disabled=false;$('start').textContent='Drive';$('load-status').textCo
 new GLTFLoader().load('./assets/bmw.glb',gltf=>{
  const model=gltf.scene,b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3());model.rotation.y=Math.PI;model.scale.setScalar(4.65/Math.max(s.x,s.z));b.setFromObject(model);const center=b.getCenter(new THREE.Vector3());model.position.sub(center);model.position.y-=b.min.y-center.y;
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});fixBMWGlass(model);body.add(model);
+ // The light guides and the centre light are lit by the car's lamps (below),
+ // not by their own glow, so they can flash and go dark.
+ model.traverse(o=>{if(o.isMesh&&/^(emit|wmit_red)$/.test(o.material.name))o.material.emissive.set(0);});
  // The garage paints the body and redraws the plates: the rear plate's face fills its
  // texture, the narrow front one sits in a band of its square texture.
  model.traverse(o=>{if(!o.isMesh)return;for(const m of [].concat(o.material)){if(/PaintTNR/.test(m.name))carPaints.add(m);
@@ -88,6 +93,9 @@ new GLTFLoader().load('./assets/bmw.glb',gltf=>{
  // Low: compile the cockpit's lighter materials now (the driver's GPU does it in
  // the background), so the first switch to the cockpit does not stall.
  if(quality.lowCar){carLow(true,true);renderer.compileAsync(body,camera,scene).catch(()=>{});carLow(true,false);}
+ // The car's own lamps: light blades (tail and brake), sequential indicators,
+ // light guides, headlights and reversing lights, on the sprung body.
+ {const {parts,map}=bmwLampParts(model,body);carLamps=lampMesh(modelLamps(parts,BMW_LAMPS).geometry,lampMaterial(map),1);parts.forEach(p=>p.geometry.dispose());carLamps.count=1;carLamps.setMatrixAt(0,new THREE.Matrix4());carLamps.name='BMW lamps';body.add(carLamps);}
  modelReady=true;readyToDrive();
 },undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
 traffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.error(e);$('load-status').textContent='Traffic models could not load. Reload to try again.';});
@@ -95,7 +103,7 @@ traffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.e
 // ---------------------------------------------------------------- state
 const spawn0=meetSpawn(0);
 let car=createCar(spawn0.distance,spawn0.x),started=false,paused=false,editing=false,cam=2,score=0,combo=1,comboTimer=0,invincible=0,noticeTime=0,travelled=0,lastS=car.s,frameCount=0,fps=60,recoveryGrace=0,stuckTime=0,wrongWay=0;
-const keys={},run=new RunState(),audio=new CarAudio();
+const keys={},run=new RunState(),audio=new CarAudio(),turnSignal=new TurnSignal();let braking=false,ticking=false;
 let driveWorld=selectWorld(null,SEED),fleet=driveWorld.fleet;
 const race=new Race({notice:(t,s)=>notice(t,s),hud:$('race-hud'),onFinish:(place,total)=>{const prize=[6000,3500,2000,1000][place-1]||500;score+=prize*Math.max(1,total-1)/3;}});
 $('traffic-population').textContent=TOTAL_TRAFFIC.toLocaleString();
@@ -132,7 +140,7 @@ function daylight(){
  nightUniforms.windowGlow.value=.06+.94*lamps;nightUniforms.officeLights.value=sky.state.windows.office;nightUniforms.homeLights.value=sky.state.windows.home;
  if(hemi)nightUniforms.skyAmbient.value.copy(hemi.color).multiplyScalar(hemi.intensity*(.08+.92*L.day));
  for(const h of lampHeads)h.material.color.copy(h.off).lerp(h.on,lamps);
- traffic.lamps=quality.glow*(.32+.68*lamps);traffic.poolLevel=lamps;
+ traffic.lamps=quality.glow;traffic.night=lamps;traffic.poolLevel=lamps;
  return lamps;
 }
 
@@ -198,19 +206,25 @@ refreshServers();
 $('host').onclick=()=>convoy.open(true,'',$('driver-name').value);$('join').onclick=()=>convoy.open(false,$('room-code').value,$('driver-name').value);$('leave').onclick=()=>convoy.leave();
 addEventListener('keydown',e=>{
  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;
- const k=e.key.toLowerCase();if(e.key==='Escape'){if(editing)resume();else pause();}if(k==='c')cycleCamera();if(k==='m')routeMap.toggle();if(k==='v'){orbit.yaw=0;orbit.pitch=.16;}if(k==='r'&&started)start();if(k==='b')recover();if(k==='t')toggleRace();
+ const k=e.key.toLowerCase();if(e.key==='Escape'){if(editing)resume();else pause();}if(k==='c')cycleCamera();if(k==='z'||k==='x')indicate(k==='z'?-1:1);if(k==='m')routeMap.toggle();if(k==='v'){orbit.yaw=0;orbit.pitch=.16;}if(k==='r'&&started)start();if(k==='b')recover();if(k==='t')toggleRace();
 });
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+// Indicators: Z left, X right (LB and RB on a gamepad, or the dash arrows);
+// press again to cancel. They cancel themselves after a lane change or turn.
+function indicate(side){if(started)turnSignal.press(side,traffic.clock,car.x);}
+for(const [id,side] of [['turn-left',-1],['turn-right',1]])$(id).onpointerdown=e=>{e.preventDefault();indicate(side);};
 addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(started&&!paused&&!convoy.code&&!race.active)pause();});
 document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true;};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.key]=false;});
 // Gamepads and wheels: analogue steering and pedals (standard mapping:
-// left stick, right and left triggers, A/B handbrake, X reverse, Y camera).
-let padCamera=false;
+// left stick, right and left triggers, A/B handbrake, X reverse, Y camera,
+// LB/RB indicators).
+let padCamera=false,padTurn=0;
 function gamepad(){
  const pads=navigator.getGamepads?.()||[];
  for(const p of pads){if(!p||!p.connected)continue;const dz=v=>Math.abs(v)<.07?0:(v-Math.sign(v)*.07)/.93;
   const steer=dz(p.axes[0]||0),throttle=p.buttons[7]?.value||0,brake=p.buttons[6]?.value||0,y=!!p.buttons[3]?.pressed;
   if(y&&!padCamera)cycleCamera();padCamera=y;
+  const turn=p.buttons[4]?.pressed?-1:p.buttons[5]?.pressed?1:0;if(turn&&turn!==padTurn)indicate(turn);padTurn=turn;
   if(Math.abs(steer)>0||throttle>.02||brake>.02||p.buttons.some(b=>b.pressed))return {steer:Math.sign(steer)*Math.pow(Math.abs(steer),1.3),throttle,brake,handbrake:!!(p.buttons[0]?.pressed||p.buttons[1]?.pressed),reverse:!!p.buttons[2]?.pressed};}
  return null;
 }
@@ -321,7 +335,7 @@ function updateCamera(dt,time){
 // ---------------------------------------------------------------- other drivers
 const remotePoses=new Map(),hash=s=>{let h=0;for(const c of String(s))h=(Math.imul(h,31)+c.charCodeAt(0))|0;return Math.abs(h);};
 function updatePeers(dt,now){
- convoy.tick(now,{x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld.seed,race:race.packet(),paint:garage.paint},fleet);
+ convoy.tick(now,{x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld.seed,race:race.packet(),paint:garage.paint,signal:turnSignal.side,brake:braking},fleet);
  for(const [id,p] of convoy.players){let pose=remotePoses.get(id);if(!pose){pose={x:p.x,distance:p.distance,heading:p.heading,steer:0};remotePoses.set(id,pose);}
   // smoothRemote works on plain distances: unwrap across the loop's end.
   const target={...p,distance:pose.distance+deltaS(p.distance,pose.distance)};smoothRemote(pose,target,dt);pose.distance=wrapS(pose.distance);}
@@ -333,7 +347,7 @@ const drawList=[];
 function drawables(){
  drawList.length=0;for(const t of visible)drawList.push(t);
  for(const r of race.rivals)drawList.push({id:'r'+r.id,kind:KIND.bmw,color:r.color,distance:r.distance,x:r.x,psi:r.heading,speed:r.speed,acceleration:r.acceleration,braking:r.braking});
- for(const [id,pose] of remotePoses){const p=convoy.players.get(id);drawList.push({id:'p'+id,kind:KIND.bmw,color:10+hash(id)%6,paint:p?.paint||null,distance:pose.distance,x:pose.x,psi:pose.heading,speed:p?.speed||0,acceleration:0,braking:false});}
+ for(const [id,pose] of remotePoses){const p=convoy.players.get(id);drawList.push({id:'p'+id,kind:KIND.bmw,color:10+hash(id)%6,paint:p?.paint||null,distance:pose.distance,x:pose.x,psi:pose.heading,speed:p?.speed||0,acceleration:0,braking:!!p?.brake,signal:p?.signal||0});}
  return drawList;
 }
 
@@ -358,6 +372,7 @@ function update(dt,time){
  }else updateTraffic(dt);
  placeCar();
  traffic.update(drawables(),dt,camera,scene.fog.density);
+ carLights(input);
  wheelRig?.update(live?car.u*dt:0,car.steer);
  updateCamera(dt,time);
  world.cull(camera,quality.worldRange);sky.update(time,camera);const lamps=daylight();city.update(time,camera,lamps);nightUniforms.time.value=time;
@@ -371,6 +386,17 @@ function update(dt,time){
   for(const r of race.rivals){roughPosition(r.distance,r.x,POS);others.push({x:POS.x,z:POS.z,rival:true,name:r.name});}
   for(const [id,pose] of remotePoses){roughPosition(pose.distance,pose.x,POS);others.push({x:POS.x,z:POS.z,player:true,name:convoy.players.get(id)?.name||''});}
   routeMap.update({distance:car.s,x:car.x,heading:Math.atan2(carFwd.x,-carFwd.z),position:carPos},others);}
+}
+// The car's lamps: brake lamps with the pedal, reversing lights in reverse,
+// the indicator (and its relay ticking), the dash arrows.
+function carLights(input){
+ if(!started)turnSignal.side=0;else turnSignal.update({x:car.x,psi:car.psi,hand:car.hand});
+ braking=started&&input.brake>.05;const side=turnSignal.side,flash=side?blink(traffic.clock,turnSignal.start).on:false;
+ if(carLamps){carLamps.geometry.attributes.aLampState.setXYZW(0,braking?1:0,side,turnSignal.start,1+(car.reverse&&started?2:0));carLamps.geometry.attributes.aLampState.needsUpdate=true;
+  // Never seen from the driver's seat in the Low cockpit.
+  carLamps.visible=!(cam===0&&quality.lowCar);}
+ if(flash!==ticking){ticking=flash;if(side||!flash)audio.tick(flash);}
+ for(const [id,s] of [['turn-left',-1],['turn-right',1]]){const on=flash&&side===s,el=$(id);if(el.classList.contains('on')!==on)el.classList.toggle('on',on);}
 }
 function hud(){
  const gear=!started||paused?'P':car.reverse?'R':Math.abs(car.u)<.5?'N':'D',mph=Math.round(Math.abs(car.u)*2.23694);
@@ -394,4 +420,4 @@ function frameLoop(now){
 requestAnimationFrame(frameLoop);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);post.setSize(innerWidth,innerHeight);});
 window.gameDiagnostics=()=>({started,paused,speed:car.u,distance:car.s,x:car.x,psi:car.psi,gear:car.gear,rpm:car.rpm,score,combo,modelReady,trafficReady,trafficCount:visible.length,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,quality:qualityName,race:race.status()});
-window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},sky,city,setTime:applyTime};
+window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,traffic,turnSignal,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},sky,city,setTime:applyTime};

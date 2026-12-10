@@ -184,7 +184,11 @@ body.paused #hud{visibility:hidden}
    centre screen: gear, speed and power on the left, the route map beside them.
    M opens the map out to the whole loop across the top of the screen. */
 #dash{--ink-2:#6f7277;--ink-3:#b3b6ba;position:absolute;right:14px;top:12px;display:flex;width:min(340px,calc(100vw - 28px));height:112px;border-radius:14px;overflow:hidden;background:rgba(236,237,239,.94);box-shadow:0 8px 24px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.5);transition:width .35s cubic-bezier(.2,.9,.2,1),height .35s cubic-bezier(.2,.9,.2,1)}
-.speedo{flex:none;width:104px;display:flex;flex-direction:column;align-items:center;padding:9px 6px 7px;border-right:1px solid rgba(0,0,0,.07)}
+.speedo{position:relative;flex:none;width:104px;display:flex;flex-direction:column;align-items:center;padding:9px 6px 7px;border-right:1px solid rgba(0,0,0,.07)}
+/* Indicator arrows either side of the gear letters: faint until they flash. */
+.turn{position:absolute;top:7px;left:7px;width:13px;height:11px;background:var(--ink-3);opacity:.45;cursor:pointer;clip-path:polygon(0 50%,52% 0,52% 30%,100% 30%,100% 70%,52% 70%,52% 100%)}
+.turn.right{left:auto;right:7px;transform:scaleX(-1)}
+.turn.on{background:#21b45a;opacity:1}
 .prnd{display:flex;align-items:flex-start;gap:8px;font:600 11px/1 var(--sans);letter-spacing:.02em;color:var(--ink-3)}
 #dash[data-gear=P] [data-g=P],#dash[data-gear=R] [data-g=R],#dash[data-gear=N] [data-g=N],#dash[data-gear=D] [data-g=D]{color:var(--ink-1)}
 #gear{margin-left:-6px;font:600 8px/1 var(--sans);color:var(--ink-2)}
