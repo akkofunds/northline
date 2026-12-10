@@ -1,3 +1,22 @@
 import assert from 'node:assert/strict';
 import {createRooms} from '../rooms.mjs';
-let now=100;const rooms=createRooms(()=>now),users=[];for(let i=0;i<20;i++){const u=rooms.join('northline-1','Driver '+i);assert(u.token);users.push(u);}assert.equal(rooms.join('northline-1','Overflow').status,409);const quick=rooms.join('','Quick');assert.equal(quick.room,'northline-2');assert.equal(rooms.list()[0].players,20);const local={x:28,distance:0,speed:0,heading:0,steer:0,score:0};rooms.step(.05);const a=rooms.state(users[0].token,local),b=rooms.state(users[1].token,local);assert.equal(a.players.length,19);assert.deepEqual(a.traffic,b.traffic);assert(a.traffic.length>20&&a.traffic.length<=96);assert.equal(rooms.state('invalid',local).status,401);assert.equal(rooms.state(users[0].token,{...local,x:NaN}).status,400);rooms.leave(users[0].token);assert.equal(rooms.list()[0].players,19);now+=11000;assert(rooms.list().every(r=>r.players===0));assert.equal(rooms.state(users[1].token,local).status,401);console.log('PASS 20-player rooms, capacity, Quick Join, shared traffic, validation, leave and expiry');
+import {unpackFleet} from '../public/traffic-snapshot.js';
+import {meetSpawn} from '../public/track.js';
+let now=100;const rooms=createRooms(()=>now),users=[];
+for(let i=0;i<20;i++){const u=rooms.join('northline-1','Driver '+i);assert(u.token);users.push(u);}
+assert.equal(rooms.join('northline-1','Overflow').status,409);
+const quick=rooms.join('','Quick');assert.equal(quick.room,'northline-2');assert.equal(rooms.list()[0].players,20);
+// Players start at the meet, each in their own parking slot.
+assert.equal(users[3].slot,3);assert.equal(users[3].distance,meetSpawn(3).distance);assert.equal(users[3].x,meetSpawn(3).x);
+const local={x:2,distance:5000,speed:30,heading:0,steer:0,score:0};rooms.step(.05);
+const a=rooms.state(users[0].token,local),b=rooms.state(users[1].token,local);
+assert.equal(a.players.length,19);assert.deepEqual(a.fleet,b.fleet);
+const fleet=unpackFleet(a.fleet);assert.equal(fleet.length,a.fleet.length,'every packed vehicle unpacks');assert(fleet.length>40&&fleet.length<=200,'the vehicles around the player');
+// Race packets: a valid one reaches the other players, a forged one does not.
+rooms.state(users[2].token,{...local,race:{id:'abc123',s0:5000,length:6437,clock:-2,done:0}});
+assert.deepEqual(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 2').race,{id:'abc123',s0:5000,length:6437,clock:-2,done:0});
+rooms.state(users[2].token,{...local,race:{id:'<script>',s0:5000,length:6437,clock:-2}});
+assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 2').race,null);
+assert.equal(rooms.state('invalid',local).status,401);assert.equal(rooms.state(users[0].token,{...local,x:NaN}).status,400);
+rooms.leave(users[0].token);assert.equal(rooms.list()[0].players,19);now+=11000;assert(rooms.list().every(r=>r.players===0));assert.equal(rooms.state(users[1].token,local).status,401);
+console.log('PASS 20-player rooms, capacity, Quick Join, meet slots, packed shared traffic, race packets, validation, leave and expiry');

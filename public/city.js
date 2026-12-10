@@ -1,92 +1,297 @@
 import * as THREE from 'three';
-import {roadPoint,LOOP_RADIUS,wrapDistance} from './route.js';
-import {SECTION,SECTIONS,tunnelDepth,treePlacements,smooth} from './freeway-layout.js';
-import {sectionBuilder,buildFarRing,buildLandmarks,lightPoints} from './freeway-geometry.js';
-import {createSceneryAtlas} from './scenery-atlas.js';
-import {sceneryMaterial,createDetailTexture,haloMaterial} from './scenery-materials.js';
-import {alpineLandscape} from './alpine-terrain.js';
-import {importedScenery} from './imported-scenery.js';
+import {SAMPLES as T,DISTRICTS,PARKING,TUNNEL} from './track.js';
+import {WATER_LEVEL} from './world.js';
+import {nightUniforms,noise} from './night-materials.js';
 
-// Northline freeway scenery. Detailed 180 m sections are built around the
-// player within a small per-frame time budget; a light full-loop ring fills
-// everything else, so nothing pops in or leaves holes while sections stream.
-export function urbanHighway(scene,asphalt,renderer=null){
- const root=new THREE.Group();root.name='northline-scenery';scene.add(root);
- const atlas=createSceneryAtlas(4),detail=createDetailTexture(4);
- const collapse={nearLo:{value:0},nearCount:{value:0}};
- const atlasMat=sceneryMaterial(atlas,{name:'atlas'}),groundMat=sceneryMaterial(detail,{name:'ground'});
- const farMats=[sceneryMaterial(atlas,{collapse,name:'atlas'}),sceneryMaterial(detail,{collapse,name:'ground'})];
- const landscape=alpineLandscape(root,groundMat);
- const models=importedScenery(root,{renderer});
- const halos=new THREE.Points(new THREE.BufferGeometry(),haloMaterial());halos.frustumCulled=false;halos.renderOrder=20;root.add(halos);
- let far=null,landmarks=[];
- let ahead=2,behind=1,budget=2,shadows=false;
- const sections=new Map();let job=null,want=[],seen=-1;
- const lights={sun:null,hemi:null},light=new THREE.Color(),sunPart=new THREE.Color();let sky=null;
- scene.traverse(o=>{if(o.isDirectionalLight&&!lights.sun)lights.sun=o;if(o.isHemisphereLight&&!lights.hemi)lights.hemi=o;});
+// Northline itself: land and water (a harbour and the sea to the south, the
+// bay inlet the bridge crosses, the river beside Riverside), a street grid
+// with sodium-lit streets and moving traffic lights, and thousands of
+// buildings whose windows light up at night. Everything is generated from
+// the route with a fixed seed, so every player sees the same city.
 
- function buildWorld(){
-  if(far){root.remove(far);far.geometry.dispose();}
-  far=new THREE.Mesh(buildFarRing(),farMats);far.name='far-ring';far.frustumCulled=false;far.receiveShadow=true;root.add(far);
-  for(const l of landmarks){root.remove(l);l.geometry.dispose();}
-  landmarks=buildLandmarks().map(l=>{const mesh=new THREE.Mesh(l.geometry,[atlasMat,groundMat]);mesh.name=l.name;mesh.castShadow=shadows;mesh.receiveShadow=true;root.add(mesh);return mesh;});
-  const pts=lightPoints(),pos=new Float32Array(pts.length*3),size=new Float32Array(pts.length);pts.forEach((p,i)=>{pos.set([p.X,p.Y,p.Z],i*3);size[i]=p.size*2.4;});
-  halos.geometry.dispose();halos.geometry=new THREE.BufferGeometry();halos.geometry.setAttribute('position',new THREE.BufferAttribute(pos,3));halos.geometry.setAttribute('size',new THREE.BufferAttribute(size,1));
-  models.setPlacements(treePlacements());
+const N=T.count;
+export const GROUND_Y=-.15;
+const GRID=Object.freeze({x:118,z:96,street:14,avenue:24,every:4});
+const REGION=Object.freeze({x0:-6400,x1:6400,z0:-3200,z1:3200});
+function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
+const hash=(a,b)=>{let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^0x5bd1e995;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
+const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+
+// Nearest point of carriageway A (every 10 m): distance along A and the
+// lateral offset (south, A's right, positive).
+const A_PTS=[];for(let i=0;i<N;i+=5)if(T.part[i]===0)A_PTS.push(i);
+function nearA(x,z){
+ let best=Infinity,bi=0;for(let j=0;j<A_PTS.length;j++){const i=A_PTS[j],dx=x-T.x[i],dz=z-T.z[i],d=dx*dx+dz*dz;if(d<best){best=d;bi=i;}}
+ const h=T.h[bi],rx=Math.cos(h),rz=Math.sin(h),fx=Math.sin(h),fz=-Math.cos(h),dx=x-T.x[bi],dz=z-T.z[bi];
+ return {u:T.u[bi]+dx*fx+dz*fz,lat:dx*rx+dz*rz,dist:Math.sqrt(best)};
+}
+// Every loop sample (8 m apart) in a hash grid, for clearance tests.
+const ROAD_CELL=48,roadGrid=new Map();
+for(let i=0;i<N;i+=4){const k=Math.floor(T.x[i]/ROAD_CELL)+','+Math.floor(T.z[i]/ROAD_CELL);if(!roadGrid.has(k))roadGrid.set(k,[]);roadGrid.get(k).push(i);}
+export function roadClearance(x,z,radius=80){
+ const r=Math.ceil(radius/ROAD_CELL),cx=Math.floor(x/ROAD_CELL),cz=Math.floor(z/ROAD_CELL);let best=Infinity;
+ for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){const list=roadGrid.get((cx+a)+','+(cz+b));if(list)for(const i of list){const d=Math.hypot(x-T.x[i],z-T.z[i]);if(d<best)best=d;}}
+ return best;
+}
+const wobble=(x,z)=>Math.sin(x*.0047+z*.0013)*38+Math.sin(x*.0119-z*.0071+1.7)*17+Math.sin(z*.0093+x*.0021+.4)*24;
+// The bay inlet runs across the bridge, square to the road.
+const BAY_C=[523,148],BAY_D=(()=>{const d=[902-144,373+77],l=Math.hypot(...d);return [d[0]/l,d[1]/l];})();
+// Signed water field: positive over water.
+export function waterField(x,z){
+ const w=wobble(x,z);
+ const coast=x<-2700?90:x<-2350?90+860*smooth(-2700,-2350,x):x<1050?950:1150+400*smooth(2400,3000,x);
+ let f=z-coast-w;
+ f=Math.max(f,-4700-x+w*.6);
+ const along=(x-BAY_C[0])*BAY_D[0]+(z-BAY_C[1])*BAY_D[1];
+ f=Math.max(f,375-Math.abs(along)+w*.5-Math.max(0,-2300-z));
+ if(x>-1700&&x<500&&z>-900&&z<1000){const a=nearA(x,z);
+  if(a.u>3200&&a.u<5000)f=Math.max(f,Math.min(a.lat-140,240-a.lat)+w*.15);
+  f=Math.max(f,Math.min(58-Math.abs(a.u-3290),a.lat-150));}
+ return f;
+}
+export const isWater=(x,z)=>waterField(x,z)>0;
+export function districtAt(x,z){const a=nearA(x,z);const u=Math.max(0,a.u);return {...(DISTRICTS.find(d=>u>=d.from&&u<d.to)||DISTRICTS[0]),u,lat:a.lat,dist:a.dist};}
+
+// ---------- Land: marching squares over the water field ----------
+function buildLand(cell=50){
+ const nx=Math.round((REGION.x1-REGION.x0)/cell),nz=Math.round((REGION.z1-REGION.z0)/cell),F=new Float32Array((nx+1)*(nz+1));
+ for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)F[j*(nx+1)+i]=waterField(REGION.x0+i*cell,REGION.z0+j*cell);
+ const pos=[],wall=[];
+ const P=(i,j)=>[REGION.x0+i*cell,REGION.z0+j*cell],V=(i,j)=>F[j*(nx+1)+i];
+ const edge=(a,b,fa,fb)=>{const t=fa/(fa-fb);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];};
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+  const c=[P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1)],f=[V(i,j),V(i+1,j),V(i+1,j+1),V(i,j+1)];
+  // Walk the cell outline, keeping land corners and the crossing points.
+  const poly=[],cuts=[];
+  for(let k=0;k<4;k++){const a=c[k],b=c[(k+1)%4],fa=f[k],fb=f[(k+1)%4];if(fa<=0)poly.push(a);if((fa<=0)!==(fb<=0)){const e=edge(a,b,fa,fb);poly.push(e);cuts.push(e);}}
+  for(let k=1;k+1<poly.length;k++)pos.push(poly[0][0],GROUND_Y,poly[0][1],poly[k+1][0],GROUND_Y,poly[k+1][1],poly[k][0],GROUND_Y,poly[k][1]);
+  if(cuts.length===2)wall.push(cuts);else if(cuts.length===4){wall.push([cuts[0],cuts[1]],[cuts[2],cuts[3]]);}
  }
- function dropSection(index){const e=sections.get(index);if(!e)return;root.remove(e.mesh);e.mesh.geometry.dispose();sections.delete(index);}
- function addSection(result){
-  const mesh=new THREE.Mesh(result.geometry,[atlasMat,groundMat]);mesh.name='section-'+result.index;mesh.castShadow=shadows;mesh.receiveShadow=true;mesh.visible=false;root.add(mesh);sections.set(result.index,{mesh});
+ const land=new THREE.BufferGeometry();land.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ const normals=new Float32Array(pos.length);for(let k=1;k<normals.length;k+=3)normals[k]=1;land.setAttribute('normal',new THREE.BufferAttribute(normals,3));land.computeBoundingSphere();
+ // Quay walls down to the water along the coastline.
+ const wp=[],wn=[];for(const [a,b] of wall){const mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;let nx2=dz/l,nz2=-dx/l;if(waterField(mx+nx2*4,mz+nz2*4)<0){nx2=-nx2;nz2=-nz2;}
+  const y0=GROUND_Y,y1=WATER_LEVEL-1.2,quad=[[a[0],y0,a[1]],[b[0],y0,b[1]],[a[0],y1,a[1]],[b[0],y1,b[1]]];
+  // Wind so the face points at the water.
+  const tri=nx2*(-dz)+nz2*(dx)>0?[0,2,1,1,2,3]:[0,1,2,1,3,2];for(const t of tri){wp.push(...quad[t]);wn.push(nx2,0,nz2);}}
+ const quay=new THREE.BufferGeometry();quay.setAttribute('position',new THREE.Float32BufferAttribute(wp,3));quay.setAttribute('normal',new THREE.Float32BufferAttribute(wn,3));quay.computeBoundingSphere();
+ return {land,quay};
+}
+
+// Streets: avenues every few blocks; sodium and LED street lamps every 32 m;
+// headlights and tail lights crawling along the lanes; blocks of paving,
+// car parks and dark parks.
+const GROUND_PARS=`
+uniform float time;uniform sampler2D noiseMap;uniform float detail;varying vec3 vCity;
+float cityHash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}`;
+const GROUND_FRAGMENT=`{
+ vec2 p=vCity.xz;vec2 cellSize=vec2(${GRID.x.toFixed(1)},${GRID.z.toFixed(1)});
+ vec2 id=floor(p/cellSize+.5);vec2 q=p-id*cellSize;// offset from the nearest street crossing
+ vec2 width=vec2(mod(id.x,${GRID.every}.)==0.?${GRID.avenue}.:${GRID.street}.,mod(id.y,${GRID.every}.)==0.?${GRID.avenue}.:${GRID.street}.);
+ vec2 fw=fwidth(p);float far=smoothstep(.6,2.5,max(fw.x,fw.y));
+ // Distance from each street's centre line (x: north-south streets, z: east-west).
+ vec2 d=abs(q);
+ float onX=1.-smoothstep(width.x*.5-fw.x,width.x*.5+fw.x,d.x),onZ=1.-smoothstep(width.y*.5-fw.y,width.y*.5+fw.y,d.y);
+ float street=max(onX,onZ),walk=max(1.-smoothstep(width.x*.5+3.,width.x*.5+3.+fw.x,d.x),1.-smoothstep(width.y*.5+3.,width.y*.5+3.+fw.y,d.y))*(1.-street);
+ vec2 block=floor(p/cellSize);float lot=cityHash(block*1.31+7.);
+ vec4 n=texture2D(noiseMap,p*.021),n2=texture2D(noiseMap,p*.0031);
+ vec3 lotColor=lot<.12?vec3(.035,.05,.03):lot<.3?vec3(.09,.09,.088):vec3(.12,.115,.105);
+ vec3 base=mix(lotColor,vec3(.16,.155,.15),walk);base=mix(base,vec3(.055,.056,.06),street);
+ base*=.75+.4*n.r+.2*(n2.g-.5);
+ diffuseColor.rgb=mix(base,vec3(.085,.085,.085),far*.7);
+ roughnessFactor=mix(.9,.75,street);
+ // Street lamps: along both kerbs of every street, staggered.
+ vec3 glow=vec3(0.);
+ float sodium=step(.45,cityHash(id*3.7+1.));vec3 lampTone=mix(vec3(1.,.86,.66),vec3(1.,.55,.2),sodium);
+ for(int axis=0;axis<2;axis++){
+  float across=axis==0?q.x:q.y,along=axis==0?p.y:p.x,w=axis==0?width.x:width.y;
+  for(int side=0;side<2;side++){float kerb=(side==0?-1.:1.)*(w*.5+1.2);float a=along+float(side)*16.;
+   float k=a-floor(a/32.+.5)*32.;float dd=k*k+(across-kerb)*(across-kerb);
+   glow+=lampTone*exp(-dd/170.)*.9;}
  }
- const wrapIndex=i=>((i%SECTIONS)+SECTIONS)%SECTIONS;
- function plan(current){want=[current];for(let k=1;k<=Math.max(ahead,behind);k++){if(k<=ahead)want.push(wrapIndex(current+k));if(k<=behind)want.push(wrapIndex(current-k));}}
- function work(ms){
-  const t0=performance.now();
-  do{
-   if(job&&!want.includes(job.index))job=null;
-   if(!job){const next=want.find(i=>!sections.has(i));if(next===undefined)return;job={index:next,it:sectionBuilder(next)};}
-   const r=job.it.next();if(r.done){addSection(r.value);job=null;}
-  }while(performance.now()-t0<ms);
+ glow*=1.-far*.6;
+ vec3 cars=vec3(0.);
+ // Traffic on the streets: white heads one way, red tails the other.
+ if(street>.5&&far<.9){
+  float lane=onX>onZ?q.x:q.y,along=onX>onZ?p.y:p.x;float dirn=lane<0.?1.:-1.;float laneId=floor(abs(lane)/3.5);
+  float speed=11.+5.*cityHash(id+laneId);float t=along*dirn+time*speed+cityHash(id*.7+laneId)*80.;
+  float slot=fract(t/38.);float car=step(cityHash(vec2(floor(t/38.),id.x+id.y+laneId)),.55);
+  float dot1=(1.-smoothstep(.0,.03,abs(slot-.5)))*(1.-smoothstep(.6,1.5,abs(abs(lane)-1.8-laneId*3.5)))*car;
+  cars+=(lane<0.?vec3(1.,.93,.8)*3.:vec3(1.,.08,.04)*2.2)*dot1*(1.-far);
  }
- function buildNow(index){if(sections.has(index))return;const it=sectionBuilder(index);let r;do r=it.next();while(!r.done);addSection(r.value);if(job?.index===index)job=null;}
- function showWindow(current){
-  let lo=current,count=0;
-  if(sections.has(current)){count=1;for(let k=1;k<=ahead&&sections.has(wrapIndex(current+k));k++)count++;for(let k=1;k<=behind&&sections.has(wrapIndex(current-k));k++){lo=wrapIndex(lo-1);count++;}}
-  for(const [i,e] of sections)e.mesh.visible=count>0&&wrapIndex(i-lo)<count;
-  collapse.nearLo.value=lo;collapse.nearCount.value=count;
-  // keep what is wanted plus a few recently passed sections
-  if(sections.size>want.length+3)for(const i of [...sections.keys()])if(!want.includes(i)&&sections.size>want.length+3)dropSection(i);
+ // Lamp pools light the ground (scaled by its albedo); car lights glow.
+ totalEmissiveRadiance+=glow*diffuseColor.rgb*5.+cars;
+}`;
+function groundMaterial(){
+ const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.9,metalness:0});
+ m.onBeforeCompile=shader=>{shader.uniforms.time=nightUniforms.time;shader.uniforms.noiseMap=nightUniforms.noiseMap;shader.uniforms.detail={value:1};
+  shader.vertexShader='varying vec3 vCity;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vCity=(modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader=GROUND_PARS+'\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+GROUND_FRAGMENT);};
+ m.customProgramCacheKey=()=>'city-ground-v1';return m;
+}
+function waterMaterial(){
+ const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.006,.012,.018),roughness:.06,metalness:.05,envMapIntensity:1.4});
+ m.onBeforeCompile=shader=>{shader.uniforms.time=nightUniforms.time;shader.uniforms.noiseMap=nightUniforms.noiseMap;
+  shader.vertexShader='varying vec3 vSea;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vSea=(modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader='uniform float time;uniform sampler2D noiseMap;varying vec3 vSea;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+  {vec2 p=vSea.xz;vec4 a=texture2D(noiseMap,p*.011+vec2(time*.004,time*.002)),b=texture2D(noiseMap,p*.037-vec2(time*.006,-time*.003)),c=texture2D(noiseMap,p*.13+vec2(time*.01,time*.013));
+   vec2 slope=(a.rg-.5)*.18+(b.ba-.5)*.12+(c.rg-.5)*.06;float far=smoothstep(200.,1600.,length(vSea-cameraPosition));slope*=1.-far*.7;
+   normal=normalize((viewMatrix*vec4(normalize(vec3(slope.x,1.,slope.y)),0.)).xyz);}`);};
+ m.customProgramCacheKey=()=>'city-water-v1';return m;
+}
+
+// ---------- Buildings ----------
+// Styles: 0 office grid, 1 glass tower, 2 apartments, 3 brick low-rise,
+// 4 warehouse / industrial, 5 tower with a lit crown.
+const BUILDING_VERTEX=`attribute vec3 aSize;attribute vec4 aStyle;varying vec3 vLocal;varying vec3 vFace;varying vec3 vSize;varying vec4 vStyle;varying vec3 vBuildingWorld;`;
+const BUILDING_PARS=`varying vec3 vLocal;varying vec3 vFace;varying vec3 vSize;varying vec4 vStyle;varying vec3 vBuildingWorld;uniform float time;uniform sampler2D noiseMap;uniform float windowGlow;
+float bh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}`;
+const BUILDING_FRAGMENT=`
+ float style=vStyle.x,seed=vStyle.y,litRatio=vStyle.z,tint=vStyle.w;
+ vec3 fn=normalize(vFace);bool roof=fn.y>.5;
+ float u=abs(fn.x)>.5?vLocal.z*sign(fn.x):-vLocal.x*sign(fn.z);float v=vLocal.y;float faceId=abs(fn.x)>.5?(fn.x>0.?0.:1.):(fn.z>0.?2.:3.);
+ vec3 wall;float floorH,bayW,winW,winH,winB;
+ if(style<.5){wall=vec3(.32,.31,.29);floorH=3.9;bayW=2.4;winW=.62;winH=.55;winB=.22;}
+ else if(style<1.5){wall=vec3(.06,.075,.09);floorH=4.1;bayW=1.6;winW=.9;winH=.82;winB=.1;}
+ else if(style<2.5){wall=vec3(.42,.38,.33);floorH=3.1;bayW=3.2;winW=.48;winH=.5;winB=.25;}
+ else if(style<3.5){wall=vec3(.3,.15,.11);floorH=3.4;bayW=2.8;winW=.42;winH=.52;winB=.26;}
+ else if(style<4.5){wall=vec3(.28,.28,.27);floorH=6.;bayW=7.;winW=.3;winH=.18;winB=.7;}
+ else{wall=vec3(.09,.1,.12);floorH=3.8;bayW=1.8;winW=.85;winH=.74;winB=.13;}
+ wall*=.75+.5*tint;
+ vec4 nz=texture2D(noiseMap,vec2(u*.07+seed*13.,v*.05));
+ // Derivatives before any branching.
+ vec2 fw=fwidth(vec2(u/bayW,v/floorH));float far=smoothstep(.25,.7,max(fw.x,fw.y));
+ diffuseColor.rgb=wall*(.85+.3*nz.r);roughnessFactor=.86;metalnessFactor=0.;
+ vec3 glow=vec3(0.);
+ if(roof){
+  diffuseColor.rgb=vec3(.07,.07,.075)*(.8+.4*nz.g);
+  // Aviation lights on the corners of tall towers, slowly blinking.
+  if(vSize.y>70.){vec2 c=abs(vLocal.xz)-vSize.xz*.5+1.2;float corner=step(c.x,1.)*step(c.y,1.)*step(-.6,c.x)*step(-.6,c.y);
+   glow+=vec3(1.,.05,.03)*corner*(.5+.5*step(.5,fract(time*.55+seed)))*6.;}
+ }else{
+  float fl=floor(v/floorH),col=floor(u/bayW+seed*37.);vec2 f=vec2(fract(u/bayW+seed*37.),fract(v/floorH));
+  float inWin=step(.5-winW*.5,f.x)*step(f.x,.5+winW*.5)*step(winB,f.y)*step(f.y,winB+winH);
+  float ground=step(fl,0.)*step(.25,seed)*step(style,3.5);
+  if(ground>.5){inWin=step(.08,f.x)*step(f.x,.92)*step(.1,f.y)*step(f.y,.82);}
+  float top=vSize.y-v;
+  float litFloor=bh(vec3(seed*91.,fl,faceId))<.15?0.:1.;
+  float on=step(bh(vec3(col,fl,seed*53.+faceId)),litRatio)*litFloor;if(ground>.5)on=step(.3,seed);
+  float tone=bh(vec3(col*1.7,fl*2.3,seed));
+  vec3 lightColor=tone<.55?vec3(1.,.74,.45):tone<.8?vec3(1.,.9,.76):tone<.97?vec3(.78,.88,1.):vec3(.55,.7,1.);
+  float strength=(.55+.9*bh(vec3(fl,col,seed*7.)))*(ground>.5?2.2:1.);
+  // A softer glow towards the ceiling and some drawn blinds.
+  float inner=.75+.35*f.y-.25*step(.6,bh(vec3(col,fl,9.)))*step(.5,fract(f.y*9.));
+  vec3 lit=lightColor*strength*inner*windowGlow;
+  float glassMix=inWin*(1.-far)+far*winW*winH*.85;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.016,.02),glassMix);
+  roughnessFactor=mix(roughnessFactor,.08,glassMix);metalnessFactor=mix(0.,style>.5&&style<1.5?.75:.25,glassMix);
+  glow+=lit*on*inWin*(1.-far)+lit*far*litRatio*winW*winH*.8;
+  // Lit crowns on the newest towers.
+  if(style>4.5&&vSize.y>60.&&top<7.){glow+=mix(vec3(.2,.7,1.),vec3(1.,.3,.7),step(.5,tint))*(1.-smoothstep(5.,7.,top))*1.3;}
  }
- function updateLights(distance){
-  const {sun,hemi}=lights;if(!sun||!hemi)return;
-  sun.userData.base??=sun.intensity;hemi.userData.base??=hemi.intensity;
-  const inside=smooth(-30,70,tunnelDepth(distance));
-  sun.intensity=sun.userData.base*(1-inside);hemi.intensity=hemi.userData.base*(1-.72*inside);
-  // impostor light ~ irradiance on an upright tree relative to the bake lighting
-  light.copy(hemi.color).multiplyScalar(hemi.intensity*.82).add(sunPart.copy(sun.color).multiplyScalar(sun.intensity*.42)).multiplyScalar(1/3.4);
-  const u=landscape.water.material.uniforms,atm=scene.userData.atmosphere;u.light.value=1-.6*inside;
-  if(atm&&atm!==sky){sky=atm;u.sunDir.value.copy(atm.sunDir);u.sunColor.value.copy(atm.sunColor);u.skyLow.value.copy(atm.horizon).lerp(atm.warm,.3);u.skyHigh.value.copy(atm.upper);}
- }
- buildWorld();
- return {
-  root,models,landscape,
-  quality(p){
-   const chunks=p.chunks||3;ahead=Math.max(1,chunks-1);behind=chunks>=9?2:1;budget=p.shadows?3.5:2;shadows=!!p.shadows;seen=-1;
-   for(const e of sections.values())e.mesh.castShadow=shadows;for(const l of landmarks)l.castShadow=shadows;
-   const aniso=p.shadows?(p.mirror?8:6):4;if(atlas.anisotropy!==aniso){atlas.anisotropy=detail.anisotropy=aniso;atlas.needsUpdate=detail.needsUpdate=true;}
-   if(scene.fog)scene.fog.density=p.shadows?.00021:.00025;
-   models.quality(p);
-  },
-  reset(){job=null;for(const i of [...sections.keys()])dropSection(i);landscape.rebuild();buildWorld();seen=-1;},
-  update(distance){
-   const d=wrapDistance(distance),current=Math.floor(d/SECTION)%SECTIONS;
-   if(current!==seen){plan(current);seen=current;}
-   buildNow(current);work(budget);showWindow(current);
-   const p=roadPoint(d),a=d/LOOP_RADIUS;root.rotation.y=a;root.position.set(-p.x*Math.cos(a)-p.z*Math.sin(a),0,p.x*Math.sin(a)-p.z*Math.cos(a));
-   updateLights(d);
-   landscape.update(performance.now()/1000);
-   const u=halos.material.uniforms;u.scale.value=innerHeight*(renderer?renderer.getPixelRatio():1)*.9;if(scene.fog)u.density.value=scene.fog.density;
-   models.update(d,light);
-  }
+ totalEmissiveRadiance+=glow;`;
+function buildingMaterial(){
+ const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.85,metalness:0,envMapIntensity:1});
+ m.onBeforeCompile=shader=>{shader.uniforms.time=nightUniforms.time;shader.uniforms.noiseMap=nightUniforms.noiseMap;shader.uniforms.windowGlow=buildingGlow;
+  shader.vertexShader=BUILDING_VERTEX+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed*=aSize;vLocal=transformed-vec3(0.,0.,0.);vFace=normal;vSize=aSize;vStyle=aStyle;')
+   .replace('#include <project_vertex>','#include <project_vertex>\n vBuildingWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader=BUILDING_PARS+'\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+BUILDING_FRAGMENT);
  };
+ m.customProgramCacheKey=()=>'city-buildings-v1';return m;
+}
+export const buildingGlow={value:1};
+
+// Building recipes per district: share of each style, height range (m) and
+// the chance that a lot stays open (car parks, plazas, yards).
+const RECIPES={
+ harbor:{styles:[[4,.55],[2,.25],[3,.2]],h:[8,28],tall:.06,tallH:[40,75],open:.3,foot:[30,80]},
+ downtown:{styles:[[1,.38],[0,.3],[5,.2],[2,.12]],h:[25,90],tall:.35,tallH:[100,260],open:.12,foot:[26,58]},
+ riverside:{styles:[[2,.55],[3,.2],[0,.15],[5,.1]],h:[14,48],tall:.12,tallH:[60,120],open:.2,foot:[22,48]},
+ bay:{styles:[[2,.4],[0,.3],[1,.2],[5,.1]],h:[15,55],tall:.12,tallH:[70,140],open:.25,foot:[24,52]},
+ industrial:{styles:[[4,.75],[3,.15],[0,.1]],h:[8,24],tall:.03,tallH:[30,50],open:.35,foot:[40,95]},
+ airport:{styles:[[4,.7],[0,.3]],h:[10,22],tall:0,tallH:[20,30],open:.5,foot:[50,110]},
+ east:{styles:[[2,.45],[0,.3],[1,.15],[5,.1]],h:[16,60],tall:.15,tallH:[70,150],open:.18,foot:[24,52]}
+};
+function pick(list,r){let a=0;for(const [v,w] of list){a+=w;if(r<=a)return v;}return list[list.length-1][0];}
+// The car park beside A and the airport runway stay clear.
+function reserved(x,z,d){
+ if(d.style==='airport'&&d.u>7750&&d.u<9150&&d.lat>120&&d.lat<640)return true;
+ if(d.u>PARKING.from-140&&d.u<PARKING.to+140&&d.lat>-30&&d.lat<90)return true;
+ return false;
+}
+export function generateBuildings(seed=20771){
+ const rnd=rng(seed),list=[];
+ const i0=Math.ceil(REGION.x0/GRID.x),i1=Math.floor(REGION.x1/GRID.x),j0=Math.ceil(REGION.z0/GRID.z),j1=Math.floor(REGION.z1/GRID.z);
+ for(let i=i0;i<i1;i++)for(let j=j0;j<j1;j++){
+  // Block between street centre lines i..i+1, j..j+1.
+  const wx=(i%GRID.every===0?GRID.avenue:GRID.street)/2,wx2=((i+1)%GRID.every===0?GRID.avenue:GRID.street)/2;
+  const wz=(j%GRID.every===0?GRID.avenue:GRID.street)/2,wz2=((j+1)%GRID.every===0?GRID.avenue:GRID.street)/2;
+  const bx0=i*GRID.x+wx+3,bx1=(i+1)*GRID.x-wx2-3,bz0=j*GRID.z+wz+3,bz1=(j+1)*GRID.z-wz2-3;
+  const cx=(bx0+bx1)/2,cz=(bz0+bz1)/2;
+  if(waterField(cx,cz)>-25||waterField(bx0,bz0)>-5||waterField(bx1,bz1)>-5||waterField(bx0,bz1)>-5||waterField(bx1,bz0)>-5)continue;
+  const d=districtAt(cx,cz),recipe=RECIPES[d.style]||RECIPES.east,far=smooth(900,3200,Math.abs(d.lat));
+  if(rnd()<far*.35)continue;
+  // Split the block into lots.
+  const nx=1+Math.floor(rnd()*(bx1-bx0>90?3:2)),nz=1+Math.floor(rnd()*2);
+  for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){
+   const lx0=bx0+(bx1-bx0)*a/nx,lx1=bx0+(bx1-bx0)*(a+1)/nx,lz0=bz0+(bz1-bz0)*b/nz,lz1=bz0+(bz1-bz0)*(b+1)/nz;
+   if(rnd()<recipe.open)continue;
+   const set=1+rnd()*4;let w=lx1-lx0-set*2,dd=lz1-lz0-set*2;if(w<10||dd<10)continue;
+   let x=(lx0+lx1)/2,z=(lz0+lz1)/2;if(reserved(x,z,d))continue;
+   const tall=rnd()<recipe.tall*(1-far*.8);
+   let h=tall?recipe.tallH[0]+(recipe.tallH[1]-recipe.tallH[0])*Math.pow(rnd(),1.6):recipe.h[0]+(recipe.h[1]-recipe.h[0])*Math.pow(rnd(),1.4);
+   if(d.style==='downtown'){const core=Math.exp(-Math.pow((d.u-2350)/900,2))*Math.exp(-Math.pow(d.lat/900,2));h*=1+core*.9;}
+   h*=1-far*.55;
+   // Keep clear of the expressway: shrink the footprint, else drop the lot.
+   let clear=roadClearance(x,z,110);const need=()=>Math.hypot(w,dd)/2+15;
+   if(clear<need()){w*=.62;dd*=.62;}if(clear<need())continue;
+   const style=pick(recipe.styles,rnd());
+   const lit=style===4?.12+rnd()*.15:.22+rnd()*.45;
+   list.push({x,z,w,h:Math.max(6,h),d:dd,rot:0,style,seed:rnd(),lit,tint:rnd()});
+   // Podium under tall towers.
+   if(h>90&&rnd()<.6&&w>24&&dd>24)list.push({x,z,w:Math.min(lx1-lx0-2,w*1.35),h:10+rnd()*8,d:Math.min(lz1-lz0-2,dd*1.35),rot:0,style:0,seed:rnd(),lit:.5,tint:rnd()});
+  }
+ }
+ return list;
+}
+function buildingMesh(list,material){
+ const geometry=new THREE.BoxGeometry(1,1,1);geometry.translate(0,.5,0);geometry.deleteAttribute('uv');
+ const mesh=new THREE.InstancedMesh(geometry,material,list.length),size=new Float32Array(list.length*3),style=new Float32Array(list.length*4),m=new THREE.Matrix4();
+ list.forEach((b,k)=>{m.makeRotationY(b.rot);m.setPosition(b.x,GROUND_Y,b.z);mesh.setMatrixAt(k,m);size.set([b.w,b.h,b.d],k*3);style.set([b.style,b.seed,b.lit,b.tint],k*4);});
+ geometry.setAttribute('aSize',new THREE.InstancedBufferAttribute(size,3));geometry.setAttribute('aStyle',new THREE.InstancedBufferAttribute(style,4));
+ mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=false;return mesh;
+}
+
+// Airport beside the tunnel: runway with edge and centre lights.
+function runway(){
+ const g=new THREE.Group(),lights=[],mat=new THREE.MeshBasicMaterial({color:new THREE.Color(1.6,1.45,1.1)}),blue=new THREE.MeshBasicMaterial({color:new THREE.Color(.3,.5,2.2)});
+ // Along A, 380 m to its south, from the industrial end to the east loop.
+ const pts=[];for(let i=0;i<N;i+=10)if(T.part[i]===0&&T.u[i]>7620&&T.u[i]<9100)pts.push(i);
+ const a=pts[0],b=pts[pts.length-1],p0=[T.x[a]+Math.cos(T.h[a])*380,T.z[a]+Math.sin(T.h[a])*380],p1=[T.x[b]+Math.cos(T.h[b])*380,T.z[b]+Math.sin(T.h[b])*380];
+ const dx=p1[0]-p0[0],dz=p1[1]-p0[1],len=Math.hypot(dx,dz),ang=Math.atan2(dx,dz);
+ const strip=new THREE.Mesh(new THREE.PlaneGeometry(52,len),new THREE.MeshStandardMaterial({color:'#1b1c1e',roughness:.85}));strip.rotation.set(-Math.PI/2,0,ang);strip.position.set((p0[0]+p1[0])/2,GROUND_Y+.06,(p0[1]+p1[1])/2);strip.receiveShadow=true;g.add(strip);
+ const dot=new THREE.BoxGeometry(.7,.35,.7);const edge=new THREE.InstancedMesh(dot,mat,Math.ceil(len/30)*2+Math.ceil(len/15)),taxi=new THREE.InstancedMesh(dot,blue,Math.ceil(len/40)*2);let e=0,t=0;const m=new THREE.Matrix4(),ux=dx/len,uz=dz/len,rx=uz,rz=-ux;
+ for(let s=0;s<len;s+=30)for(const side of [-1,1]){m.makeTranslation(p0[0]+ux*s+rx*side*26,GROUND_Y+.2,p0[1]+uz*s+rz*side*26);edge.setMatrixAt(e++,m);}
+ for(let s=0;s<len;s+=15){m.makeTranslation(p0[0]+ux*s,GROUND_Y+.1,p0[1]+uz*s);edge.setMatrixAt(e++,m);}
+ for(let s=0;s<len;s+=40)for(const side of [-1,1]){m.makeTranslation(p0[0]+ux*s+rx*side*70,GROUND_Y+.2,p0[1]+uz*s+rz*side*70);taxi.setMatrixAt(t++,m);}
+ edge.count=e;taxi.count=t;g.add(edge,taxi);void lights;return g;
+}
+
+export function buildCity(scene,{seed=20771}={}){
+ nightUniforms.noiseMap.value=noise();
+ const group=new THREE.Group();group.name='city';
+ const {land,quay}=buildLand();
+ const ground=new THREE.Mesh(land,groundMaterial());ground.receiveShadow=true;ground.name='ground';
+ const quayMesh=new THREE.Mesh(quay,new THREE.MeshStandardMaterial({color:'#4a4843',roughness:.9}));quayMesh.name='quay';
+ const sea=new THREE.Mesh(new THREE.PlaneGeometry(40000,40000),waterMaterial());sea.rotation.x=-Math.PI/2;sea.position.y=WATER_LEVEL;sea.name='water';sea.receiveShadow=true;
+ group.add(ground,quayMesh,sea,runway());
+ const all=generateBuildings(seed);
+ // Two sets so lighter presets can drop the outer city.
+ const near=[],outer=[];for(const b of all){const a=nearA(b.x,b.z);(Math.abs(a.lat)<1300&&a.u>-300&&a.u<T.U+300?near:outer).push(b);}
+ const material=buildingMaterial();
+ const nearMesh=buildingMesh(near,material),outerMesh=buildingMesh(outer,material);nearMesh.name='buildings';outerMesh.name='buildings-outer';
+ group.add(nearMesh,outerMesh);scene.add(group);
+ return {group,buildings:all.length,nearCount:near.length,outerCount:outer.length,
+  quality(q){outerMesh.visible=q.outerCity!==false;},
+  update(time){nightUniforms.time.value=time;}};
 }

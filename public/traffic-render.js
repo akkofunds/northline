@@ -1,0 +1,231 @@
+import * as THREE from 'three';
+import {GLTFLoader} from './assets/GLTFLoader.js';
+import {rallyRoadPaint,pickupPaint,pickupPaintTest} from './traffic-paint.js';
+import {rallyLampGeometry,lampColor} from './traffic-lights.js';
+import {bmwTrafficParts} from './bmw-traffic.js';
+import {clusterGeometry} from './geometry-lod.js';
+import {bakedGeometry,bakedMaterial,texturePixels} from './traffic-lod.js';
+import {basis,deckPoint,frame,EDGE,parkingOpen} from './track.js';
+import {streetLitVehicle,MODE} from './night-materials.js';
+import {sectionAt,SECTION} from './world.js';
+import {KIND} from './traffic-config.js';
+
+// Detail per quality: the set drawn in each distance band (metres from the
+// camera), per model [hatch, BMW, pickup, semi]. Textured sets near; baked
+// sets (colours baked from the textures before welding, so nothing smears)
+// further out. Every set is built at load, so switching presets or bands
+// never waits for geometry.
+export const TRAFFIC_LOD=Object.freeze({
+ low:Object.freeze({bands:Object.freeze([35,100,240]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
+ high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
+});
+// Baked set resolution: weld cell in metres.
+const BAKED={near:.024,fine:.06,mid:.14,far:.32};
+// Paint: eight road colours, then the race rivals' and other players' liveries.
+export const PALETTE=Object.freeze(['#b9bdbf','#e3e2dc','#272c30','#5d6266','#2e4355','#713a36','#aaa397','#3f4a43','#c8ff2e','#ff5a1f','#2f6bff','#f1f1ee','#c2185b','#111214','#ffc21a','#18c4b8']);
+// Lamp positions in the car's frame (x right, y up, z back): headlights, tail lamps.
+const LAMP_POINTS=[
+ {head:[.62,.68,-2.2],tail:[.62,.86,2.22],size:.32},
+ {head:[.68,.7,-2.3],tail:[.66,.92,2.3],size:.32},
+ {head:[.78,.95,-2.95],tail:[.98,1,2.95],size:.36},
+ {head:[.86,.86,-8.12],tail:[1.15,1.02,8.1],size:.42}
+];
+// Body motion: pitch per m/s2 of braking, roll per m/s2 sideways.
+const PITCH=[.006,.005,.007,.003],ROLL=[.007,.006,.009,.004];
+const WHEEL_RADIUS=[.31,.345,.39,.5];
+
+// The light the lamps cast: camera-facing glow sprites (bright only from the
+// direction the lamp points) and the pool of headlight on the road ahead.
+function lampGlow(capacity){
+ const g=new THREE.InstancedBufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3]);
+ for(const [name,size] of [['aPos',3],['aDir',3],['aColor',4]]){const a=new THREE.InstancedBufferAttribute(new Float32Array(capacity*size),size);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(name,a);}
+ g.instanceCount=0;
+ const m=new THREE.ShaderMaterial({uniforms:{fogDensity:{value:0},strength:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  vertexShader:`attribute vec3 aPos;attribute vec3 aDir;attribute vec4 aColor;uniform float fogDensity;uniform float strength;varying vec2 vUv;varying vec3 vColor;
+void main(){vec3 toCam=cameraPosition-aPos;float dist=length(toCam);vec3 v=toCam/max(dist,1e-3);
+ float facing=smoothstep(-.25,.65,dot(aDir,v));float fog=exp(-fogDensity*fogDensity*dist*dist);
+ vec4 mv=viewMatrix*vec4(aPos+v*.25,1.);mv.xy+=position.xy*aColor.a*(1.+dist*.004);
+ gl_Position=projectionMatrix*mv;vUv=position.xy;vColor=aColor.rgb*facing*fog*strength;}`,
+  fragmentShader:`varying vec2 vUv;varying vec3 vColor;
+void main(){float r2=dot(vUv,vUv);float a=(exp(-r2*10.)+.16*exp(-r2*2.6))*(1.-smoothstep(.8,1.,r2));gl_FragColor=vec4(vColor*a,1.);}`});
+ const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=20;mesh.name='traffic-lamp-glow';return mesh;
+}
+function lightPools(capacity){
+ const g=new THREE.InstancedBufferGeometry(),pos=[],index=[];
+ for(let j=0;j<=6;j++)for(let i=0;i<=4;i++)pos.push(i/2-1,j/6,0);
+ for(let j=0;j<6;j++)for(let i=0;i<4;i++){const a=j*5+i;index.push(a,a+1,a+6,a,a+6,a+5);}
+ g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(index);
+ for(const [name,size] of [['aPos',3],['aFwd',3],['aRight',3],['aColor',4]]){const a=new THREE.InstancedBufferAttribute(new Float32Array(capacity*size),size);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(name,a);}
+ g.instanceCount=0;
+ const m=new THREE.ShaderMaterial({uniforms:{fogDensity:{value:0},strength:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8,
+  vertexShader:`attribute vec3 aPos;attribute vec3 aFwd;attribute vec3 aRight;attribute vec4 aColor;uniform float fogDensity;uniform float strength;varying vec2 vUv;varying vec3 vColor;
+void main(){float len=aColor.a;vec3 up=normalize(cross(aRight,aFwd));float spread=1.+position.y*len*.2;
+ vec3 p=aPos+aRight*position.x*spread+aFwd*position.y*len+up*.035;float dist=length(cameraPosition-p);
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);vUv=position.xy;vColor=aColor.rgb*exp(-fogDensity*fogDensity*dist*dist)*strength;}`,
+  fragmentShader:`varying vec2 vUv;varying vec3 vColor;
+void main(){float y=vUv.y,x=abs(vUv.x);float a=smoothstep(0.,.08,y)*pow(1.-y,1.6)*(1.-smoothstep(.35,1.,x));gl_FragColor=vec4(vColor*a,1.);}`});
+ const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=5;mesh.name='traffic-light-pools';return mesh;
+}
+// Faces of a mesh whose emissive texture is lit (a lamp lens), selected by
+// colour and by where they sit on the body; lifted a few millimetres along
+// their normals so the lamp overlay never fights the body for depth.
+function emissiveFaces(geometry,material,where,colour){
+ const px=texturePixels(material.emissiveMap,512),p=geometry.attributes.position,uv=geometry.attributes.uv,index=geometry.index,picked=[];
+ if(!px||!uv)return null;
+ for(let i=0;i<(index?index.count:p.count);i+=3){
+  const ids=[0,1,2].map(j=>index?index.getX(i+j):i+j);let u=0,v=0,z=0;for(const j of ids){u+=uv.getX(j)/3;v+=uv.getY(j)/3;z+=p.getZ(j)/3;}
+  if(!where(z))continue;u-=Math.floor(u);v-=Math.floor(v);const x=Math.min(px.w-1,Math.floor(u*px.w)),y=Math.min(px.h-1,Math.floor((material.emissiveMap.flipY?1-v:v)*px.h)),o=(y*px.w+x)*4;
+  if(colour(px.data[o]/255,px.data[o+1]/255,px.data[o+2]/255))picked.push(...ids);
+ }
+ if(!picked.length)return null;
+ const g=geometry.clone();g.setIndex(picked);const out=g.toNonIndexed();g.dispose();const n=out.attributes.normal,q=out.attributes.position;
+ for(let i=0;i<q.count;i++)q.setXYZ(i,q.getX(i)+(n?n.getX(i)*.004:0),q.getY(i)+(n?n.getY(i)*.004:0),q.getZ(i)+(n?n.getZ(i)*.004:.004));
+ return out;
+}
+const lampMode=(s,x)=>x>EDGE.right+.5&&parkingOpen(s)>.5?MODE.parking:(sectionAt(s)&(SECTION.tunnel|SECTION.covered))?MODE.covered:MODE.open;
+
+const B={f:[0,0,0],r:[0,0,0],u:[0,0,0]},P={},K={};
+export class TrafficRenderer {
+ constructor(scene,capacity=190){
+  this.scene=scene;this.capacity=capacity;this.palette=PALETTE.map(c=>new THREE.Color(c));this.frustum=new THREE.Frustum();this.viewProj=new THREE.Matrix4();this.sphere=new THREE.Sphere(new THREE.Vector3(),5);
+  this.models=[];this.meshes=[];this.ready=false;this.bmwReady=false;this.low=false;this.range=1100;this.lamps=1;this.states=new Map();this.clock=0;
+  this.matrix=new THREE.Matrix4();this.hub=new THREE.Matrix4();this.turn=new THREE.Matrix4();this.spin=new THREE.Matrix4();this.white=new THREE.Color(1,1,1);this.eye=new THREE.Vector3();
+  this.bakedMaterial=streetLitVehicle(bakedMaterial());this.brakeColor=lampColor(true);this.tailColor=lampColor(false);
+  this.glow=lampGlow(capacity*4);this.pools=lightPools(capacity);scene.add(this.glow,this.pools);
+ }
+ instanced(geometry,material,{shadows=false,colors=false}={}){
+  if(geometry.attributes.aInstRoad)geometry=geometry.clone();
+  const road=new THREE.InstancedBufferAttribute(new Float32Array(this.capacity*4),4),fwd=new THREE.InstancedBufferAttribute(new Float32Array(this.capacity*3),3);road.setUsage(THREE.DynamicDrawUsage);fwd.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('aInstRoad',road);geometry.setAttribute('aInstFwd',fwd);
+  const mesh=new THREE.InstancedMesh(geometry,streetLitVehicle(material),this.capacity);mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=shadows;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);if(colors)mesh.setColorAt(0,this.white);
+  this.scene.add(mesh);this.meshes.push(mesh);return mesh;
+ }
+ baked(parts){const sets={};for(const [name,cell] of Object.entries(BAKED))sets[name]=[{mesh:this.instanced(bakedGeometry(parts,cell),this.bakedMaterial,{colors:true}),paint:true}];return sets;}
+ lampMaterial(map=null){return new THREE.MeshBasicMaterial({map,color:'#ffffff',toneMapped:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});}
+ async load(){
+  const loader=new GLTFLoader();
+  const [rally,pickup,semi]=await Promise.all(['./assets/rally.glb','./assets/pickup.glb','./assets/semi.glb'].map(url=>loader.loadAsync(url)));
+  this.loadHatch(rally.scene);this.loadPickup(pickup.scene);this.loadSemi(semi.scene);
+  this.ready=true;return this;
+ }
+ loadHatch(model){
+  const collision=[];model.traverse(o=>{if(/^Collision/.test(o.name))collision.push(o);});collision.forEach(o=>o.removeFromParent());
+  // Wheel names in the source confirm that the original front points along +Z.
+  model.rotation.y=Math.PI;model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());model.scale.multiplyScalar(4.5/size.z);model.updateMatrixWorld(true);
+  bounds.setFromObject(model);const center=bounds.getCenter(new THREE.Vector3());model.position.set(-center.x,-bounds.min.y,-center.z);model.updateMatrixWorld(true);
+  const wheelGroups=new Map();model.traverse(o=>{if(/^(FL|FR|BL|BR)_\d+$/.test(o.name))wheelGroups.set(o,new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));});
+  const full=[],medium=[],bake=[];let tail=null;
+  model.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);let ancestor=o,wheelCenter=null,front=false;while(ancestor){if(wheelGroups.has(ancestor)){wheelCenter=wheelGroups.get(ancestor);front=/^(FL|FR)_/.test(ancestor.name);break;}ancestor=ancestor.parent;}
+   if(wheelCenter)geometry.translate(-wheelCenter.x,-wheelCenter.y,-wheelCenter.z);
+   const body=o.material.name==='Body';if(body){const lamps=rallyLampGeometry(geometry);if(lamps)tail=this.instanced(lamps,this.lampMaterial(o.material.map),{colors:true});}
+   const material=body?o.material.clone():o.material;if(material.name==='Glass'){material.transparent=true;material.depthWrite=false;material.opacity=.6;material.side=THREE.DoubleSide;}if(material.name!=='Glass'){material.transparent=false;material.opacity=1;material.depthWrite=true;}if(body){rallyRoadPaint(material);material.color.set('#ffffff');material.alphaTest=0;material.metalness=.28;material.roughness=.42;}
+   full.push({mesh:this.instanced(geometry,material,{shadows:true,colors:body}),wheelCenter,front,paint:body});
+   medium.push({mesh:this.instanced(clusterGeometry(geometry,.045),material,{colors:body}),wheelCenter,front,paint:body});
+   // The cabin is hidden behind tinted glass beyond the textured range.
+   if(material.name!=='Inside')bake.push({geometry,material,wheelCenter,paint:body?'mask':null,glass:material.name==='Glass'});
+  });
+  if(!tail)throw Error('Rally rear lamp geometry not found');
+  this.models[KIND.hatch]={sets:{full,medium,...this.baked(bake)},lamps:[{mesh:tail,lamp:true}]};
+ }
+ loadPickup(root){
+  root.updateMatrixWorld(true);const full=[],bake=[],lamps=[];
+  root.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld),material=o.material,glass=material.transparent;
+   if(glass){material.depthWrite=false;material.side=THREE.DoubleSide;}else{pickupPaint(material);material.color.set('#ffffff');}
+   full.push({mesh:this.instanced(geometry,material,{shadows:!glass,colors:!glass}),paint:!glass});
+   bake.push({geometry,material,paint:glass?null:'mask',paintTest:pickupPaintTest,glass});
+   if(!glass&&material.emissiveMap){const tail=emissiveFaces(geometry,material,z=>z>2.3,(r,g,b)=>r>.18&&r>g*1.6);if(tail)lamps.push({mesh:this.instanced(tail,this.lampMaterial(material.emissiveMap),{colors:true}),lamp:true});}
+  });
+  this.models[KIND.pickup]={sets:{full,...this.baked(bake)},lamps};
+ }
+ loadSemi(root){
+  root.updateMatrixWorld(true);const full=[],bake=[],lamps=[];
+  root.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);
+   if(o.name==='lamps_rear'){lamps.push({mesh:this.instanced(geometry,this.lampMaterial(),{colors:true}),lamp:true});return;}
+   if(o.name==='lamps_front'){const m=this.lampMaterial();m.color.setRGB(2.2,2.1,1.9);lamps.push({mesh:this.instanced(geometry,m)});return;}
+   full.push({mesh:this.instanced(geometry,o.material,{shadows:true})});bake.push({geometry,material:o.material,paint:null});
+  });
+  this.models[KIND.semi]={sets:{full,...this.baked(bake)},lamps};
+ }
+ addBMW(player){
+  if(this.bmwReady)return;const full=[],lamps=[],bake=[];
+  for(const part of bmwTrafficParts(player)){
+   const material=part.lamp?this.lampMaterial(part.material.map):part.material;if(part.lamp)material.side=THREE.FrontSide;
+   const entry={mesh:this.instanced(part.geometry,material,{shadows:!part.lamp,colors:part.body||part.lamp}),wheelCenter:part.wheelCenter,front:part.front,paint:part.body,lamp:part.lamp};
+   // Lamps are drawn at every distance so brake lights always show.
+   if(part.lamp){lamps.push(entry);continue;}full.push(entry);
+   if(!/InteriorA|BadgeA/.test(part.material.name))bake.push({geometry:part.geometry,material:part.material,wheelCenter:part.wheelCenter,paint:part.body?'all':null,glass:part.material.transparent&&!part.material.map,cellScale:/Material\.002|disk\.001/.test(part.material.name)?3:part.wheelCenter?1.6:1});
+  }
+  this.models[KIND.bmw]={sets:{full,...this.baked(bake)},lamps};this.bmwReady=true;
+ }
+ // Where a vehicle is and how its body sits: on the deck at (s, x), turned by
+ // its lane-change heading, pitched by its braking and rolled by the
+ // sideways load, all eased like a real suspension.
+ place(t,st,dt){
+  const kind=t.kind|0,speed=Math.max(0,t.speed||0);frame(t.distance,K);
+  const yaw=Number.isFinite(t.psi)?t.psi:Math.atan2(t.vx||0,Math.max(4,speed)),lateral=speed*speed*K.k+(dt>0?((t.vx||0)-st.vx)/dt:0);st.vx=t.vx||0;
+  const ease=1-Math.exp(-dt*5);st.pitch+=(Math.max(-.03,Math.min(.035,-(t.acceleration||0)*PITCH[kind]))-st.pitch)*ease;st.roll+=(Math.max(-.05,Math.min(.05,-lateral*ROLL[kind]))-st.roll)*ease;st.yaw+=(yaw-st.yaw)*(1-Math.exp(-dt*12));
+  st.spin=(st.spin+speed*dt/WHEEL_RADIUS[kind])%(Math.PI*2);st.steer=-(Math.atan(2.8*K.k)+st.yaw*1.6);
+  basis(t.distance,B);deckPoint(t.distance,t.x,0,P);
+  const f=B.f,r=B.r,u=B.u,cy=Math.cos(st.yaw),sy=Math.sin(st.yaw),cp=Math.cos(st.pitch),sp=Math.sin(st.pitch),cr=Math.cos(st.roll),sr=Math.sin(st.roll);
+  const f1x=f[0]*cy+r[0]*sy,f1y=f[1]*cy+r[1]*sy,f1z=f[2]*cy+r[2]*sy,r1x=r[0]*cy-f[0]*sy,r1y=r[1]*cy-f[1]*sy,r1z=r[2]*cy-f[2]*sy;
+  const fx=f1x*cp-u[0]*sp,fy=f1y*cp-u[1]*sp,fz=f1z*cp-u[2]*sp,u2x=u[0]*cp+f1x*sp,u2y=u[1]*cp+f1y*sp,u2z=u[2]*cp+f1z*sp;
+  const rx=r1x*cr-u2x*sr,ry=r1y*cr-u2y*sr,rz=r1z*cr-u2z*sr,ux=u2x*cr+r1x*sr,uy=u2y*cr+r1y*sr,uz=u2z*cr+r1z*sr;
+  st.matrix.set(rx,ux,-fx,P.x,ry,uy,-fy,P.y,rz,uz,-fz,P.z,0,0,0,1);
+  st.road.set(t.x,t.distance,0,lampMode(t.distance,t.x));st.fwd.set(fx,fy,fz);st.pos.set(P.x,P.y,P.z);
+ }
+ state(id){let st=this.states.get(id);if(!st){st={pitch:0,roll:0,yaw:0,spin:Math.random()*6,steer:0,vx:0,seen:0,matrix:new THREE.Matrix4(),road:new THREE.Vector4(),fwd:new THREE.Vector3(),pos:new THREE.Vector3(),t:null};this.states.set(id,st);}return st;}
+ write(entry,list){
+  const mesh=entry.mesh,road=mesh.geometry.attributes.aInstRoad,fwd=mesh.geometry.attributes.aInstFwd;let i=mesh.count;
+  for(const st of list){
+   const t=st.t;if(entry.paint)mesh.setColorAt(i,this.palette[t.color||0]);else if(entry.lamp)mesh.setColorAt(i,t.braking?this.brakeColor:this.tailColor);
+   this.matrix.copy(st.matrix);let rx=st.road.x,rs=st.road.y,ru=0;
+   if(entry.wheelCenter){const c=entry.wheelCenter;this.matrix.multiply(this.hub.makeTranslation(c.x,c.y,c.z));if(entry.front)this.matrix.multiply(this.turn.makeRotationY(st.steer));this.matrix.multiply(this.spin.makeRotationX(-st.spin));rx+=c.x;rs-=c.z;ru=c.y;}
+   mesh.setMatrixAt(i,this.matrix);road.setXYZW(i,rx,rs,ru,st.road.w);fwd.setXYZ(i,st.fwd.x,st.fwd.y,st.fwd.z);i++;
+  }
+  mesh.count=i;mesh.instanceMatrix.needsUpdate=true;road.needsUpdate=true;fwd.needsUpdate=true;if(mesh.instanceColor&&(entry.paint||entry.lamp))mesh.instanceColor.needsUpdate=true;
+ }
+ lampsFor(st,kind){
+  const L=LAMP_POINTS[kind],e=st.matrix.elements,g=this.glow.geometry,pos=g.attributes.aPos,dir=g.attributes.aDir,col=g.attributes.aColor,p=this.pools.geometry,t=st.t,glow=this.lamps;
+  if(glow<=0)return;
+  for(const side of [-1,1]){
+   for(const head of [true,false]){const n=g.instanceCount;if(n>=pos.count)return;const q=head?L.head:L.tail,x=q[0]*side,y=q[1],z=q[2];
+    pos.setXYZ(n,e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]);
+    const d=head?-1:1;dir.setXYZ(n,e[8]*d,e[9]*d,e[10]*d);
+    if(head)col.setXYZW(n,5.2,4.8,4.1,L.size);else if(t.braking)col.setXYZW(n,4.2,.28,.16,L.size*.95);else col.setXYZW(n,1.25,.08,.05,L.size*.75);
+    g.instanceCount=n+1;}
+  }
+  const n=p.instanceCount;if(n>=p.attributes.aPos.count)return;const z=L.head[2]+.2;
+  p.attributes.aPos.setXYZ(n,e[8]*z+e[12],e[9]*z+e[13],e[10]*z+e[14]);p.attributes.aFwd.setXYZ(n,-e[8],-e[9],-e[10]);p.attributes.aRight.setXYZ(n,e[0]*1.25,e[1]*1.25,e[2]*1.25);
+  p.attributes.aColor.setXYZW(n,.3,.27,.22,kind===KIND.semi?20:16);p.instanceCount=n+1;
+ }
+ // list: vehicles to draw ({id, kind, color, distance, x, vx, speed,
+ // acceleration, braking}); camera: the view, for culling and detail.
+ update(list,dt,camera,fogDensity=0){
+  if(!this.ready)return;this.clock+=dt;camera.updateMatrixWorld();camera.getWorldPosition(this.eye);
+  this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.models.map(()=>[[],[],[],[]]);
+  this.glow.geometry.instanceCount=0;this.pools.geometry.instanceCount=0;
+  for(const t of list){
+   let kind=t.kind|0;if(kind===KIND.bmw&&!this.bmwReady)kind=KIND.hatch;if(!this.models[kind])continue;
+   const st=this.state(t.id);st.t=t;st.seen=this.clock;this.place(t,st,dt);
+   const d=st.pos.distanceTo(this.eye);if(d>this.range)continue;
+   this.sphere.center.copy(st.pos);this.sphere.center.y+=1.2;this.sphere.radius=(kind===KIND.semi?8.6:3.4);
+   const visible=this.frustum.intersectsSphere(this.sphere);
+   // Lamps and their light on the road show even when the body is off screen.
+   this.lampsFor(st,kind);if(!visible)continue;
+   lists[kind][d<near?0:d<mid?1:d<far?2:3].push(st);
+  }
+  for(const [id,st] of this.states)if(this.clock-st.seen>2)this.states.delete(id);
+  for(const mesh of this.meshes)mesh.count=0;
+  this.models.forEach((model,m)=>{
+   if(!model)return;
+   for(let level=0;level<4;level++){const l=lists[m][level];if(l.length)for(const entry of model.sets[lod.sets[m][level]])this.write(entry,l);}
+   const all=lists[m].flat();if(all.length)for(const entry of model.lamps)this.write(entry,all);
+  });
+  // Empty instanced meshes are skipped entirely instead of issuing empty draws.
+  for(const mesh of this.meshes)mesh.visible=mesh.count>0;
+  for(const mesh of [this.glow,this.pools]){const g=mesh.geometry;for(const a of Object.values(g.attributes))if(a.isInstancedBufferAttribute)a.needsUpdate=true;mesh.visible=g.instanceCount>0&&this.lamps>0;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=this.lamps;}
+ }
+}

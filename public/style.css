@@ -149,6 +149,23 @@ body.paused #hud{visibility:hidden}
 #notice:empty{display:none}
 #notice.pop{animation:notice-in .32s cubic-bezier(.2,.9,.2,1)}
 @keyframes notice-in{from{transform:translateX(calc(-50% - 50px));opacity:0}}
+/* ---------- Race ---------- */
+#race-hud{position:absolute;right:16px;top:58px;display:grid;gap:4px;justify-items:end;pointer-events:none}
+#race-hud[hidden]{display:none}
+#race-hud .race-count{position:fixed;left:50%;top:30%;font:italic 900 132px/1 var(--cond);color:var(--white);text-shadow:8px 8px 0 var(--cyan);transform:translateX(-50%) skewX(var(--skew));animation:race-count .55s cubic-bezier(.2,.9,.2,1)}
+#race-hud .race-head{display:flex;align-items:baseline;gap:6px;padding:6px 20px 8px 30px;background:linear-gradient(270deg,rgba(2,10,34,.86),rgba(2,10,34,.52));clip-path:polygon(18px 0,100% 0,100% 100%,0 100%)}
+#race-hud .race-head b{font:italic 900 46px/1 var(--cond);color:var(--white)}
+#race-hud .race-head small{font:italic 800 20px/1 var(--cond);color:var(--cyan)}
+#race-hud .race-head span{margin-left:12px;font:italic 800 18px/1 var(--cond);letter-spacing:.12em;color:var(--ice)}
+#race-hud ol{margin:0;padding:0;list-style:none;display:grid;gap:2px;justify-items:end}
+#race-hud li{display:flex;gap:10px;align-items:baseline;min-width:200px;padding:5px 14px 4px 18px;background:rgba(2,10,34,.72);font:italic 700 14px/1 var(--cond);letter-spacing:.06em;clip-path:polygon(8px 0,100% 0,100% 100%,0 100%)}
+#race-hud li i{color:var(--cyan);min-width:12px}
+#race-hud li span{flex:1}
+#race-hud li em{font-style:normal;color:var(--ice)}
+#race-hud li.me{background:var(--white);color:var(--navy)}
+#race-hud li.me i,#race-hud li.me em{color:var(--navy)}
+#race-hud li.done span::after{content:" ✓";color:var(--gold)}
+@keyframes race-count{from{opacity:0;transform:translateX(-50%) skewX(var(--skew)) scale(1.5)}to{opacity:1;transform:translateX(-50%) skewX(var(--skew)) scale(1)}}
 #leaderboard{position:absolute;left:18px;top:104px;display:grid;gap:3px;justify-items:start}
 #leaderboard div{padding:6px 18px 5px 12px;background:rgba(2,10,34,.72);font:italic 700 14px/1 var(--cond);letter-spacing:.06em;white-space:pre;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%)}
 #leaderboard div:first-child{background:var(--white);color:var(--navy)}

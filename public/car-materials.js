@@ -1,4 +1,5 @@
 import * as THREE from './assets/three.module.js';
+import {patch,unpatch} from './material-patch.js';
 
 // The source export marks opaque interior/grille textures as alpha-blended.
 // Draw these as cutouts before glass, so object sorting cannot cover windows.
@@ -70,7 +71,7 @@ export function lowCarMaterials(player){
   if(low){player.updateWorldMatrix(true,false);carInverse.value.copy(player.matrixWorld).invert();}
   const key=low+':'+cockpit;if(key===previous)return;previous=key;
   if(low!==wasLow){wasLow=low;for(const [m,o] of cutouts){m.transparent=!low;m.alphaTest=low?(CABIN.test(m.name)?0:.35):o.alphaTest;m.depthWrite=low||o.depthWrite;m.needsUpdate=true;}
-   for(const m of shaded){if(low){m.onBeforeCompile=shadeCabin;m.customProgramCacheKey=shadeKey;}else{delete m.onBeforeCompile;delete m.customProgramCacheKey;}m.needsUpdate=true;}}
+   for(const m of shaded){if(low)patch(m,shadeKey(),shadeCabin);else unpatch(m,shadeKey());}}
   for(const c of cabin)c.mesh.renderOrder=low&&cockpit?-1:c.renderOrder;
   for(const [m,side] of sides){const want=low&&cockpit?THREE.FrontSide:side;if(m.side!==want){m.side=want;m.needsUpdate=true;}}
  };
