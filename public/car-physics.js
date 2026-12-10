@@ -1,6 +1,7 @@
-// BMW M4 driving model: a single-track (bicycle) car with combined-slip tyres,
-// load transfer, the S58 torque curve, a turbo that takes a moment to build
-// boost and an 8-speed automatic. It is integrated in the road's own frame:
+// BMW M4 Competition (G82, widebody) driving model: a single-track (bicycle)
+// car with combined-slip tyres, load transfer, downforce from the widebody's
+// wing, the S58 torque curve, a turbo that takes a moment to build boost and
+// an 8-speed automatic. It is integrated in the road's own frame:
 // s along the loop, x to the right of the carriageway centreline and psi, the
 // heading relative to the road, so a curving, climbing, banked road needs no
 // world coordinates here.
@@ -8,24 +9,64 @@
 // Car frame: u forward, v to the right, yaw rate r clockwise seen from above
 // (turning right), steering delta positive to the right.
 
+// Factory figures for the rear-drive M4 Competition: 375 kW (510 PS) at
+// 6,250 rpm, 650 Nm from 2,750 to 5,500 rpm, 1,725 kg, 0-100 km/h in 3.9 s
+// and 290 km/h with the M Driver's Package. The widebody kit's wider tyres
+// (285 front, 305 rear) grip a little more than the stock 275/285s, and its
+// swan-neck wing adds some downforce and drag.
 export const CAR=Object.freeze({
  mass:1725,inertia:3300,wheelbase:2.857,cgToFront:1.4,cgToRear:1.457,cgHeight:.5,track:1.6,
  length:4.79,width:1.95,wheelRadius:.345,
- mu:1.08,           // peak tyre grip on dry asphalt (performance tyres)
- cda:.76,crr:.012,  // drag area (m^2) and rolling resistance
+ mu:1.13,           // peak tyre grip on dry asphalt (wide performance tyres)
+ cda:.8,crr:.012,   // drag area (m^2) and rolling resistance
+ cla:.32,aeroFront:.4, // downforce area (m^2) and the share on the front axle
  maxSteer:.56,      // road-wheel angle at full lock
+ rackRate:1.1,      // fastest the road wheels turn (rad/s): a quick pair of hands
  gears:[5,3.2,2.143,1.72,1.314,1,.822,.64],reverse:3.456,finalDrive:3.154,efficiency:.9,
  idle:850,redline:7200,limiter:7350,
  brakeForce:24000,brakeBias:.64,
- topSpeed:83.4      // 300 km/h governor
+ topSpeed:80.6      // 290 km/h governor (M Driver's Package)
 });
 const G=9.81,AIR=1.2;
 // Normalised magic-formula lateral curve: peak near 6.3 degrees of slip,
 // sliding grip about 83% of the peak. The wider rear tyres are stiffer.
-const TYRE={B:12.7,C:1.65,E:0,rear:1.14,long:1.15};
+const TYRE={B:12.7,C:1.65,E:0,rear:1.14,long:1.1};
 export const tyreCurve=(alpha,stiffness=1)=>{const x=TYRE.B*stiffness*alpha;return Math.sin(TYRE.C*Math.atan(x-TYRE.E*(x-Math.atan(x))));};
 export const PEAK_SLIP=(()=>{let best=0,a=0;for(let i=1;i<400;i++){const t=tyreCurve(i/1000);if(t>best){best=t;a=i/1000;}}return a;})();
 const REAR_PEAK=PEAK_SLIP/TYRE.rear;
+// The driver's hands on the keys (share of full lock per second, and through
+// the centre the other way); how closely a gamepad is followed; how quickly
+// handAvg follows the hand (1/s); how long a key must be up before the
+// wheel counts as let go (s). Assisted steering:
+// the share of each axle's peak grip full lock uses, the tail slip (share of
+// the rear peak) where the wheel starts to catch a slide and how hard, and
+// the yaw damper's gain (rad of lock per rad/s of excess yaw rate), how far
+// ahead it looks (s of yaw acceleration) and how quickly that yaw
+// acceleration is followed (1/s); hands off, how far the caster lines the
+// wheels up with their travel and how hard the wheel resists rotation.
+export const STEER=Object.freeze({rate:20,reverse:24,analog:30,average:6,letGo:.12,front:.99,rear:.97,catchAt:.8,follow:1.2,yawDamp:.9,lead:.08,smooth:25,caster:.6,settle:.3});
+// Steady cornering on a flat road at lateral acceleration ay (m/s2) and
+// speed u: each axle's share of its grip (y, 1 at the peak) and the steering
+// angle it takes, L*ay/u^2 for the geometry plus the front slip angle minus
+// the rear one (tyre curves inverted on their rising side).
+function axleUse(ay,u){
+ const w=CAR.mass*G,L=CAR.wheelbase,aero=.5*AIR*CAR.cla*u*u,lat=CAR.mass*ay*CAR.cgHeight/CAR.track/(w+aero);
+ const fzf=w*CAR.cgToRear/L+aero*CAR.aeroFront,fzr=w*CAR.cgToFront/L+aero*(1-CAR.aeroFront);
+ const muF=CAR.mu*(1-.2*lat*lat*1.15),muR=CAR.mu*1.1*(1-.2*lat*lat*.85);
+ return [CAR.mass*ay*CAR.cgToRear/L/(muF*fzf),CAR.mass*ay*CAR.cgToFront/L/(muR*fzr)];
+}
+const slipFor=(y,stiffness=1)=>Math.tan(Math.asin(Math.min(1,y))/TYRE.C)/(TYRE.B*stiffness);
+export function steadySteer(ay,u){
+ if(ay<=0)return 0;u=Math.max(u,.5);const [yf,yr]=axleUse(ay,u);
+ return CAR.wheelbase*ay/(u*u)+slipFor(yf)-slipFor(yr,TYRE.rear);
+}
+// The most lateral g the car holds steadily at speed u, with the front just
+// under its peak and the rear a little further from its own (a stable,
+// mildly understeering balance), tabulated every 1 m/s.
+const CORNERING=(()=>{const t=new Float32Array(101);
+ for(let i=0;i<t.length;i++){let lo=0,hi=25;for(let k=0;k<40;k++){const mid=(lo+hi)/2,[yf,yr]=axleUse(mid,i);if(yf<=STEER.front&&yr<=STEER.rear)lo=mid;else hi=mid;}t[i]=lo;}
+ return t;})();
+export function maxCornering(u){const x=clamp(Math.abs(u),0,99.999),i=Math.floor(x),f=x-i;return CORNERING[i]+(CORNERING[i+1]-CORNERING[i])*f;}
 // S58: 650 Nm from 2750 to 5500 rpm, 375 kW at 6250 rpm.
 const TORQUE=[[0,180],[800,230],[1500,370],[2000,510],[2750,650],[5500,650],[6250,573],[7000,505],[7400,470]];
 export function engineTorque(rpm){
@@ -40,7 +81,7 @@ const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
 const sign=v=>v<0?-1:1;
 
 export function createCar(s=0,x=0){
- return {s,x,psi:0,u:0,v:0,r:0,steer:0,gear:1,rpm:CAR.idle,boost:0,shift:0,shiftTo:1,reverse:false,reverseHold:0,
+ return {s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,handAvg:0,released:0,yawAcc:0,gear:1,rpm:CAR.idle,boost:0,shift:0,shiftTo:1,reverse:false,reverseHold:0,
   ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
   speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,airborne:0};
 }
@@ -74,26 +115,53 @@ export function stepCar(car,input,dt,road){
  // In reverse the pedals swap roles: brake (S) drives backwards, throttle stops.
  const throttle=car.reverse?(input.reverse?1:brakeIn):throttleIn,brake=car.reverse?throttleIn:brakeIn;
  car.throttle=damp(car.throttle,throttle,14,dt);car.brake=damp(car.brake,brake,18,dt);
- // --- Steering: speed-sensitive lock so full keyboard lock lands near the
- // tyres' peak; let go and the caster brings the wheels back in line with
- // where the front is travelling (natural counter-steer in a slide).
- const limitAngle=Math.min(CAR.maxSteer,L*CAR.mu*G/Math.max(speed*speed,1)+PEAK_SLIP*1.1);
- const frontTravel=speed>2?clamp(Math.atan2(car.v+a*car.r,speed),-.35,.35):0;
- const target=steerIn?steerIn*(assist?limitAngle:CAR.maxSteer):frontTravel*.85;
- const lockTime=.24+.24*Math.min(1,speed/30);
- const rate=steerIn?Math.max(limitAngle/lockTime,.3)+(Math.sign(steerIn)!==Math.sign(car.steer)?limitAngle/.4:0):Math.max(limitAngle/.15,.45);
- car.steer+=clamp(target-car.steer,-rate*dt,rate*dt);
+ // --- Steering. The keys turn a steering wheel (hand, -1 to 1): it follows
+ // a key in a few hundredths of a second, as quickly back as on, so a held
+ // key is a full turn and tapping holds a part turn in proportion to the
+ // time the key is down (the car's own inertia smooths the taps). A gamepad
+ // or wheel sets it directly. handAvg is the hand over the last fraction of
+ // a second, what the car's rotation should follow.
+ if(input.analog)car.hand=damp(car.hand,steerIn,STEER.analog,dt);
+ else{const rate=steerIn!==0&&car.hand!==0&&Math.sign(steerIn)!==Math.sign(car.hand)?STEER.reverse:STEER.rate;car.hand+=clamp(steerIn-car.hand,-rate*dt,rate*dt);}
+ car.handAvg=damp(car.handAvg,car.hand,STEER.average,dt);
+ car.released=steerIn===0?car.released+dt:0;
+ // With the assists on, the wheel asks for a share of the car's cornering
+ // grip: the lock is the steady-state angle for that much lateral g at this
+ // speed (see steadySteer), so full lock holds the car on the edge of its
+ // grip, the front tyres just under their peak instead of ploughing past it,
+ // and half lock is half the g at any speed. If the car rotates faster than
+ // that should turn it (the nose darting in, the tail swinging out), the
+ // wheel eases off by a share of the difference, as an active-steering yaw
+ // damper does; a tail past most of its grip is caught with opposite lock.
+ // Off the wheel, the caster lines the front wheels up with the way they are
+ // travelling (natural counter-steer).
+ const frontTravel=speed>1?clamp(Math.atan2(car.v+a*car.r,speed),-.6,.6):0,rearSlip=speed>1?clamp(Math.atan2(car.v-b*car.r,speed),-.6,.6):0,hand=car.hand;
+ // Hands off (no key for a moment, not the gap between taps): the caster
+ // takes over as the wheel comes back.
+ const free=clamp((car.released-STEER.letGo)/.2,0,1)*(1-Math.abs(hand));
+ let target;
+ if(assist){
+  const want=Math.abs(hand)*maxCornering(speed),turn=Math.sign(hand);
+  const command=turn*Math.min(CAR.maxSteer,steadySteer(want,speed));
+  const catchSlide=car.u>1?Math.max(0,Math.abs(rearSlip)-REAR_PEAK*STEER.catchAt)*Math.sign(rearSlip)*STEER.follow*Math.min(1,car.u/6):0;
+  const expect=Math.max(Math.abs(hand),Math.abs(car.handAvg))*maxCornering(speed)/speed;
+  let ease=0;if(car.u>8&&turn){const over=(car.r+car.yawAcc*STEER.lead)*turn-expect;if(over>0)ease=-turn*over*STEER.yawDamp;}
+  // Hands off: the caster and the damper settle the car's rotation.
+  const settle=car.u>8?-(car.r+car.yawAcc*STEER.lead)*STEER.settle:0;
+  target=command+free*(frontTravel*STEER.caster+settle)+catchSlide+ease;
+ }else target=hand*CAR.maxSteer+free*frontTravel*.85;
+ car.steer+=clamp(clamp(target,-CAR.maxSteer,CAR.maxSteer)-car.steer,-CAR.rackRate*dt,CAR.rackRate*dt);
  const delta=car.steer;
  // --- Loads: weight, crest/sag, longitudinal transfer from last step.
  const cosGrade=1/Math.sqrt(1+roadAt.g*roadAt.g),vertical=Math.max(.15*G,G*cosGrade+clamp(car.u*car.u*roadAt.vc,-.85*G,1.2*G));
- const fz=m*vertical,transfer=clamp(m*car.ax*CAR.cgHeight/L,-.42*fz,.42*fz);
- let fzf=fz*b/L-transfer,fzr=fz*a/L+transfer;fzf=Math.max(fzf,.05*fz);fzr=Math.max(fzr,.05*fz);
+ const fz=m*vertical,transfer=clamp(m*car.ax*CAR.cgHeight/L,-.42*fz,.42*fz),aero=.5*AIR*CAR.cla*car.u*car.u;
+ let fzf=fz*b/L-transfer+aero*CAR.aeroFront,fzr=fz*a/L+transfer+aero*(1-CAR.aeroFront);fzf=Math.max(fzf,.05*fz);fzr=Math.max(fzr,.05*fz);
  car.frontLoad=fzf/(fzf+fzr);
  // Lateral load transfer costs grip (tyre load sensitivity); the front takes
  // the larger share. The wider rear tyres hold on a little longer than the
  // fronts: a stable, mildly understeering balance at the limit, like the real
  // car, so a fast sweeper does not snap the tail round.
- const latShare=Math.abs(m*car.ay*CAR.cgHeight/CAR.track)/fz;
+ const latShare=Math.abs(m*car.ay*CAR.cgHeight/CAR.track)/(fz+aero);
  const muF=CAR.mu*(1-.2*latShare*latShare*1.15),muR=CAR.mu*1.1*(1-.2*latShare*latShare*.85);
  // --- Engine and gearbox.
  gearbox(car,throttle,brake,dt);
@@ -151,7 +219,7 @@ export function stepCar(car,input,dt,road){
  // little speed, the way the real system catches a car at the limit.
  let yawAid=0,escDrag=0;car.esc=false;
  if(assist&&car.u>8&&!handLock){
-  const spin=Math.max(0,Math.abs(car.r)-1.05*CAR.mu*G/car.u),tail=Math.max(0,Math.abs(alphaR)-REAR_PEAK*.9);
+  const spin=Math.max(0,Math.abs(car.r)-1.2*CAR.mu*G/car.u),tail=Math.max(0,Math.abs(alphaR)-REAR_PEAK*.9);
   if(spin>0||tail>0){yawAid=clamp(-sign(car.r)*spin*30000+sign(alphaR)*tail*60000,-3600,3600);escDrag=Math.abs(yawAid)/(CAR.track/2);car.esc=true;}
  }
  // --- Equations of motion.
@@ -165,6 +233,10 @@ export function stepCar(car,input,dt,road){
  if(dir===0&&Math.abs(drive)<1){const hold=car.brake>.2||Math.abs(gu)<.6;if(hold){car.u=0;}}
  if(car.reverse)car.u=Math.max(-9,Math.min(car.u,.5));
  car.v+=dv*dt;car.r+=dr*dt;
+ // Yaw acceleration for the steering's look-ahead, smoothed over a few
+ // hundredths of a second: it answers the wheel within the same step, so
+ // unsmoothed it would chatter the wheel from step to step.
+ car.yawAcc=damp(car.yawAcc,dr,STEER.smooth,dt);
  // Low speed: blend into rolling without slip (the tyre equations are stiff there).
  const kin=car.u<0?0:clamp((car.u-1.2)/3.5,0,1);
  if(kin<1){const rk=car.u*Math.tan(delta)/L,vk=rk*b;car.r=rk+(car.r-rk)*kin;car.v=vk+(car.v-vk)*kin;}

@@ -111,6 +111,30 @@ input[type=range]{display:block;width:100%;margin:10px 0 2px;accent-color:var(--
 .setup-panel button.primary{display:block;width:100%;margin-top:14px;padding:14px;background:var(--ink-1);color:#fff;box-shadow:none;font-size:12px;letter-spacing:.14em}
 .setup-panel button.primary:hover:not(:disabled){background:#2c2e32}
 .setup-panel button:disabled{opacity:.45}
+/* Garage: the plate on a card of the current paint, round swatches (the
+   last one is the custom colour), a three-way finish switch, and the plate
+   text beside its style. After the panel's button rules, which they override. */
+.plate-art{margin:0 0 4px}
+.plate-stage{display:flex;align-items:center;justify-content:center;height:clamp(96px,18vh,146px);border-radius:12px;background:linear-gradient(165deg,rgba(255,255,255,.24),rgba(255,255,255,0) 42%,rgba(0,0,0,.3)),var(--paint,#073e3d);box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);transition:background-color .25s}
+.plate-stage canvas{display:block;height:64%;width:auto;aspect-ratio:2;border-radius:7px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.plate-art figcaption{margin-top:12px}
+.plate-art b{display:block;margin-top:6px;font:600 20px/1.1 var(--sans)}
+.swatches{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:9px}
+.setup-panel .swatches button,.setup-panel .swatches input[type=color]{display:block;width:100%;height:auto;aspect-ratio:1;margin:0;padding:0;border:0;border-radius:50%;background:var(--paint);box-shadow:inset 0 0 0 1px rgba(0,0,0,.16),0 1px 2px rgba(0,0,0,.12);cursor:pointer;transition:transform .12s,box-shadow .12s}
+.setup-panel .swatches button:is(:hover,:focus-visible){background:var(--paint);transform:scale(1.08);outline:none}
+.setup-panel .swatches :is(button[aria-checked=true],input.picked){box-shadow:inset 0 0 0 1px rgba(0,0,0,.16),0 0 0 2px var(--card),0 0 0 4px var(--ink-1)}
+.setup-panel .swatches input[type=color]{appearance:none;-webkit-appearance:none;padding:4px;background:conic-gradient(#ff3b30,#ffcc00,#34c759,#00c7be,#007aff,#af52de,#ff3b30)}
+.setup-panel .swatches input[type=color]:is(:hover,:focus-visible){transform:scale(1.08);outline:none}
+.swatches input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.swatches input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+.swatches input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
+.segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:7px;padding:3px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.setup-panel .segmented button{display:block;margin:0;padding:10px 4px 9px;border-radius:9px;background:none;box-shadow:none;color:var(--ink-2)}
+.setup-panel .segmented button:hover:not(:disabled){background:rgba(0,0,0,.06);color:var(--ink-1)}
+.setup-panel .segmented button:focus-visible{background:rgba(0,0,0,.06);color:var(--ink-1);outline:2px solid var(--ink-1);outline-offset:-2px}
+.setup-panel .segmented button[aria-checked=true],.setup-panel .segmented button[aria-checked=true]:hover:not(:disabled){background:var(--ink-1);color:#fff}
+.field-pair{display:grid;grid-template-columns:1.6fr 1fr;gap:10px}
+.setup-panel #plate-text{text-transform:uppercase;letter-spacing:.12em;font-weight:600}
 details{margin-top:12px}
 summary{cursor:pointer;font:600 10px/1.2 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2)}
 #server-list{display:grid;gap:6px;margin-top:8px;font-size:13px;color:var(--ink-2)}

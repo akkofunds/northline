@@ -2,7 +2,7 @@
 
 ![Northline loading screen](docs/loading.jpg)
 
-Driving in the browser on an original, elevated city expressway, by day or night on Chicago's clock: the supplied BMW M4, 1,000 traffic vehicles (hatchbacks, BMWs, pickups and semis) to weave through, roll races against AI rivals or friends, and five graphics presets from Low to MAX. The game lives at `/`.
+Driving in the browser on an original, elevated city expressway, by day or night on Chicago's clock: the supplied BMW M4 in your own paint and number plates, 1,000 traffic vehicles (hatchbacks, BMWs, pickups and semis) to weave through, roll races against AI rivals or friends, and five graphics presets from Low to MAX. The game lives at `/`.
 
 ## Play locally
 
@@ -30,12 +30,22 @@ The UI is an original, quiet design in greys and light greys, like a car's centr
 | ![Full-loop map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
 - **Loading screen:** key art, a thin progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
-- **Main menu:** the live 3D car between a light menu panel (Drive / Session / Camera / Multiplayer, arrow keys or mouse) and a settings card for each tab, with the date and time in Chicago above it.
+- **Main menu:** the live 3D car between a light menu panel (Drive / Session / Garage / Camera / Multiplayer, arrow keys or mouse) and a settings card for each tab, with the date and time in Chicago above it.
 - **Dashboard (top right):** one small light grey panel: MPH, P R N D with the current gear, a thin power bar, the clock and the frame rate, beside the map. The map turns with your car and shows both carriageways, the harbour and the sea, traffic (semis darker), race rivals and friends. It names where you are and what comes next (for example *Bay Bridge 0.6 mi*). M opens the whole loop across the top of the screen.
 - **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
 - **Pause:** points, miles and lap, Resume / Roll race / Settings / Restart, graphics and time of day, and a controls card.
 
 The key art in `public/assets/ui/` was rendered in the game itself and graded to neutral grey. The in-game HUD uses no blur, backdrop filters or animated shadows, writes text only when it changes, and redraws the map canvas about 20 times a second, so it adds little work on Low.
+
+## Garage
+
+**Garage** in the main menu (or Pause → Settings) repaints your M4 and changes its number plates. Every change shows at once on the car behind the menu.
+
+![Garage: paint, finish and number plates](docs/garage.jpg)
+
+- **Paint:** twelve colours (the model's own teal, white, black, greys, silver, red, yellow, orange, blue, violet and green) or any colour from the rainbow swatch's picker, in a metallic, gloss or matte finish.
+- **Number plates:** up to eight capitals, digits, spaces or dashes on a white or black NORTHLINE plate, front and rear. The front plate replaces the model's own plate, which carried the modeller's watermark.
+- It is saved in this browser. Other drivers in a private room or on a public server see your paint; only a plain `#rrggbb` colour is accepted from the network. The plates show on your own car.
 
 ## The Northline map
 
@@ -65,7 +75,9 @@ Traffic slows for the turnaround loops and the tighter bends. Brake lights show 
 
 ## Driving and racing
 
-The BMW M4 drives on a single-track model with combined-slip tyres, load transfer, the S58's torque curve, turbo lag and an 8-speed automatic: about 3.8 s to 100 km/h, 300 km/h limited, 100–0 km/h in about 32 m and about 1 g in a bend. The body pitches under braking and power and rolls in corners. With the assists on (the default), stability control brakes a front wheel if the car rotates faster than its tyres can turn it, so a held lock at 260 km/h runs wide instead of spinning; traction control and ABS leave room for cornering grip. A climb slows you, a crest lightens the car, and walls and other vehicles push back.
+The BMW M4 Competition (G82, widebody) drives on a single-track model with combined-slip tyres, load transfer, the S58's torque curve (375 kW, 650 Nm), turbo lag and an 8-speed automatic, tuned to the factory figures: 1,725 kg, about 3.8 s to 100 km/h and 11 s to 200 km/h, 290 km/h limited (the M Driver's Package figure), 100–0 km/h in about 32 m. The widebody's wider tyres hold about 1.1 g in a bend and its wing adds a little downforce. The body pitches under braking and power and rolls in corners.
+
+**Steering:** the keys turn a steering wheel: hold a key for full lock, tap it for part of a turn. With the assists on (the default), full lock asks the tyres for all the grip they have at your speed, so you can always tighten your line in a bend: the car turns as hard as it can hold, without the front tyres ploughing past their grip, and half lock gives half that cornering force at any speed. If the car rotates faster than the wheel asks (the nose darting in, the tail stepping out), the steering eases off as an active-steering yaw damper would and catches a sliding tail with opposite lock; let go and the caster straightens the wheels. Stability control brakes a front wheel if the car still rotates too fast; traction control and ABS leave room for cornering grip. A gamepad or wheel sets the lock directly. On a flat road the turnaround loops (72–82 m) go at about 100–107 km/h (62–66 mph), the downtown bends (200–250 m) at 170–190 km/h (105–117 mph) and the Riverside bends (about 460 m) at about 255 km/h; the banking adds a little. A climb slows you, a crest lightens the car, and walls and other vehicles push back.
 
 **Roll races:** press T above 35 mph on the expressway. With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
 
@@ -73,7 +85,7 @@ The BMW M4 drives on a single-track model with combined-slip tyres, load transfe
 
 | Preset | What it adds |
 | --- | --- |
-| **Low** | No post-processing or shadows, native resolution, the nearest city only and lighter traffic models: built for Chromebooks and laptops. |
+| **Low** | No post-processing, shadows or anti-aliasing, the nearest city only and lighter traffic models: built for Chromebooks and laptops. When the frame rate falls under about 50 fps the resolution drops (to 60% at the least) and it climbs back when the frame rate recovers. From the cockpit the car's interior draws with lighter materials and the parts you cannot see from the seat are skipped; the street lighting adds up the two nearest lamps instead of three, and is skipped by day while the lamps are off. |
 | **Balanced** | Bloom on lamps, headlights and windows, 4× MSAA, shadows, headlights that light the road, the outer city. |
 | **High** | Sharper shadows, real lights at the nearest street lamps, more traffic drawn further out, and the city reflected in the towers' glass (a live reflection probe). |
 | **Ultra** | Ambient occlusion, 4096 shadows, a damp road. |
@@ -99,9 +111,9 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-`npm test` runs 21 test files: the loop (continuity across the seam, elevation and grades, turnaround radius, headroom where the decks cross, the bridge, tunnel and meet), the car (acceleration, top speed, braking, grip, stability control, pitch and roll, grades, reverse, walls and contact), races (packet checks, start rules, the AI's pace and clean driving through traffic, joining a player's race), the traffic (1,000 vehicles all round the loop, lane changes and walls), the dashboard readout, the sun and moon over Chicago (sunrise and sunset times, the CST/CDT switch, the moon's phase, window lighting by the hour), the downtown towers (the model file, cores kept behind the glass, fitting towers to city lots), the graphics presets, BMW wheel geometry, traffic level-of-detail budgets, public rooms with 20 concurrent HTTP clients and private packet reassembly. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
+`npm test` runs 22 test files: the loop (continuity across the seam, elevation and grades, turnaround radius, headroom where the decks cross, the bridge, tunnel and meet), the car (acceleration, top speed, braking, grip, stability control, pitch and roll, grades, reverse, walls and contact), races (packet checks, start rules, the AI's pace and clean driving through traffic, joining a player's race), the traffic (1,000 vehicles all round the loop, lane changes and walls), the dashboard readout, the sun and moon over Chicago (sunrise and sunset times, the CST/CDT switch, the moon's phase, window lighting by the hour), the downtown towers (the model file, cores kept behind the glass, fitting towers to city lots), the graphics presets and dynamic resolution, the Low cockpit's lighter materials, the garage (paint and plate checks, saving, the plate textures and where they sit on the model), BMW wheel geometry, traffic level-of-detail budgets, public rooms with 20 concurrent HTTP clients, private packet reassembly and the paint other drivers see. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
 
-Browser-checked in a software renderer: the menu, the meet, chase, cockpit and bonnet cameras, the stacked deck, the bridge, the tunnel, the turnaround loops, carriageway B and a race start on Low, plus MAX with bloom, ambient occlusion and shadows, the day, sunset and night skies and the downtown towers on High. Frame rates on real hardware, 20 rendered browser clients and public cross-network deployment remain unverified.
+Browser-checked in a software renderer: the menu, the meet, chase, cockpit and bonnet cameras, the stacked deck, the bridge, the tunnel, the turnaround loops, carriageway B and a race start on Low, the Garage panel, the plates front and rear and a repainted Low cockpit, plus MAX with bloom, ambient occlusion and shadows, the day, sunset and night skies and the downtown towers on High. Frame rates on real hardware, 20 rendered browser clients and public cross-network deployment remain unverified.
 
 ## Scope and assets
 

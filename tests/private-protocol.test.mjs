@@ -12,4 +12,7 @@ const handlers={};client.peer={id:'client'};client.attach({on:(name,fn)=>handler
 for(const p of packets)handlers.data(p);
 assert.equal(client.snapshot.fleet.length,TOTAL_TRAFFIC);assert.equal(client.players.get('host').distance,100);
 host.tick(1101,{seed:42,x:2,distance:110,speed:0,heading:0,steer:0,score:0},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.snapshot.fleet.length,TOTAL_TRAFFIC);assert.equal(client.players.get('host').distance,110);
-console.log('PASS actual Convoy protocol: bounded packet size, all shared cars reassembled, player updates retain the shared fleet');
+// Garage paint travels with the driving state, checked on arrival.
+host.tick(1202,{seed:42,x:2,distance:120,speed:0,heading:0,steer:0,score:0,paint:'#1747B8'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').paint,'#1747b8');
+host.tick(1303,{seed:42,x:2,distance:130,speed:0,heading:0,steer:0,score:0,paint:'red;}'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').paint,null);
+console.log('PASS actual Convoy protocol: bounded packet size, all shared cars reassembled, player updates retain the shared fleet, paint checked');

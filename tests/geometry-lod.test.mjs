@@ -27,6 +27,10 @@ import {prepareCarLOD} from '../public/geometry-lod.js';
  const player=new THREE.Group(),trim=part('bBMW_M4CompetitionG82TNR0_2021Coloured_Material_004'),paint=part('bBMW_M4CompetitionG82TNR0_2021PaintTNR_Material_004',2),rim=part('main',.4),engine=part('bBMW_M4CompetitionG82TNR0_2021EngineA_Material1');
  player.add(trim,paint,rim,engine);const full=new Map([trim,paint,rim,engine].map(m=>[m,m.geometry]));const lod=prepareCarLOD(player);
  lod(true,false);for(const m of [trim,paint,rim])assert.notEqual(m.geometry,full.get(m),'outside the cockpit Low uses lighter copies');assert(!engine.visible);
+ assert(rim.visible,'wheels show outside the cockpit');
  lod(true,true);assert.equal(trim.geometry,full.get(trim),'mirrors and door trim stay full detail in the cockpit');assert.equal(paint.geometry,full.get(paint));assert.notEqual(rim.geometry,full.get(rim),'wheels cannot be seen from the seat');assert(!engine.visible);
- lod(false,true);for(const m of [trim,paint,rim])assert.equal(m.geometry,full.get(m));assert(engine.visible);
- console.log('PASS Low cockpit keeps source geometry for every part seen from the seat');}
+ // Parts that change no pixel of the cockpit view (wheels, tail lamps, number plate) are not drawn there on Low.
+ assert(!rim.visible,'Low cockpit skips the wheels');assert(trim.visible&&paint.visible);
+ lod(true,false);assert(rim.visible);
+ lod(false,true);for(const m of [trim,paint,rim])assert.equal(m.geometry,full.get(m));assert(engine.visible&&rim.visible,'other presets draw everything');
+ console.log('PASS Low cockpit keeps source geometry for every part seen from the seat and skips the parts it cannot see');}

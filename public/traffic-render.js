@@ -14,9 +14,11 @@ import {KIND} from './traffic-config.js';
 // camera), per model [hatch, BMW, pickup, semi]. Textured sets near; baked
 // sets (colours baked from the textures before welding, so nothing smears)
 // further out. Every set is built at load, so switching presets or bands
-// never waits for geometry.
+// never waits for geometry. Low switches to the coarser set where its weld
+// error reaches about two pixels at 768 lines (less once dynamic resolution
+// lowers the scale): the BMW's 18,700-triangle set draws from 25 to 70 m.
 export const TRAFFIC_LOD=Object.freeze({
- low:Object.freeze({bands:Object.freeze([35,100,240]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
+ low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
  high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
 });
 // Baked set resolution: weld cell in metres.
@@ -92,7 +94,7 @@ export class TrafficRenderer {
  constructor(scene,capacity=190){
   this.scene=scene;this.capacity=capacity;this.palette=PALETTE.map(c=>new THREE.Color(c));this.frustum=new THREE.Frustum();this.viewProj=new THREE.Matrix4();this.sphere=new THREE.Sphere(new THREE.Vector3(),5);
   this.models=[];this.meshes=[];this.ready=false;this.bmwReady=false;this.low=false;this.range=1100;this.lamps=1;this.poolLevel=1;this.states=new Map();this.clock=0;
-  this.matrix=new THREE.Matrix4();this.hub=new THREE.Matrix4();this.turn=new THREE.Matrix4();this.spin=new THREE.Matrix4();this.white=new THREE.Color(1,1,1);this.eye=new THREE.Vector3();
+  this.matrix=new THREE.Matrix4();this.hub=new THREE.Matrix4();this.turn=new THREE.Matrix4();this.spin=new THREE.Matrix4();this.white=new THREE.Color(1,1,1);this.eye=new THREE.Vector3();this.custom=new Map();
   this.bakedMaterial=streetLitVehicle(bakedMaterial());this.brakeColor=lampColor(true);this.tailColor=lampColor(false);
   this.glow=lampGlow(capacity*4);this.pools=lightPools(capacity);scene.add(this.glow,this.pools);
  }
@@ -178,10 +180,13 @@ export class TrafficRenderer {
   st.road.set(t.x,t.distance,0,lampMode(t.distance,t.x));st.fwd.set(fx,fy,fz);st.pos.set(P.x,P.y,P.z);
  }
  state(id){let st=this.states.get(id);if(!st){st={pitch:0,roll:0,yaw:0,spin:Math.random()*6,steer:0,vx:0,seen:0,matrix:new THREE.Matrix4(),road:new THREE.Vector4(),fwd:new THREE.Vector3(),pos:new THREE.Vector3(),t:null};this.states.set(id,st);}return st;}
+ // Other players' cars wear the paint they chose in the garage ('#rrggbb').
+ paintOf(t){if(!t.paint)return this.palette[t.color||0];let c=this.custom.get(t.paint);
+  if(!c){if(this.custom.size>=64)this.custom.clear();c=new THREE.Color(t.paint);this.custom.set(t.paint,c);}return c;}
  write(entry,list){
   const mesh=entry.mesh,road=mesh.geometry.attributes.aInstRoad,fwd=mesh.geometry.attributes.aInstFwd;let i=mesh.count;
   for(const st of list){
-   const t=st.t;if(entry.paint)mesh.setColorAt(i,this.palette[t.color||0]);else if(entry.lamp)mesh.setColorAt(i,t.braking?this.brakeColor:this.tailColor);
+   const t=st.t;if(entry.paint)mesh.setColorAt(i,this.paintOf(t));else if(entry.lamp)mesh.setColorAt(i,t.braking?this.brakeColor:this.tailColor);
    this.matrix.copy(st.matrix);let rx=st.road.x,rs=st.road.y,ru=0;
    if(entry.wheelCenter){const c=entry.wheelCenter;this.matrix.multiply(this.hub.makeTranslation(c.x,c.y,c.z));if(entry.front)this.matrix.multiply(this.turn.makeRotationY(st.steer));this.matrix.multiply(this.spin.makeRotationX(-st.spin));rx+=c.x;rs-=c.z;ru=c.y;}
    mesh.setMatrixAt(i,this.matrix);road.setXYZW(i,rx,rs,ru,st.road.w);fwd.setXYZ(i,st.fwd.x,st.fwd.y,st.fwd.z);i++;

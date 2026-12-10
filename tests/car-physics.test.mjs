@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {createCar,stepCar,resolveBarriers,collideCar,CAR} from '../public/car-physics.js';
+import {createCar,stepCar,resolveBarriers,collideCar,CAR,PEAK_SLIP} from '../public/car-physics.js';
 const flat=(s,o)=>{o.k=0;o.g=0;o.b=0;o.vc=0;},dt=1/240;
 function run(car,input,until,road=flat,max=60){let t=0;while(t<max){stepCar(car,typeof input==='function'?input(car,t):input,dt,road);t+=dt;if(until(car,t))break;}return t;}
 // Straight line: an M4 Competition's numbers.
 let c=createCar();const t100=run(c,{throttle:1},c=>c.u>=100/3.6);const t200=run(c,{throttle:1},c=>c.u>=200/3.6)+t100;
 assert(t100>3.7&&t100<4.4,'0-100 km/h '+t100.toFixed(2)+' s');assert(t200>10.5&&t200<12.8,'0-200 km/h '+t200.toFixed(2)+' s');
-c=createCar();run(c,{throttle:1},(c,t)=>t>45);assert(c.u*3.6>290&&c.u*3.6<305,'limited near 300 km/h: '+(c.u*3.6).toFixed(0));
+c=createCar();run(c,{throttle:1},(c,t)=>t>45);assert(c.u*3.6>286&&c.u*3.6<293,'limited at 290 km/h (M Driver\'s Package): '+(c.u*3.6).toFixed(0));
 c=createCar();c.u=100/3.6;c.gear=4;run(c,{brake:1},c=>c.u<=.01);assert(c.s>29&&c.s<37,'100-0 km/h in '+c.s.toFixed(1)+' m');
 // Grip: about 1 g in a steady bend, and no spin from a held lock at speed.
 c=createCar();c.u=25;c.gear=4;run(c,()=>({throttle:.35,steer:1}),(c,t)=>t>5,(s,o)=>{o.k=.01;o.g=0;o.b=0;o.vc=0;});assert(Math.abs(c.ay)/9.81>.85&&Math.abs(c.ay)/9.81<1.15,'lateral grip '+(Math.abs(c.ay)/9.81).toFixed(2)+' g');
@@ -16,7 +16,7 @@ for(const [assists,kmh,most] of [[undefined,216,.1],[undefined,260,.12],['off',2
  assert(worst<most,`held lock at ${kmh} km/h, assists ${assists||'on'}: slip ${(worst*57.3).toFixed(1)}°`);if(!assists)assert(c.psi>.45,'keeps turning: '+(c.psi*57.3).toFixed(0)+'° in 3 s');}
 // A fast sweeper well inside the grip (140 km/h round a 250 m radius, 0.6 g),
 // with the driver holding the lane: no intervention.
-c=createCar();c.u=38.9;c.gear=5;let dsc=0;run(c,car=>({throttle:Math.max(0,Math.min(1,(38.9-car.u)*.5+.3)),steer:Math.max(-1,Math.min(1,.15-car.x*.1-car.psi*3))}),(car,t)=>{if(car.esc)dsc++;return t>6;},(s,o)=>{o.k=1/250;o.g=0;o.b=0;o.vc=0;});
+c=createCar();c.u=38.9;c.gear=5;let dsc=0;run(c,car=>({throttle:Math.max(0,Math.min(1,(38.9-car.u)*.5+.3)),steer:Math.max(-1,Math.min(1,.55-car.x*.1-car.psi*3))}),(car,t)=>{if(car.esc)dsc++;return t>6;},(s,o)=>{o.k=1/250;o.g=0;o.b=0;o.vc=0;});
 assert(Math.abs(c.x)<1&&Math.abs(c.ay)/9.81>.5,'holds the lane round the bend');assert.equal(dsc,0,'stability control stays out of a normal fast bend');
 // The body moves on its springs: nose dives under braking, rolls out of a bend.
 c=createCar();c.u=30;c.gear=5;run(c,{brake:1},(c,t)=>t>.4);assert(c.pitch>.01,'nose dives');
@@ -27,4 +27,37 @@ c=createCar();run(c,{brake:1},(c,t)=>t>1.5);assert.equal(c.gear,'R');assert(c.u<
 // Barriers and other cars push back.
 c=createCar(0,5);c.u=30;c.gear=5;c.psi=.35;let hit=null;run(c,{throttle:.3},(car,t)=>{const h=resolveBarriers(car,-6.9,8.4);if(h.length&&!hit)hit=h[0];return t>2;});assert(hit&&hit.impact>3,'wall strike');assert(c.x<=8.4-CAR.width/2+.05,'kept inside the barrier');assert(Math.abs(c.psi)<.2,'glances off along the wall');
 c=createCar(0,0);c.u=35;const contact=collideCar(c,{x:0,z:4.5,heading:0,length:4.5,width:1.85,speed:25,lateral:0,mass:1350});assert(contact&&contact.impact>5&&c.u<35&&contact.impulse<0,'rear-ending a slower car slows you and pushes it on');
-console.log(`PASS M4 physics: 0-100 ${t100.toFixed(2)} s, 0-200 ${t200.toFixed(1)} s, 300 km/h limiter, 100-0 in ~32 m, ~1 g grip, stability control, pitch and roll, grades, reverse, walls and contact`);
+// Steering. Hold speed with the throttle and steer on a flat, straight road.
+const hold=(car,v0,steer,extra={})=>({throttle:Math.max(0,Math.min(1,(v0-car.u)*.8+.35)),steer:typeof steer==='function'?steer(car):steer,...extra});
+const G=9.81;
+// A held key at any speed corners on the edge of the grip (about 1.1 g),
+// the front tyres short of their peak slip angle (no plough), the nose does
+// not dart in (yaw rate at most about a quarter past its steady value) and
+// stability control has almost nothing to do.
+for(const kmh of [60,100,160,220,260]){const v0=kmh/3.6;c=createCar();c.u=v0;c.gear=7;let peak=0,esc=0,front=0;
+ run(c,car=>hold(car,v0,1),(car,t)=>{peak=Math.max(peak,car.r);if(car.esc)esc+=dt;if(t>1)front=Math.max(front,Math.abs(car.slipFront));return t>4;});
+ const g=c.u*c.r/G;assert(g>1.03&&g<1.2,`held lock at ${kmh} km/h corners at ${g.toFixed(2)} g`);
+ assert(peak<c.r*1.3,`held lock at ${kmh} km/h: yaw rate peaks ${(peak/c.r*100-100).toFixed(0)}% past its steady value`);
+ assert(front<=PEAK_SLIP,`held lock at ${kmh} km/h: front slip ${front.toFixed(3)} stays short of the peak`);assert(esc<.25,`held lock at ${kmh} km/h: stability control ${esc.toFixed(2)} s`);}
+// A gamepad's half lock is half the grip, at any speed.
+for(const kmh of [100,220]){const v0=kmh/3.6;c=createCar();c.u=v0;c.gear=7;run(c,car=>hold(car,v0,.5,{analog:true}),(car,t)=>t>3);const g=c.u*c.r/G;assert(g>.48&&g<.62,`half lock at ${kmh} km/h: ${g.toFixed(2)} g`);}
+// A lane change at 200 km/h: tap right, then tap left to straighten. The
+// car moves over, ends up pointing straight and does not weave; the wheel
+// never chatters from one step to the next.
+{const v0=200/3.6;c=createCar();c.u=v0;c.gear=7;let swings=0,last=0,prev=0,prevD=0,chatter=0,step=0,lastTurn=-9;
+ run(c,(car,t)=>hold(car,v0,t<.2?1:t>.5&&t<.7?-1:0),(car,t)=>{step++;const d=car.steer-prev;if(Math.abs(d)>1e-6&&Math.abs(prevD)>1e-6&&Math.sign(d)!==Math.sign(prevD)){if(step-lastTurn<=2)chatter++;lastTurn=step;}prevD=d;prev=car.steer;
+  if(t>.8&&Math.abs(car.r)>.004){const sg=Math.sign(car.r);if(last&&sg!==last)swings++;last=sg;}return t>4;});
+ assert(c.x>1&&c.x<3,'a lane change moves the car over: '+c.x.toFixed(2)+' m');assert(swings<=1,'without weaving: '+swings+' swings');
+ assert(Math.abs(c.psi)<.01&&Math.abs(c.r)<.002,'and ends pointing straight: '+(c.psi*57.3).toFixed(2)+'°');assert(chatter<=3,'the wheel does not chatter: '+chatter+' step-to-step reversals');}
+// Bends on the keys alone, with human timing: every 0.1 s the driver looks
+// where the car is heading 45 m on, holds the key if that is inside the
+// line and lets go if not, and acts 0.15 s later. The downtown bend (230 m
+// radius, eased in over 110 m like the loop's) at 160 km/h (0.88 g) and
+// 170 km/h (0.99 g, near the limit), and the end loop (82 m) at 100 km/h:
+// the car stays within a few metres of the line, without stability control.
+for(const [kmh,radius,most] of [[160,230,4],[170,230,6],[100,82,4]]){const v0=kmh/3.6;c=createCar();c.u=v0;c.gear=6;let worst=0,esc=0,key=0;const plan=[];
+ const bend=(s,o)=>{o.k=Math.min(1,Math.max(0,s/110))/radius;o.g=0;o.b=0;o.vc=0;};
+ run(c,(car,t)=>{if(Math.round(t/dt)%24===0)plan.push([t+.15,car.x+(car.psi+Math.atan2(car.v,car.u))*45<0?1:0]);while(plan.length&&plan[0][0]<=t)key=plan.shift()[1];return hold(car,v0,key);},
+  (car,t)=>{if(car.s>110+v0)worst=Math.max(worst,Math.abs(car.x));if(car.esc)esc+=dt;return t>10;},bend);
+ if(process.env.SHOW_BENDS)console.log(`  ${kmh} km/h, ${radius} m: worst ${worst.toFixed(2)} m, stability control ${esc.toFixed(2)} s`);assert(worst<most,`keys alone round a ${radius} m bend at ${kmh} km/h: worst ${worst.toFixed(2)} m off the line`);assert(esc<.05,`no stability control in the bend: ${esc.toFixed(2)} s`);}
+console.log(`PASS M4 physics: 0-100 ${t100.toFixed(2)} s, 0-200 ${t200.toFixed(1)} s, 290 km/h limiter, 100-0 in ~32 m, ~1.1 g grip, steering on the edge of the grip without darting or weaving, lane changes and a bend on the keys alone, stability control, pitch and roll, grades, reverse, walls and contact`);

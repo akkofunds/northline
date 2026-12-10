@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from './assets/three.module.js';
 import {TRACK_LENGTH,EDGE,LANE_WIDTH,PARKING,sOnA} from './track.js';
 import {patch} from './material-patch.js';
 
@@ -71,24 +71,30 @@ void roadLamp(vec3 dx,vec3 color,float power,inout ReflectedLight reflectedLight
  reflectedLight.directDiffuse+=irradiance*BRDF_Lambert(material.diffuseColor);
  reflectedLight.directSpecular+=irradiance*BRDF_GGX(l,geometryViewDir,normal,material);
 }
+// The nearest three lamps along the road; on Low the two either side (all
+// but the same light, one GGX highlight a pixel less on every lit surface).
+// Nothing while the lamps are off. LAMP_PICK picks the first lamp's index.
+#define LAMP_PICK (quality<.5?0.:.5)
 void streetLighting(inout ReflectedLight reflectedLight,const in PhysicalMaterial material,vec3 normal,vec3 geometryPosition,vec3 geometryViewDir){
  float mode=vRoad.w;if(mode<.5)return;
  float x=vRoad.x,s=vRoad.y,up=vRoad.z;
  if(mode<1.5){
-  float n=floor(s/${LAMPS.spacing.toFixed(6)}+.5);
-  for(int i=-1;i<=1;i++){float ds=s-(n+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+  if(lampPower<=0.)return;
+  float n=floor(s/${LAMPS.spacing.toFixed(6)}+LAMP_PICK);
+  for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
  }else if(mode<2.5){
-  float n=floor(s/${LAMPS.ceilingSpacing.toFixed(3)}+.5);
-  for(int i=-1;i<=1;i++){float ds=s-(n+float(i))*${LAMPS.ceilingSpacing.toFixed(3)};roadLamp(vec3(.8-x,${LAMPS.ceilingHeight.toFixed(3)}-up,ds),ceilingColor,ceilingPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+  float n=floor(s/${LAMPS.ceilingSpacing.toFixed(3)}+LAMP_PICK);
+  for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.ceilingSpacing.toFixed(3)};roadLamp(vec3(.8-x,${LAMPS.ceilingHeight.toFixed(3)}-up,ds),ceilingColor,ceilingPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
   // Many strips down the tube: an even fill on top of the nearest three.
   reflectedLight.directDiffuse+=ceilingColor*ceilingFill*BRDF_Lambert(material.diffuseColor)*(.6+.4*saturate(dot(normal,normalize((viewMatrix*vec4(cross(vRight,vFwd),0.)).xyz))));
  }else{
-  float n=floor(s/${LAMPS.parkSpacing.toFixed(3)}+.5);
-  for(int r=0;r<2;r++){float row=r==0?${LAMPS.parkRows[0].toFixed(2)}:${LAMPS.parkRows[1].toFixed(2)};
-   for(int i=-1;i<=1;i++){float ds=s-(n+float(i))*${LAMPS.parkSpacing.toFixed(3)};roadLamp(vec3(row-x,${LAMPS.parkHeight.toFixed(3)}-up,ds),parkColor,parkPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}}
+  if(parkPower<=0.&&lampPower<=0.)return;
+  float n=floor(s/${LAMPS.parkSpacing.toFixed(3)}+LAMP_PICK);
+  if(parkPower>0.)for(int r=0;r<2;r++){float row=r==0?${LAMPS.parkRows[0].toFixed(2)}:${LAMPS.parkRows[1].toFixed(2)};
+   for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.parkSpacing.toFixed(3)};roadLamp(vec3(row-x,${LAMPS.parkHeight.toFixed(3)}-up,ds),parkColor,parkPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}}
   // The expressway lamps still reach the near edge of the car park.
-  float n2=floor(s/${LAMPS.spacing.toFixed(6)}+.5);
-  for(int i=-1;i<=1;i++){float ds=s-(n2+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+  float n2=floor(s/${LAMPS.spacing.toFixed(6)}+LAMP_PICK);
+  if(lampPower>0.)for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n2+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
  }
 }`;
 

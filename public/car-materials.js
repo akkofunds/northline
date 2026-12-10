@@ -1,5 +1,6 @@
 import * as THREE from './assets/three.module.js';
 import {patch,unpatch} from './material-patch.js';
+import {streetLitVehicle} from './night-materials.js';
 
 // The source export marks opaque interior/grille textures as alpha-blended.
 // Draw these as cutouts before glass, so object sorting cannot cover windows.
@@ -52,6 +53,22 @@ function shadeCabin(shader){
   reflectedLight.directDiffuse*=shade;reflectedLight.directSpecular*=shade;}`);
 }
 const shadeKey=()=>'low-cabin-shade-v1';
+// Low cockpit: from the driver's seat the cabin fills about two thirds of the
+// screen, so there every opaque part of the car draws with a lighter
+// stand-in: a standard material (not physical) with the same colour
+// texture, roughness and sky reflections, without the normal map.
+function liteStandIn(m,side){
+ const c=new THREE.MeshStandardMaterial({name:m.name+' (Low cockpit)',color:m.color,map:m.map,alphaMap:m.alphaMap,alphaTest:m.alphaTest,emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity,
+  roughness:m.roughness,metalness:m.metalness,roughnessMap:m.roughnessMap,metalnessMap:m.metalnessMap,envMapIntensity:m.envMapIntensity,vertexColors:m.vertexColors,side,transparent:false,depthWrite:true});
+ streetLitVehicle(c);if(SHADED.test(m.name))patch(c,shadeKey(),shadeCabin);
+ return c;
+}
+// The garage repaints the car after the stand-ins are made: each time the
+// cockpit view begins they take the paint, finish and textures again.
+function syncStandIn(c,m){
+ c.color.copy(m.color);c.emissive.copy(m.emissive);c.emissiveIntensity=m.emissiveIntensity;c.roughness=m.roughness;c.metalness=m.metalness;
+ if(c.map!==m.map||c.emissiveMap!==m.emissiveMap){c.map=m.map;c.emissiveMap=m.emissiveMap;c.needsUpdate=true;}
+}
 export function lowCarMaterials(player){
  const cutouts=new Map(),sides=new Map(),cabin=[],shaded=new Set();
  player.traverse(mesh=>{
@@ -65,6 +82,17 @@ export function lowCarMaterials(player){
   }
   if(wheel||materials.some(m=>CABIN.test(m.name)))cabin.push({mesh,renderOrder:mesh.renderOrder});
  });
+ // Meshes that take the stand-ins in the Low cockpit: every mesh without
+ // glass (the cockpit rig swaps the glazing meshes' materials itself).
+ const standIns=[];
+ player.traverse(mesh=>{
+  if(!mesh.isMesh)return;const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+  if(materials.some(m=>m.transparent&&!BLENDED.test(m.name)))return;
+  let wheel=false;for(let o=mesh;o&&o!==player;o=o.parent)if(o.name==='BMW steering wheel')wheel=true;
+  standIns.push({mesh,original:mesh.material,wheel,cheap:null});
+ });
+ const cheapFor=new Map(),cheapOf=(m,wheel)=>{const side=!wheel&&CABIN.test(m.name)?THREE.FrontSide:m.side,key=m.uuid+side;
+  if(!cheapFor.has(key))cheapFor.set(key,{source:m,cheap:liteStandIn(m,side)});return cheapFor.get(key).cheap;};
  let wasLow=false,previous='';
  return (low,cockpit)=>{
   // The car moves every frame, so its inverse is refreshed before the shader reads it.
@@ -74,5 +102,11 @@ export function lowCarMaterials(player){
    for(const m of shaded){if(low)patch(m,shadeKey(),shadeCabin);else unpatch(m,shadeKey());}}
   for(const c of cabin)c.mesh.renderOrder=low&&cockpit?-1:c.renderOrder;
   for(const [m,side] of sides){const want=low&&cockpit?THREE.FrontSide:side;if(m.side!==want){m.side=want;m.needsUpdate=true;}}
+  // Built on first use (after the cutout settings above), so other presets pay nothing.
+  for(const e of standIns){
+   if(low&&cockpit){e.cheap??=Array.isArray(e.original)?e.original.map(m=>cheapOf(m,e.wheel)):cheapOf(e.original,e.wheel);e.mesh.material=e.cheap;}
+   else e.mesh.material=e.original;
+  }
+  if(low&&cockpit)for(const {source,cheap} of cheapFor.values())syncStandIn(cheap,source);
  };
 }
