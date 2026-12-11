@@ -32,7 +32,10 @@ export function rigBMW(model, player) {
   if(wheels.length!==4)throw new Error(`BMW wheel rig expected 4 wheels, found ${wheels.length}`);
   return animateWheels(wheels);
 }
-function animateWheels(wheels){
+// Wheels on hubs ({steer, spin, radius, front, x, z}): spin with the distance
+// rolled, and the fronts steer with Ackermann geometry (the inside wheel
+// turns more).
+export function animateWheels(wheels){
   const fronts=wheels.filter(w=>w.front),rears=wheels.filter(w=>!w.front);
   const wheelbase=Math.abs(fronts[0].z-rears[0].z),track=Math.abs(fronts[0].x-fronts[1].x);
   return {wheels,update(distance,steering){for(const wheel of wheels){

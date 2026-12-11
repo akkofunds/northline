@@ -1,7 +1,8 @@
-// The BMW's sound, synthesised: a straight-six (firing order harmonics, a
-// half-order growl and combustion texture through a load-dependent filter),
-// turbo whistle and blow-off, overrun crackle, tyre squeal, wind, road roar
-// and the whoosh of traffic going past.
+// The car's sound, synthesised: the engine (firing order harmonics, a
+// half-order growl and combustion texture through a load-dependent filter:
+// the M4's straight-six, the SVJ's higher, smoother V12, from the car's
+// cylinder count), turbo whistle and blow-off (the M4), overrun crackle, tyre
+// squeal, wind, road roar and the whoosh of traffic going past.
 export class CarAudio {
  constructor(){this.ctx=null;this.muted=false;this.cockpit=false;this.lastThrottle=0;this.popClock=0;this.ready=false;}
  start(){
@@ -49,7 +50,8 @@ export class CarAudio {
  update(car,{active=true,dt=1/60}={}){
   if(!this.ready)return;const t=this.ctx.currentTime,set=(p,v,k=.05)=>p.setTargetAtTime(v,t,k);
   set(this.master.gain,active&&!this.muted?.9:0,.08);if(!active)return;
-  const rpm=car.rpm,f=rpm/20,load=car.throttle,speed=Math.abs(car.u),inside=this.cockpit;
+  // Firing frequency: a four-stroke fires half its cylinders every turn.
+  const rpm=car.rpm,f=rpm/60*(car.spec?.cylinders||6)/2,load=car.throttle,speed=Math.abs(car.u),inside=this.cockpit;
   set(this.fire.frequency,f,.02);set(this.half.frequency,f/2,.02);set(this.second.frequency,f*2.01,.02);set(this.third.frequency,f*1.5,.02);
   set(this.gritFilter.frequency,f*3.2,.03);set(this.gritGain.gain,.06+load*.16,.05);
   const shifting=car.shift>0;

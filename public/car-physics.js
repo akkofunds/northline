@@ -17,7 +17,7 @@
 // (285 front, 305 rear) grip more than the stock 275/285s, and its
 // swan-neck wing adds some downforce and drag.
 export const CAR=Object.freeze({
- id:'bmw',name:'BMW M4 Competition',
+ id:'bmw',name:'BMW M4 Competition',cylinders:6,
  mass:1725,inertia:3300,wheelbase:2.857,cgToFront:1.4,cgToRear:1.457,cgHeight:.5,track:1.6,
  length:4.79,width:1.95,wheelRadius:.345,
  mu:1.2,            // peak cornering grip on dry asphalt (the widebody's wide performance tyres)
@@ -47,7 +47,7 @@ export const CAR=Object.freeze({
 // aero. Lamborghini: 0-100 km/h in 2.8 s, 0-200 km/h in 8.6 s, over
 // 350 km/h, 100-0 km/h in 30 m.
 export const AVENTADOR=Object.freeze({
- id:'aventador',name:'Lamborghini Aventador SVJ',
+ id:'aventador',name:'Lamborghini Aventador SVJ',cylinders:12,
  mass:1770,inertia:2800,wheelbase:2.7,cgToFront:1.539,cgToRear:1.161,cgHeight:.44,track:1.7,
  length:4.943,width:2.098,wheelRadius:.355,
  mu:1.32,longGrip:1.1,rearGrip:1.12,rearStiffness:1.2,
@@ -123,6 +123,15 @@ export function createCar(s=0,x=0,spec=CAR){
 }
 // What the car's speed would be at a given rpm in a gear.
 const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*Math.PI);
+// The same motion in another car (the garage swaps cars on the road): where
+// it is, its heading and velocity, in the gear that suits the speed.
+export function swapCar(car,spec){
+ const next=createCar(car.s,car.x,spec);
+ for(const k of ['psi','u','v','r','reverse'])next[k]=car[k];
+ if(!next.reverse){let g=1;while(g<spec.gears.length&&wheelRpm(next.u,spec.gears[g-1],spec)>spec.shiftUp*.9)g++;
+  next.gear=next.shiftTo=g;next.rpm=clamp(wheelRpm(next.u,spec.gears[g-1],spec),spec.idle,spec.redline);}
+ return next;
+}
 
 function gearbox(car,throttle,brake,dt){
  const C=car.spec;

@@ -11,7 +11,7 @@ function attribute(id){const a=gltf.accessors[id],view=gltf.bufferViews[a.buffer
   for(let i=0;i<a.count;i++)for(let c=0;c<components;c++)values.push(data[getter](binaryStart+(view.byteOffset||0)+(a.byteOffset||0)+i*(view.byteStride||width*components)+c*width,true));
   return a.type==='SCALAR'?values:new THREE.Float32BufferAttribute(values,components);
 }
-const nodes=gltf.nodes.map(n=>{const node=new THREE.Group();node.name=THREE.PropertyBinding.sanitizeNodeName(n.name||'');
+const nodes=gltf.nodes.map(n=>{const node=new THREE.Group();node.name=THREE.PropertyBinding.sanitizeNodeName(n.name||'');node.userData={...(n.extras||{})};
   if(n.matrix)new THREE.Matrix4().fromArray(n.matrix).decompose(node.position,node.quaternion,node.scale);
   else{node.position.fromArray(n.translation||[0,0,0]);node.quaternion.fromArray(n.rotation||[0,0,0,1]);node.scale.fromArray(n.scale||[1,1,1]);}
   if(n.mesh!==undefined)for(const p of gltf.meshes[n.mesh].primitives){const geo=new THREE.BufferGeometry();geo.setAttribute('position',attribute(p.attributes.POSITION));if(p.attributes.NORMAL!==undefined)geo.setAttribute('normal',attribute(p.attributes.NORMAL));if(p.attributes.TEXCOORD_0!==undefined)geo.setAttribute('uv',attribute(p.attributes.TEXCOORD_0));if(p.indices!==undefined)geo.setIndex(attribute(p.indices));node.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({name:gltf.materials?.[p.material]?.name||''})));}

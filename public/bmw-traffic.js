@@ -3,7 +3,7 @@ import {mergeGeometries} from './assets/BufferGeometryUtils.js';
 import {clusterGeometry,sourceGeometry} from './geometry-lod.js';
 export function bmwTrafficParts(player){
  player.updateMatrixWorld(true);const inverse=player.matrixWorld.clone().invert(),buckets=new Map();
- player.traverse(mesh=>{if(!mesh.isMesh)return;let hub=null,wheel=false;for(let o=mesh;o&&o!==player;o=o.parent){if(o.userData.wheelHub)hub=o;if(o.name==='BMW steering wheel')wheel=true;}if(wheel||/EngineA/.test(mesh.material.name))return;
+ player.traverse(mesh=>{if(!mesh.isMesh)return;let hub=null,wheel=false;for(let o=mesh;o&&o!==player;o=o.parent){if(o.userData.wheelHub)hub=o;if(o.name==='BMW steering wheel')wheel=true;}if(wheel||/EngineA|^vehicle-lamps$/.test(mesh.material.name))return;
   const center=hub?hub.position.clone():null,key=mesh.material.uuid+':'+(hub?.uuid||'body');
   const geometry=(sourceGeometry.get(mesh)||mesh.geometry).clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));if(center)geometry.translate(-center.x,-center.y,-center.z);
   for(const name of Object.keys(geometry.attributes))if(!['position','normal','uv'].includes(name))geometry.deleteAttribute(name);

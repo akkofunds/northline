@@ -1,6 +1,7 @@
 import {TOTAL_TRAFFIC} from '../public/circuit-traffic.js';
 import {TRAFFIC_CONFIG} from '../public/traffic-config.js';
 import assert from 'node:assert/strict';
+import {TOP_SPEED} from '../public/cars.js';
 import {createCircuitTraffic} from '../public/circuit-traffic.js';
 globalThis.addEventListener=()=>{};
 const {Convoy}=await import('../public/multiplayer.js');
@@ -15,4 +16,7 @@ host.tick(1101,{seed:42,x:2,distance:110,speed:0,heading:0,steer:0,score:0},crea
 // Garage paint travels with the driving state, checked on arrival.
 host.tick(1202,{seed:42,x:2,distance:120,speed:0,heading:0,steer:0,score:0,paint:'#1747B8'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').paint,'#1747b8');
 host.tick(1303,{seed:42,x:2,distance:130,speed:0,heading:0,steer:0,score:0,paint:'red;}'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').paint,null);
-console.log('PASS actual Convoy protocol: bounded packet size, all shared cars reassembled, player updates retain the shared fleet, paint checked');
+// So does the car: the SVJ at its top speed; anything unknown is the M4.
+host.tick(1404,{seed:42,x:2,distance:140,speed:97,heading:0,steer:0,score:0,car:'aventador'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').car,'aventador');assert.equal(client.players.get('host').speed,97);
+host.tick(1505,{seed:42,x:2,distance:150,speed:900,heading:0,steer:0,score:0,car:'__proto__'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').car,'bmw');assert.equal(client.players.get('host').speed,TOP_SPEED);
+console.log('PASS actual Convoy protocol: bounded packet size, all shared cars reassembled, player updates retain the shared fleet, paint and car checked');
