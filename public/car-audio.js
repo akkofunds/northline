@@ -41,6 +41,10 @@ export class CarAudio {
  }
  // Something went past close by: side -1 left, 1 right; strength 0..1.
  whoosh(side,strength){if(!this.ready)return;const t=this.ctx.currentTime,g=this.passGain.gain;this.pan.pan.setValueAtTime(Math.max(-1,Math.min(1,side*.8)),t);this.passFilter.frequency.setValueAtTime(500+strength*700,t);g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(.32*strength,t+.06);g.exponentialRampToValueAtTime(.0008,t+.55);}
+ // The indicator relay: a tick as the lamp comes on, a softer tock as it goes off.
+ tick(on){if(!this.ready||this.muted)return;const ctx=this.ctx,t=ctx.currentTime,o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();
+  o.type='square';o.frequency.value=on?1900:1500;f.type='bandpass';f.frequency.value=on?3100:2300;f.Q.value=3;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(on?.22:.14,t+.002);g.gain.exponentialRampToValueAtTime(.0005,t+.028);
+  o.connect(f).connect(g).connect(this.master);o.start(t);o.stop(t+.04);o.onended=()=>{o.disconnect();f.disconnect();g.disconnect();};}
  impact(strength){if(!this.ready)return;const t=this.ctx.currentTime,g=this.hitGain.gain;g.cancelScheduledValues(t);g.setValueAtTime(Math.min(1.2,.25+strength*.08),t);g.exponentialRampToValueAtTime(.0008,t+.35);}
  update(car,{active=true,dt=1/60}={}){
   if(!this.ready)return;const t=this.ctx.currentTime,set=(p,v,k=.05)=>p.setTargetAtTime(v,t,k);

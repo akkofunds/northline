@@ -14,7 +14,7 @@ function attribute(id){const a=gltf.accessors[id],view=gltf.bufferViews[a.buffer
 const nodes=gltf.nodes.map(n=>{const node=new THREE.Group();node.name=THREE.PropertyBinding.sanitizeNodeName(n.name||'');
   if(n.matrix)new THREE.Matrix4().fromArray(n.matrix).decompose(node.position,node.quaternion,node.scale);
   else{node.position.fromArray(n.translation||[0,0,0]);node.quaternion.fromArray(n.rotation||[0,0,0,1]);node.scale.fromArray(n.scale||[1,1,1]);}
-  if(n.mesh!==undefined)for(const p of gltf.meshes[n.mesh].primitives){const geo=new THREE.BufferGeometry();geo.setAttribute('position',attribute(p.attributes.POSITION));if(p.attributes.NORMAL!==undefined)geo.setAttribute('normal',attribute(p.attributes.NORMAL));if(p.attributes.TEXCOORD_0!==undefined)geo.setAttribute('uv',attribute(p.attributes.TEXCOORD_0));if(p.indices!==undefined)geo.setIndex(attribute(p.indices));node.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial()));}
+  if(n.mesh!==undefined)for(const p of gltf.meshes[n.mesh].primitives){const geo=new THREE.BufferGeometry();geo.setAttribute('position',attribute(p.attributes.POSITION));if(p.attributes.NORMAL!==undefined)geo.setAttribute('normal',attribute(p.attributes.NORMAL));if(p.attributes.TEXCOORD_0!==undefined)geo.setAttribute('uv',attribute(p.attributes.TEXCOORD_0));if(p.indices!==undefined)geo.setIndex(attribute(p.indices));node.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({name:gltf.materials?.[p.material]?.name||''})));}
   return node;
 });
 gltf.nodes.forEach((n,i)=>(n.children||[]).forEach(c=>nodes[i].add(nodes[c])));

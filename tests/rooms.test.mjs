@@ -17,6 +17,10 @@ rooms.state(users[2].token,{...local,race:{id:'abc123',s0:5000,length:6437,clock
 assert.deepEqual(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 2').race,{id:'abc123',s0:5000,length:6437,clock:-2,done:0});
 rooms.state(users[2].token,{...local,race:{id:'<script>',s0:5000,length:6437,clock:-2}});
 assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 2').race,null);
+// Garage paint: other drivers see it cleaned; anything but '#rrggbb' is dropped.
+rooms.state(users[3].token,{...local,paint:'#A8121A'});assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 3').paint,'#a8121a');
+rooms.state(users[3].token,{...local,paint:'url(evil)'});assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 3').paint,null);
+assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 4').paint,null,'no paint until one is sent');
 assert.equal(rooms.state('invalid',local).status,401);assert.equal(rooms.state(users[0].token,{...local,x:NaN}).status,400);
 rooms.leave(users[0].token);assert.equal(rooms.list()[0].players,19);now+=11000;assert(rooms.list().every(r=>r.players===0));assert.equal(rooms.state(users[1].token,local).status,401);
-console.log('PASS 20-player rooms, capacity, Quick Join, meet slots, packed shared traffic, race packets, validation, leave and expiry');
+console.log('PASS 20-player rooms, capacity, Quick Join, meet slots, packed shared traffic, race packets, paint, validation, leave and expiry');

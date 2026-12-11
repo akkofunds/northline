@@ -19,6 +19,7 @@
   <nav class="menu-list" aria-label="Main menu">
    <button id="start" class="primary" disabled>Loading car…</button>
    <button class="selected" data-tab="drive">Session</button>
+   <button data-tab="garage">Garage</button>
    <button data-tab="camera">Camera</button>
    <button data-tab="convoy">Multiplayer</button>
   </nav>
@@ -34,6 +35,15 @@
    <label>Time of day<select id="time-of-day"><option value="live" selected>Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
    <p class="help">Low runs without effects for older laptops. Balanced adds bloom and anti-aliasing, High sharper shadows, more of the city and the city reflected in the towers' glass, Ultra ambient occlusion and wet patches. MAX renders above screen resolution with rain-wet roads, for a fast desktop graphics card. Live time follows the real sun and moon over Chicago (US Central Time).</p>
    <p class="help keys"><kbd>T</kbd> roll race <kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> handbrake</p>
+  </section>
+  <section id="tab-garage" class="setup-panel" hidden>
+   <figure class="plate-art"><div class="plate-stage"><canvas id="plate-preview" width="512" height="256" role="img" aria-label="Your number plate"></canvas></div><figcaption><small>GARAGE</small><b>Your M4</b></figcaption></figure>
+   <label id="paint-heading">Paint <output id="paint-label">Factory teal</output></label>
+   <div id="paint-swatches" class="swatches" role="radiogroup" aria-labelledby="paint-heading"><input id="paint-custom" type="color" value="#073e3d" title="Custom colour" aria-label="Custom colour"></div>
+   <label id="finish-heading">Finish</label>
+   <div id="paint-finish" class="segmented" role="radiogroup" aria-labelledby="finish-heading"><button type="button" role="radio" data-finish="metallic">Metallic</button><button type="button" role="radio" data-finish="gloss">Gloss</button><button type="button" role="radio" data-finish="matte">Matte</button></div>
+   <div class="field-pair"><label>Number plate<input id="plate-text" maxlength="8" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Up to 8"></label><label>Plate<select id="plate-style"><option value="white">White</option><option value="black">Black</option></select></label></div>
+   <p class="help">Saved on this device. Drivers in your room or server see your paint; the plates are on your car front and back.</p>
   </section>
   <section id="tab-camera" class="setup-panel" hidden>
    <figure class="panel-art" style="--art:url(assets/ui/overpass.webp)"><figcaption><small>VIEW</small><b>Camera</b></figcaption></figure>
@@ -63,7 +73,7 @@
  <div id="race-hud" aria-live="polite" hidden></div>
  <div id="leaderboard"></div>
  <section id="dash" data-gear="P" aria-label="Speed and route map">
-  <div class="speedo"><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
+  <div class="speedo"><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
   <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span></div>
  </section>

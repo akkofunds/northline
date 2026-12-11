@@ -28,4 +28,27 @@ const shader={uniforms:{},vertexShader:THREE.ShaderLib.physical.vertexShader,fra
 assert(shader.uniforms.carInverse&&/vCabin=\(carInverse\*modelMatrix/.test(shader.vertexShader)&&/reflectedLight\.directDiffuse\*=shade/.test(shader.fragmentShader),'roof shade injected');
 set(false,true);original();assert(!Object.hasOwn(interior,'onBeforeCompile')&&!Object.hasOwn(interior,'customProgramCacheKey')&&!Object.hasOwn(grille,'onBeforeCompile'),'Balanced keeps the original shader');
 set(true,true);set(false,false);original();
-console.log('PASS Low cockpit: solid cabin drawn first with one-sided faces, roof shade instead of shadows, grille cutouts, other presets untouched and restored');
+// Low cockpit: the cabin fills about two thirds of the screen, so every opaque
+// part draws with a lighter stand-in: a standard (not physical) material with
+// the same colour texture and roughness, no normal map, still lit by the
+// street lamps and shaded by the roof. Glazing meshes are the cockpit rig's.
+{const map=new THREE.Texture(),normalMap=new THREE.Texture();
+ const dash=new THREE.MeshPhysicalMaterial({name:name('InteriorA'),map,normalMap,roughness:.68,metalness:.05,envMapIntensity:.35,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+ const glass=new THREE.MeshPhysicalMaterial({name:'glasswindshiled',transparent:true,depthWrite:false});
+ const car=new THREE.Group(),seat=new THREE.Mesh(box,dash),hood=new THREE.Mesh(box,paint.clone()),window=new THREE.Mesh(box,[glass,paint]);car.add(seat,hood,window);
+ const view=lowCarMaterials(car);
+ view(true,false);assert.equal(seat.material,dash,'outside the cockpit Low keeps the original materials');
+ view(true,true);
+ for(const mesh of [seat,hood]){const m=mesh.material;assert(m.isMeshStandardMaterial&&!m.isMeshPhysicalMaterial,'standard, not physical');assert(/\(Low cockpit\)$/.test(m.name));assert.equal(m.normalMap,null,'no normal map');
+  assert.equal(m.customProgramCacheKey().includes('street-lit-vehicle'),true,'street lamps still light it');}
+ assert.equal(seat.material.map,map,'same colour texture');assert.equal(seat.material.roughness,.68);assert.equal(seat.material.envMapIntensity,.35);assert.equal(seat.material.side,THREE.FrontSide,'cabin faces one side');
+ assert(seat.material.customProgramCacheKey().includes('low-cabin-shade'),'roof shade kept');assert(!hood.material.customProgramCacheKey().includes('low-cabin-shade'),'paint keeps the sun');
+ assert.deepEqual(window.material,[glass,paint],'glazing meshes are left to the cockpit rig');
+ // The street lamps: on Low the two either side of each point (not three), none while they are off.
+ const lit={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};seat.material.onBeforeCompile(lit);
+ assert(/#define LAMP_PICK \(quality<\.5\?0\.:\.5\)/.test(lit.fragmentShader)&&/if\(i<0&&quality<\.5\)continue;/.test(lit.fragmentShader),'Low lights each point from the two lamps either side');
+ assert(/if\(lampPower<=0\.\)return;/.test(lit.fragmentShader)&&/streetLighting\(reflectedLight,material/.test(lit.fragmentShader),'no lamp work while the lamps are off');
+ assert(lit.uniforms.quality&&lit.uniforms.lampPower&&lit.uniforms.carRoad,'lamp uniforms bound');
+ view(true,false);assert.equal(seat.material,dash);assert.equal(hood.material.isMeshPhysicalMaterial,true);
+ view(true,true);const again=seat.material;view(false,false);assert.equal(seat.material,dash,'other presets restore the originals');view(true,true);assert.equal(seat.material,again,'stand-ins are built once');}
+console.log('PASS Low cockpit: solid cabin drawn first with one-sided faces, roof shade instead of shadows, grille cutouts, lighter standard materials from the seat, other presets untouched and restored');

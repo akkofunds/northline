@@ -80,3 +80,30 @@ test('a tower fills its lot and keeps believable storeys', ()=>{
  }
  assert.equal(used.size,TOWER_MODELS.length,'every design is used');
 });
+
+test('the glass, grown by each design\'s joint, closes the joints without overlapping', ()=>{
+ const buf=fs.readFileSync(new URL('../public/assets/skyscrapers.glb',import.meta.url));
+ let off=12,json=null,bin=null;
+ while(off<buf.readUInt32LE(8)){const len=buf.readUInt32LE(off),type=buf.readUInt32LE(off+4),chunk=buf.subarray(off+8,off+8+len);off+=8+len;if(type===0x4e4f534a)json=JSON.parse(chunk.toString('utf8'));else bin=chunk;}
+ const read=i=>{const a=json.accessors[i],v=json.bufferViews[a.bufferView],n={VEC2:2,VEC3:3,VEC4:4}[a.type],stride=v.byteStride||n*4,start=bin.byteOffset+(v.byteOffset||0)+(a.byteOffset||0),dv=new DataView(bin.buffer),out=[];
+  for(let k=0;k<a.count;k++){const row=[];for(let c=0;c<n;c++)row.push(dv.getFloat32(start+k*stride+c*4,true));out.push(row);}return out;};
+ json.meshes.forEach((mesh,type)=>{
+  const g=mesh.primitives.find(p=>json.materials[p.material].name==='glass'),P=read(g.attributes.POSITION),N=read(g.attributes.NORMAL),pane=read(g.attributes._PANE);
+  // Each pane's extent along the facade (the tangent the shader grows it along) and up.
+  const panes=new Map();P.forEach((p,k)=>{const key=pane[k][2]+':'+pane[k][3];if(!panes.has(key))panes.set(key,[]);panes.get(key).push(k);});
+  const rec=[...panes.values()].map(ks=>{const n=N[ks[0]],t=ks.map(k=>P[k][0]*-n[2]+P[k][2]*n[0]),y=ks.map(k=>P[k][1]);
+   // The pane's own across-coordinate grows with its u, as the shader assumes.
+   const lo=ks.find(k=>pane[k][0]<.5),hi=ks.find(k=>pane[k][0]>.5);assert.ok(P[hi][0]*-n[2]+P[hi][2]*n[0]>P[lo][0]*-n[2]+P[lo][2]*n[0]);
+   return {face:n.map(v=>Math.round(v*100)).join()+':'+Math.round((P[ks[0]][0]*n[0]+P[ks[0]][2]*n[2])*100),t0:Math.min(...t),t1:Math.max(...t),y0:Math.min(...y),y1:Math.max(...y)};});
+  const across=[],up=[];
+  for(const a of rec)for(const b of rec){if(a===b||a.face!==b.face)continue;
+   if(Math.abs(a.y0-b.y0)<1e-3&&b.t0>a.t1-1e-4&&b.t0-a.t1<.2)across.push(b.t0-a.t1);
+   if(Math.abs(a.t0-b.t0)<1e-3&&b.y0>a.y1-1e-4&&b.y0-a.y1<.3)up.push(b.y0-a.y1);}
+  const [jx,jy]=TOWER_MODELS[type].joint;
+  for(const [gaps,j,dir] of [[across,jx,'across'],[up,jy,'up']]){
+   if(!gaps.length){assert.equal(j,0,`tower ${type}: no joints ${dir}`);continue;}
+   const narrowest=Math.min(...gaps);
+   assert.ok(2*j<=narrowest+1e-4,`tower ${type}: panes overlap ${dir}`);assert.ok(2*j>=narrowest-1e-3,`tower ${type}: joints left open ${dir}`);
+  }
+ });
+});

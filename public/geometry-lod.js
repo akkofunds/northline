@@ -34,6 +34,11 @@ export const sourceGeometry=new WeakMap();
 // tyres, brake discs, the axle assemblies and the cabin.
 const HEAVY=/Material\.002|InteriorA|Coloured_|^(main|disk\.001|Material\.001|metalblack|sidetyre)$/;
 const SEEN_FROM_SEAT=/Interior|Glass|glass|Coloured_|Carbon|phong2|Grille|^dark$|PaintTNR/;
+// Never seen from the driver's seat, even at the widest field of view (they
+// change no pixel of the cockpit view): the wheels and brakes, the lamps'
+// insides and the tail lamps, the exhausts, a few grilles and the number
+// plate. Hidden in the Low cockpit.
+const UNSEEN_FROM_SEAT=/^(main|disk\.001|sidetyre|Material\.001|metalblack|Material\.002|Material|Base_Material1|red_glass|wmit_red|emit)$|(LightA|ManufacturerPlateA|GrilleNoAlpha[56]A)_/;
 export function prepareCarLOD(player){
  const entries=[];player.updateMatrixWorld(true);
  const playerScale=player.getWorldScale(new THREE.Vector3()).x||1;
@@ -46,9 +51,9 @@ export function prepareCarLOD(player){
   // seals, the screen and the bonnet. Outside, small badges and hidden
   // interior detail do not need hundreds of thousands of triangles.
   const tags=mesh.material?.name||'',cabin=SEEN_FROM_SEAT.test(tags);
-  const engine=/EngineA/.test(tags),heavy=HEAVY.test(tags),scale=mesh.getWorldScale(new THREE.Vector3()).x/playerScale||1;
+  const engine=/EngineA/.test(tags),heavy=HEAVY.test(tags),unseen=UNSEEN_FROM_SEAT.test(tags),scale=mesh.getWorldScale(new THREE.Vector3()).x/playerScale||1;
   sourceGeometry.set(mesh,full);
-  entries.push({mesh,full,reduced:null,cabin,engine,heavy,scale,visible:mesh.visible});
+  entries.push({mesh,full,reduced:null,cabin,engine,unseen,heavy,scale,visible:mesh.visible});
  });
  // Built on first use, so presets that never need it pay nothing at load.
  const reduce=e=>{const g=e.full;g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3());
@@ -56,5 +61,5 @@ export function prepareCarLOD(player){
  let previous='';return (low,cockpit)=>{const key=low+':'+cockpit;if(key===previous)return;previous=key;for(const e of entries){const use=low&&!(cockpit&&e.cabin);if(use)e.reduced??=reduce(e);e.mesh.geometry=use?e.reduced:e.full;
   // The engine bay is closed in by the bonnet, so it cannot be seen from the
   // cockpit either: skip it on Low.
-  if(e.engine)e.mesh.visible=e.visible&&!low;}};
+  if(e.engine)e.mesh.visible=e.visible&&!low;else if(e.unseen)e.mesh.visible=e.visible&&!(low&&cockpit);}};
 }
