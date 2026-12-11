@@ -138,14 +138,26 @@ const VEHICLE_VERTEX=`{
  fw=normalize(vec3(fw.x,0.,fw.z)+vec3(0.,0.,1e-6));vec3 rt=normalize(cross(fw,vec3(0.,1.,0.)));vec3 d=wp.xyz-origin;
  vRoad=vec4(road.x+dot(d,rt),road.y+dot(d,fw),road.z+d.y,road.w);vFwd=fw;vRight=rt;vWorld=wp.xyz;
 }`;
+// The sun's glint off paint, chrome and glass, capped a little over white.
+// Uncapped, the reflection of the sun (and of its disc in the sky map) came
+// out at tens to hundreds of times white, and the bloom spread each glint
+// into a haze over the whole side of the car.
+export const GLINT_CAP=1.6;
+const GLINT_FRAGMENT=`
+ reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(${GLINT_CAP.toFixed(2)}));
+ reflectedLight.indirectSpecular=min(reflectedLight.indirectSpecular,vec3(${GLINT_CAP.toFixed(2)}));
+ #ifdef USE_CLEARCOAT
+ clearcoatSpecularDirect=min(clearcoatSpecularDirect,vec3(${GLINT_CAP.toFixed(2)}));
+ clearcoatSpecularIndirect=min(clearcoatSpecularIndirect,vec3(${GLINT_CAP.toFixed(2)}));
+ #endif`;
 export function streetLitVehicle(material){
  if(!material?.isMeshStandardMaterial)return material;
- return patch(material,'street-lit-vehicle',shader=>{
+ return patch(material,'street-lit-vehicle-v2',shader=>{
   Object.assign(shader.uniforms,nightUniforms,carLighting);
   shader.vertexShader=VEHICLE_VERTEX_HEAD+'\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n'+VEHICLE_VERTEX);
   shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+shader.fragmentShader
    .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LIT_FRAGMENT_PARS)
-   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);');
+   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);'+GLINT_FRAGMENT);
  });
 }
 

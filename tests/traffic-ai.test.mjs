@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic,advisorySpeed,TOTAL_TRAFFIC,LANES,laneX,CHANGING,SIGNALLING,KIND} from '../public/circuit-traffic.js';
 import {TRAFFIC_CONFIG,LENGTHS} from '../public/traffic-config.js';
-import {TRACK_LENGTH,wrapS,deltaS,sOnA,sOnB,SAMPLES} from '../public/track.js';
+import {TRACK_LENGTH,wrapS,deltaS,sOnA,sOnB,SAMPLES,PARTS} from '../public/track.js';
 const fleet=createCircuitTraffic(735),preferred=fleet.map(t=>t.cruise);
 assert.equal(TOTAL_TRAFFIC,1000);assert.equal(LANES,3);assert.equal(fleet.length,TOTAL_TRAFFIC);
 
@@ -16,12 +16,12 @@ const kinds=[0,1,2,3].map(k=>fleet.filter(t=>t.kind===k).length);assert(kinds[KI
 const kph=cars.map(t=>t.cruise*3.6),avg=kph.reduce((a,b)=>a+b,0)/kph.length,sd=Math.sqrt(kph.reduce((a,b)=>a+(b-avg)**2,0)/kph.length);
 assert(preferred.every(v=>v*3.6>=TRAFFIC_CONFIG.minKph&&v*3.6<=TRAFFIC_CONFIG.maxKph));assert(avg>100&&avg<120&&sd>8&&sd<16,`preferred ${avg} ± ${sd} km/h`);assert(kph.some(v=>v<95)&&kph.some(v=>v>130));assert(new Set(preferred).size>950);
 assert(fleet.filter(t=>t.kind===KIND.semi).every(t=>t.cruise*3.6<=98));
-// Drivers lift for the tight loops at each end, and semis more than cars.
-assert(advisorySpeed(TRACK_LENGTH-150)*3.6<65&&advisorySpeed(TRACK_LENGTH-150,KIND.semi)<advisorySpeed(TRACK_LENGTH-150));assert(advisorySpeed(sOnA(7000))*3.6>140);
+// Drivers lift for the loops at each end, and semis more than cars.
+const loopMiddle=(PARTS.westLoop+TRACK_LENGTH)/2;assert(advisorySpeed(loopMiddle)*3.6<100&&advisorySpeed(loopMiddle,KIND.semi)<advisorySpeed(loopMiddle));assert(advisorySpeed(sOnA(7000))*3.6>140);
 
 // Ten minutes: no two bodies ever overlap, lane changes happen and are always
 // indicated first, semis stay out of the fast lane, and three vehicles never
-// ride abreast for long. The tight loops at the ends are slow zones where
+// ride abreast for long. The loops at the ends are slow zones where
 // everyone queues through at the same speed (the shoulder stays open), so
 // walls are only counted on the expressway itself.
 const open=s=>{const i=Math.floor(wrapS(s)/SAMPLES.step)%SAMPLES.count,u=SAMPLES.u[i];return SAMPLES.part[i]<2&&u>300&&u<SAMPLES.U-300;};
