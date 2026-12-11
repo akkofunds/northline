@@ -14,10 +14,11 @@ c=createCar();c.u=25;c.gear=4;run(c,()=>({throttle:.35,steer:1}),(c,t)=>t>5,(s,o
 for(const [assists,kmh,most] of [[undefined,216,.1],[undefined,260,.12],['off',216,.25]]){c=createCar();c.u=kmh/3.6;c.gear=7;let worst=0;
  run(c,{throttle:.5,steer:1,assists},(car,t)=>{worst=Math.max(worst,Math.abs(Math.atan2(car.v,car.u)));return t>3;});
  assert(worst<most,`held lock at ${kmh} km/h, assists ${assists||'on'}: slip ${(worst*57.3).toFixed(1)}°`);if(!assists)assert(c.psi>.45,'keeps turning: '+(c.psi*57.3).toFixed(0)+'° in 3 s');}
-// A fast sweeper well inside the grip (140 km/h round a 250 m radius, 0.6 g),
-// with the driver holding the lane: no intervention.
-c=createCar();c.u=38.9;c.gear=5;let dsc=0;run(c,car=>({throttle:Math.max(0,Math.min(1,(38.9-car.u)*.5+.3)),steer:Math.max(-1,Math.min(1,.55-car.x*.1-car.psi*3))}),(car,t)=>{if(car.esc)dsc++;return t>6;},(s,o)=>{o.k=1/250;o.g=0;o.b=0;o.vc=0;});
-assert(Math.abs(c.x)<1&&Math.abs(c.ay)/9.81>.5,'holds the lane round the bend');assert.equal(dsc,0,'stability control stays out of a normal fast bend');
+// A fast sweeper well inside the grip (140 km/h round a 250 m radius, 0.6 g,
+// eased in over 110 m like the loop's bends) with the wheel left straight:
+// the car follows the road and holds its lane, without stability control.
+c=createCar();c.u=38.9;c.gear=5;let dsc=0,wide=0;run(c,car=>({throttle:Math.max(0,Math.min(1,(38.9-car.u)*.5+.3)),steer:0}),(car,t)=>{if(car.esc)dsc++;wide=Math.max(wide,Math.abs(car.x));return t>8;},(s,o)=>{o.k=Math.min(1,Math.max(0,s/110))/250;o.g=0;o.b=0;o.vc=0;});
+assert(wide<.6&&Math.abs(c.ay)/9.81>.5,'hands off, the car holds its lane round the bend: '+wide.toFixed(2)+' m');assert.equal(dsc,0,'stability control stays out of a normal fast bend');
 // The body moves on its springs: nose dives under braking, rolls out of a bend.
 c=createCar();c.u=30;c.gear=5;run(c,{brake:1},(c,t)=>t>.4);assert(c.pitch>.01,'nose dives');
 c=createCar();c.u=25;c.gear=4;run(c,{steer:1,throttle:.3},(c,t)=>t>1);assert(c.ay>3&&c.roll>.01,'turning right rolls the body left (outward)');
@@ -45,19 +46,34 @@ for(const kmh of [100,220]){const v0=kmh/3.6;c=createCar();c.u=v0;c.gear=7;run(c
 // car moves over, ends up pointing straight and does not weave; the wheel
 // never chatters from one step to the next.
 {const v0=200/3.6;c=createCar();c.u=v0;c.gear=7;let swings=0,last=0,prev=0,prevD=0,chatter=0,step=0,lastTurn=-9;
- run(c,(car,t)=>hold(car,v0,t<.2?1:t>.5&&t<.7?-1:0),(car,t)=>{step++;const d=car.steer-prev;if(Math.abs(d)>1e-6&&Math.abs(prevD)>1e-6&&Math.sign(d)!==Math.sign(prevD)){if(step-lastTurn<=2)chatter++;lastTurn=step;}prevD=d;prev=car.steer;
-  if(t>.8&&Math.abs(car.r)>.004){const sg=Math.sign(car.r);if(last&&sg!==last)swings++;last=sg;}return t>4;});
- assert(c.x>1&&c.x<3,'a lane change moves the car over: '+c.x.toFixed(2)+' m');assert(swings<=1,'without weaving: '+swings+' swings');
+ run(c,(car,t)=>hold(car,v0,t<.25?1:t>.85&&t<1.1?-1:0),(car,t)=>{step++;const d=car.steer-prev;if(Math.abs(d)>1e-6&&Math.abs(prevD)>1e-6&&Math.sign(d)!==Math.sign(prevD)){if(step-lastTurn<=2)chatter++;lastTurn=step;}prevD=d;prev=car.steer;
+  if(t>1.2&&Math.abs(car.r)>.004){const sg=Math.sign(car.r);if(last&&sg!==last)swings++;last=sg;}return t>4;});
+ assert(c.x>1&&c.x<3,'a lane change moves the car over: '+c.x.toFixed(2)+' m');assert.equal(swings,0,'without weaving: '+swings+' swings');
  assert(Math.abs(c.psi)<.01&&Math.abs(c.r)<.002,'and ends pointing straight: '+(c.psi*57.3).toFixed(2)+'°');assert(chatter<=3,'the wheel does not chatter: '+chatter+' step-to-step reversals');}
+// Let go and the car stops turning where it points: after a tap at 110 to
+// 260 km/h the turn it started runs on for a moment (the car's own inertia)
+// but never swings back, a short tap is a fine correction (under 0.5 m/s
+// sideways) and a longer one turns it several times further, the car
+// answering within a few hundredths of a second.
+for(const kmh of [110,160,210,260]){const v0=kmh/3.6;const turned=[];
+ for(const tap of [.05,.2]){c=createCar();c.u=v0;c.gear=7;let atRelease=0,most=0,moving=0;
+  run(c,(car,t)=>hold(car,v0,t<tap?1:0),(car,t)=>{if(t<=tap)atRelease=car.psi;most=Math.max(most,car.psi);if(!moving&&Math.abs(car.ay)>.3)moving=t;return t>2;});
+  assert(moving>0&&moving<.05,`${kmh} km/h: the car answers a ${tap} s tap in ${(moving*1000).toFixed(0)} ms`);
+  assert(most-c.psi<.05/57.3,`${kmh} km/h: no swing back after a ${tap} s tap (${((most-c.psi)*57.3).toFixed(3)}°)`);
+  assert(Math.abs(c.r)<.001,`${kmh} km/h: the car stops turning after a ${tap} s tap`);
+  if(tap===.2)assert(c.psi<atRelease*1.8,`${kmh} km/h: a 0.2 s tap runs on from ${(atRelease*57.3).toFixed(2)}° to ${(c.psi*57.3).toFixed(2)}°`);
+  turned.push(c.psi*57.3);}
+ const drift=v0*Math.sin(turned[0]/57.3);assert(drift<.5&&turned[1]>turned[0]*4,`${kmh} km/h: a 0.05 s tap turns the car ${turned[0].toFixed(2)}° (${drift.toFixed(2)} m/s sideways), a 0.2 s tap ${turned[1].toFixed(2)}°`);}
 // Bends on the keys alone, with human timing: every 0.1 s the driver looks
-// where the car is heading 45 m on, holds the key if that is inside the
-// line and lets go if not, and acts 0.15 s later. The downtown bend (230 m
-// radius, eased in over 110 m like the loop's) at 160 km/h (0.88 g) and
-// 170 km/h (0.99 g, near the limit), and the end loop (82 m) at 100 km/h:
-// the car stays within a few metres of the line, without stability control.
-for(const [kmh,radius,most] of [[160,230,4],[170,230,6],[100,82,4]]){const v0=kmh/3.6;c=createCar();c.u=v0;c.gear=6;let worst=0,esc=0,key=0;const plan=[];
+// where the car is heading 45 m on, steers toward the line if that is more
+// than 0.4 m off it and lets go if not, and acts 0.15 s later. The downtown
+// bend (230 m radius, eased in over 110 m like the loop's) at 160 km/h
+// (0.88 g) and 170 km/h (0.99 g, near the limit), and the end loop (82 m) at
+// 100 km/h: the car stays within a couple of metres of the line, without
+// stability control.
+for(const [kmh,radius,most] of [[160,230,2],[170,230,2],[100,82,2]]){const v0=kmh/3.6;c=createCar();c.u=v0;c.gear=6;let worst=0,esc=0,key=0;const plan=[];
  const bend=(s,o)=>{o.k=Math.min(1,Math.max(0,s/110))/radius;o.g=0;o.b=0;o.vc=0;};
- run(c,(car,t)=>{if(Math.round(t/dt)%24===0)plan.push([t+.15,car.x+(car.psi+Math.atan2(car.v,car.u))*45<0?1:0]);while(plan.length&&plan[0][0]<=t)key=plan.shift()[1];return hold(car,v0,key);},
+ run(c,(car,t)=>{if(Math.round(t/dt)%24===0){const ahead=car.x+(car.psi+Math.atan2(car.v,car.u))*45;plan.push([t+.15,ahead<-.4?1:ahead>.4?-1:0]);}while(plan.length&&plan[0][0]<=t)key=plan.shift()[1];return hold(car,v0,key);},
   (car,t)=>{if(car.s>110+v0)worst=Math.max(worst,Math.abs(car.x));if(car.esc)esc+=dt;return t>10;},bend);
  if(process.env.SHOW_BENDS)console.log(`  ${kmh} km/h, ${radius} m: worst ${worst.toFixed(2)} m, stability control ${esc.toFixed(2)} s`);assert(worst<most,`keys alone round a ${radius} m bend at ${kmh} km/h: worst ${worst.toFixed(2)} m off the line`);assert(esc<.05,`no stability control in the bend: ${esc.toFixed(2)} s`);}
-console.log(`PASS M4 physics: 0-100 ${t100.toFixed(2)} s, 0-200 ${t200.toFixed(1)} s, 290 km/h limiter, 100-0 in ~32 m, ~1.1 g grip, steering on the edge of the grip without darting or weaving, lane changes and a bend on the keys alone, stability control, pitch and roll, grades, reverse, walls and contact`);
+console.log(`PASS M4 physics: 0-100 ${t100.toFixed(2)} s, 0-200 ${t200.toFixed(1)} s, 290 km/h limiter, 100-0 in ~32 m, ~1.1 g grip, steering on the edge of the grip without darting or weaving, taps that stop where they point with no swing back, the road followed hands off, lane changes and bends on the keys alone, stability control, pitch and roll, grades, reverse, walls and contact`);

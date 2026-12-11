@@ -148,7 +148,7 @@ function daylight(){
 function start(sharedSeed,slot=0){
  if(!modelReady||!trafficReady)return;audio.start();useWorld(Number.isInteger(sharedSeed)?sharedSeed:(convoy.code?driveWorld.seed:SEED));
  const spawn=meetSpawn(slot);car=createCar(spawn.distance,spawn.x);lastS=car.s;recoveryGrace=2;stuckTime=0;run.reset();race.cancel();
- orbit.yaw=0;orbit.pitch=.16;orbit.distance=6.4;started=true;paused=false;editing=false;score=0;combo=1;comboTimer=0;invincible=0;travelled=0;passStates.clear();chaseInit=false;
+ orbit.yaw=0;orbit.pitch=CHASE.pitch;orbit.distance=CHASE.distance;started=true;paused=false;editing=false;score=0;combo=1;comboTimer=0;invincible=0;travelled=0;passStates.clear();chaseInit=false;
  cam=Number($('view').value);document.body.classList.add('playing');$('pause-panel').hidden=true;$('start').textContent='Drive';Object.keys(keys).forEach(k=>keys[k]=false);
  notice('Northline meet · drive out onto the expressway',3);
 }
@@ -160,7 +160,7 @@ function recover(){
  if(!started||paused)return;let best=1,room=-1;
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:0,u:0,v:0,r:0,steer:0,hand:0,handAvg:0,yawAcc:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,attitude:0,hold:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
 function toggleRace(){if(!started||paused)return;race.toggle(car,{traffic:convoy.snapshot&&!convoy.isHost?visible:fleet,players:raceOthers()});}
@@ -170,7 +170,13 @@ $('sound').onclick=()=>{audio.muted=!audio.muted;$('sound').textContent=audio.mu
 $('race-start').onclick=()=>{resume();toggleRace();};$('touch-race').onclick=toggleRace;
 
 // ---------------------------------------------------------------- input
-const orbit={yaw:0,pitch:.16,distance:6.4,dragging:false,lastX:0,lastY:0,lastLook:0};
+// The chase cam: a sim racer's, low and close behind the car. The orbit
+// (elevation, rad) and distance (m) put the camera 2 m up and 5.9 m back;
+// it follows the car's heading at follow (1/s) and looks at a point aimUp
+// (m) above the road and ahead (m) past the car, about 5 degrees down; the
+// field of view is the setting plus fov, widening by up to widen at speed.
+const CHASE={pitch:.24,distance:6.1,follow:16,aimUp:1.05,ahead:5,fov:2,widen:5};
+const orbit={yaw:0,pitch:CHASE.pitch,distance:CHASE.distance,dragging:false,lastX:0,lastY:0,lastLook:0};
 const canvas=renderer.domElement;canvas.style.touchAction='none';
 canvas.addEventListener('pointerdown',e=>{if(!started||paused||editing)return;if(cam!==2){cam=2;$('view').value='2';}orbit.dragging=true;orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();canvas.setPointerCapture(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{if(!orbit.dragging)return;orbit.yaw-=(e.clientX-orbit.lastX)*.006;orbit.pitch=clamp(orbit.pitch+(e.clientY-orbit.lastY)*.004,.04,1.05);orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();});
@@ -206,7 +212,7 @@ refreshServers();
 $('host').onclick=()=>convoy.open(true,'',$('driver-name').value);$('join').onclick=()=>convoy.open(false,$('room-code').value,$('driver-name').value);$('leave').onclick=()=>convoy.leave();
 addEventListener('keydown',e=>{
  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;
- const k=e.key.toLowerCase();if(e.key==='Escape'){if(editing)resume();else pause();}if(k==='c')cycleCamera();if(k==='z'||k==='x')indicate(k==='z'?-1:1);if(k==='m')routeMap.toggle();if(k==='v'){orbit.yaw=0;orbit.pitch=.16;}if(k==='r'&&started)start();if(k==='b')recover();if(k==='t')toggleRace();
+ const k=e.key.toLowerCase();if(e.key==='Escape'){if(editing)resume();else pause();}if(k==='c')cycleCamera();if(k==='z'||k==='x')indicate(k==='z'?-1:1);if(k==='m')routeMap.toggle();if(k==='v'){orbit.yaw=0;orbit.pitch=CHASE.pitch;orbit.distance=CHASE.distance;}if(k==='r'&&started)start();if(k==='b')recover();if(k==='t')toggleRace();
 });
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 // Indicators: Z left, X right (LB and RB on a gamepad, or the dash arrows);
@@ -235,13 +241,13 @@ function road(s,out){frame(s,RF);out.k=RF.k;out.g=RF.g;out.b=RF.b;frame(s+2.5,RB
 const BASIS={f:[0,0,0],r:[0,0,0],u:[0,0,0]},POS={},carFwd=new THREE.Vector3(0,0,-1),carUp=new THREE.Vector3(0,1,0),carPos=new THREE.Vector3();
 // The car in the world: the deck under it, turned by its heading; the body
 // on its springs.
-function placeCar(){
- basis(car.s,BASIS);deckPoint(car.s,car.x,0,POS);const f=BASIS.f,r=BASIS.r,u=BASIS.u,c=Math.cos(car.psi),s=Math.sin(car.psi);
+function placeCar(p=car){
+ basis(p.s,BASIS);deckPoint(p.s,p.x,0,POS);const f=BASIS.f,r=BASIS.r,u=BASIS.u,c=Math.cos(p.psi),s=Math.sin(p.psi);
  const fx=f[0]*c+r[0]*s,fy=f[1]*c+r[1]*s,fz=f[2]*c+r[2]*s,rx=r[0]*c-f[0]*s,ry=r[1]*c-f[1]*s,rz=r[2]*c-f[2]*s;
  player.matrix.set(rx,u[0],-fx,POS.x,ry,u[1],-fy,POS.y,rz,u[2],-fz,POS.z,0,0,0,1);player.matrixWorldNeedsUpdate=true;
  carFwd.set(fx,fy,fz);carUp.set(u[0],u[1],u[2]);carPos.set(POS.x,POS.y,POS.z);
- body.rotation.set(-car.pitch,0,car.roll);pivot.copy(PIVOT).applyEuler(body.rotation);body.position.copy(PIVOT).sub(pivot);
- const mode=car.x>EDGE.right+.5?MODE.parking:MODE.open;carLighting.carRoad.value.set(car.x,car.s,0,mode);carLighting.carFwd.value.copy(carFwd);carLighting.carOrigin.value.copy(carPos);
+ body.rotation.set(-p.pitch,0,p.roll);pivot.copy(PIVOT).applyEuler(body.rotation);body.position.copy(PIVOT).sub(pivot);
+ const mode=p.x>EDGE.right+.5?MODE.parking:MODE.open;carLighting.carRoad.value.set(p.x,p.s,0,mode);carLighting.carFwd.value.copy(carFwd);carLighting.carOrigin.value.copy(carPos);
 }
 
 // ---------------------------------------------------------------- traffic
@@ -285,25 +291,37 @@ function scorePasses(dt){
 function crash(){if(combo>1)notice('Crashed · combo lost',1.6);combo=1;comboTimer=0;invincible=1.5;}
 
 // ---------------------------------------------------------------- physics
-const STEP=1/240;let accumulator=0;
+// The car is stepped at 240 Hz and drawn between its last two steps, so it
+// moves smoothly at any frame rate and the camera locked to it never
+// stutters.
+const STEP=1/240;let accumulator=0;const before={s:0,x:0,psi:0,pitch:0,roll:0},drawn={s:0,x:0,psi:0,pitch:0,roll:0};
+const keepPose=(to,from)=>{to.s=from.s;to.x=from.x;to.psi=from.psi;to.pitch=from.pitch;to.roll=from.roll;return to;};
 function physics(dt,input){
  accumulator+=dt;let steps=0;const contacts=[];
  while(accumulator>=STEP&&steps<24){
-  stepCar(car,input,STEP,road);car.s=wrapS(car.s);const b=bounds(car.s,BOUND);for(const c of resolveBarriers(car,b.left,b.right))if(c.impact>0)contacts.push(c);
+  keepPose(before,car);stepCar(car,input,STEP,road);car.s=wrapS(car.s);const b=bounds(car.s,BOUND);for(const c of resolveBarriers(car,b.left,b.right))if(c.impact>0)contacts.push(c);
   accumulator-=STEP;steps++;
  }
  if(steps>=24)accumulator=0;
  return contacts;
 }
+// Where to draw the car: the share of a step since the last one, between
+// that step and the one before (straight to the car after a jump).
+function drawnPose(live){
+ const a=accumulator/STEP,ds=deltaS(car.s,before.s);
+ if(!live||Math.abs(ds)>8||Math.abs(car.x-before.x)>3)return keepPose(drawn,car);
+ drawn.s=wrapS(before.s+ds*a);drawn.x=before.x+(car.x-before.x)*a;drawn.psi=before.psi+Math.atan2(Math.sin(car.psi-before.psi),Math.cos(car.psi-before.psi))*a;
+ drawn.pitch=before.pitch+(car.pitch-before.pitch)*a;drawn.roll=before.roll+(car.roll-before.roll)*a;return drawn;
+}
 
 // ---------------------------------------------------------------- camera
-const eye=new THREE.Vector3(),aim=new THREE.Vector3(),chasePos=new THREE.Vector3(),tmp=new THREE.Vector3(),dir=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false;const chaseDir=new THREE.Vector3(0,0,-1);
+const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false;const chaseDir=new THREE.Vector3(0,0,-1);
 function updateCamera(dt,time){
  const motion=Number($('motion').value)/100,baseFov=Number($('fov').value),speed=Math.abs(car.u),inCar=started&&!editing&&cam===0;
  carLOD?.(quality.lowCar,inCar);carLow?.(quality.lowCar,inCar);document.body.classList.toggle('cockpit',inCar);cabinRig?.setView(inCar,quality.lowCar);
  if(!started||editing){
   // Menu: a slow orbit round the car at the meet.
-  const a=time*.1;camera.position.copy(carPos).add(tmp.set(Math.sin(a)*7.2,1.9,Math.cos(a)*7.2));camera.up.set(0,1,0);camera.lookAt(carPos.x,carPos.y+.8,carPos.z);camera.fov=50;camera.near=.1;camera.updateProjectionMatrix();chaseInit=false;return;
+  post.speedBlur(0);const a=time*.1;camera.position.copy(carPos).add(tmp.set(Math.sin(a)*7.2,1.9,Math.cos(a)*7.2));camera.up.set(0,1,0);camera.lookAt(carPos.x,carPos.y+.8,carPos.z);camera.fov=50;camera.near=.1;camera.updateProjectionMatrix();chaseInit=false;return;
  }
  body.updateMatrixWorld(true);
  if(cam===0||cam===1){
@@ -315,19 +333,23 @@ function updateCamera(dt,time){
   if(speed>20){const buzz=Math.min(1,(speed-20)/60)*motion;camera.rotateX(Math.sin(time*43)*.0007*buzz);camera.rotateZ(Math.sin(time*37+1)*.0006*buzz);}
   camera.near=cam===0?.035:.08;camera.fov=THREE.MathUtils.damp(camera.fov,cam===0?Math.max(62,baseFov):baseFov+4,6,dt);
  }else{
-  // Chase: behind the direction the car is travelling, lagging into the
-  // corners, a little further back and lower as the speed builds.
-  dir.copy(carFwd);if(speed>3)dir.applyAxisAngle(carUp,-Math.atan2(car.v,Math.max(3,car.u))*.6);
-  if(!chaseInit){chaseDir.copy(dir);chaseInit=true;camera.position.copy(carPos).addScaledVector(dir,-orbit.distance).addScaledVector(carUp,2);}
-  chaseDir.lerp(dir,1-Math.exp(-dt*(3.5+speed*.04))).normalize();
-  const dist=orbit.distance*(1+Math.min(speed,80)*.0016),h=Math.sin(orbit.pitch)*dist+.55,back=Math.cos(orbit.pitch)*dist;
-  tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw);chasePos.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
+  // Chase: locked to the car's heading with only a few hundredths of a
+  // second of give, so the car stays square on screen and the road swings
+  // the moment the car turns; it keeps its place as the speed builds. Looking
+  // round (drag) aims nearer the car the higher the camera goes.
+  if(!chaseInit){chaseDir.copy(carFwd);chaseInit=true;}
+  chaseDir.lerp(carFwd,1-Math.exp(-dt*CHASE.follow)).normalize();
+  const h=Math.sin(orbit.pitch)*orbit.distance+.55,back=Math.cos(orbit.pitch)*orbit.distance,ahead=CHASE.ahead*clamp(1-(orbit.pitch-CHASE.pitch)*2,0,1);
+  tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw);camera.position.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
   if(!orbit.dragging&&performance.now()-orbit.lastLook>2600)orbit.yaw*=Math.exp(-dt*1.6);
-  camera.position.lerp(chasePos,1-Math.exp(-dt*14));aim.copy(carPos).addScaledVector(carUp,1.05).addScaledVector(chaseDir,1.5);
+  aim.copy(carPos).addScaledVector(carUp,CHASE.aimUp).addScaledVector(tmp,ahead);
   camera.up.copy(carUp).lerp(tmp.set(0,1,0),.6).normalize();camera.lookAt(aim);camera.near=.1;
-  camera.fov=THREE.MathUtils.damp(camera.fov,baseFov+Math.min(10,speed*.11),5,dt);
+  camera.fov=THREE.MathUtils.damp(camera.fov,baseFov+CHASE.fov+Math.min(CHASE.widen,speed*.055),5,dt);
   const shake=Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
+
  }
+ // The edges streak with speed outside (not in the cockpit), with the camera motion setting.
+ post.speedBlur(cam===0?0:clamp((speed-22)/45,0,1)*Math.min(1,motion*2));
  if(invincible>1.2){camera.position.x+=Math.sin(time*71)*.03*motion;camera.position.y+=Math.cos(time*67)*.015*motion;}
  camera.updateProjectionMatrix();cabinRig?.update(car.steer);
 }
@@ -370,7 +392,7 @@ function update(dt,time){
   wrongWay=Math.abs(car.psi)>2.1&&car.u>5?wrongWay+dt:0;if(wrongWay>1&&noticeTime<=0)notice('Wrong way',1);
   race.update(dt,car,sharedTraffic()?visible:fleet,raceOthers());
  }else updateTraffic(dt);
- placeCar();
+ placeCar(drawnPose(live));
  traffic.update(drawables(),dt,camera,scene.fog.density);
  carLights(input);
  wheelRig?.update(live?car.u*dt:0,car.steer);

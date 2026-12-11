@@ -21,7 +21,7 @@ export const CAR=Object.freeze({
  cda:.8,crr:.012,   // drag area (m^2) and rolling resistance
  cla:.32,aeroFront:.4, // downforce area (m^2) and the share on the front axle
  maxSteer:.56,      // road-wheel angle at full lock
- rackRate:1.1,      // fastest the road wheels turn (rad/s): a quick pair of hands
+ rackRate:1.6,      // fastest the road wheels turn (rad/s): a quick pair of hands
  gears:[5,3.2,2.143,1.72,1.314,1,.822,.64],reverse:3.456,finalDrive:3.154,efficiency:.9,
  idle:850,redline:7200,limiter:7350,
  brakeForce:24000,brakeBias:.64,
@@ -34,17 +34,21 @@ const TYRE={B:12.7,C:1.65,E:0,rear:1.14,long:1.1};
 export const tyreCurve=(alpha,stiffness=1)=>{const x=TYRE.B*stiffness*alpha;return Math.sin(TYRE.C*Math.atan(x-TYRE.E*(x-Math.atan(x))));};
 export const PEAK_SLIP=(()=>{let best=0,a=0;for(let i=1;i<400;i++){const t=tyreCurve(i/1000);if(t>best){best=t;a=i/1000;}}return a;})();
 const REAR_PEAK=PEAK_SLIP/TYRE.rear;
-// The driver's hands on the keys (share of full lock per second, and through
-// the centre the other way); how closely a gamepad is followed; how quickly
-// handAvg follows the hand (1/s); how long a key must be up before the
-// wheel counts as let go (s). Assisted steering:
-// the share of each axle's peak grip full lock uses, the tail slip (share of
-// the rear peak) where the wheel starts to catch a slide and how hard, and
-// the yaw damper's gain (rad of lock per rad/s of excess yaw rate), how far
-// ahead it looks (s of yaw acceleration) and how quickly that yaw
-// acceleration is followed (1/s); hands off, how far the caster lines the
-// wheels up with their travel and how hard the wheel resists rotation.
-export const STEER=Object.freeze({rate:20,reverse:24,analog:30,average:6,letGo:.12,front:.99,rear:.97,catchAt:.8,follow:1.2,yawDamp:.9,lead:.08,smooth:25,caster:.6,settle:.3});
+// The driver's hands. Keys turn the wheel toward full lock at a rate (share
+// of full lock per second) that eases from on to onFast as the speed builds,
+// so a tap is a small correction and a held key a full turn, and back to the
+// centre at off; a gamepad or wheel is followed at analog (1/s). letGo is
+// how long a key must be up before the wheel counts as let go (s). Assisted
+// steering: the share of each axle's peak grip full lock uses, the tail slip
+// (share of the rear peak) where the wheel starts to catch a slide and how
+// hard, the yaw-rate loop's gain (share of full lock per share of the most
+// yaw rate the grip gives), how far ahead it looks (s of yaw acceleration)
+// and how quickly that yaw acceleration is followed (1/s); hands off, how
+// quickly the car turns back to the heading it should hold along the road
+// (1/s), how long after the last key (s) and how close to the rate asked for
+// (share) it must be before it does, and how quickly that is let go while
+// the hands are busy (1/s).
+export const STEER=Object.freeze({on:14,onFast:8,off:30,analog:30,letGo:.12,front:.99,rear:.97,catchAt:.8,follow:1.2,gain:3.5,lead:.04,smooth:18,hold:1.5,after:.5,settled:.06,drain:4});
 // Steady cornering on a flat road at lateral acceleration ay (m/s2) and
 // speed u: each axle's share of its grip (y, 1 at the peak) and the steering
 // angle it takes, L*ay/u^2 for the geometry plus the front slip angle minus
@@ -59,6 +63,13 @@ const slipFor=(y,stiffness=1)=>Math.tan(Math.asin(Math.min(1,y))/TYRE.C)/(TYRE.B
 export function steadySteer(ay,u){
  if(ay<=0)return 0;u=Math.max(u,.5);const [yf,yr]=axleUse(ay,u);
  return CAR.wheelbase*ay/(u*u)+slipFor(yf)-slipFor(yr,TYRE.rear);
+}
+// The car's steady attitude (sideslip at the centre of mass, rad) cornering
+// at lateral acceleration ay on a flat road: the rear axle runs at its slip
+// angle and the centre of mass, b ahead of it, a little inside its path.
+function attitude(ay,u){
+ if(!ay)return 0;u=Math.max(u,.5);const m=Math.abs(ay),[,yr]=axleUse(m,u);
+ return Math.sign(ay)*(CAR.cgToRear*m/(u*u)-slipFor(yr,TYRE.rear));
 }
 // The most lateral g the car holds steadily at speed u, with the front just
 // under its peak and the rear a little further from its own (a stable,
@@ -81,7 +92,7 @@ const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt));
 const sign=v=>v<0?-1:1;
 
 export function createCar(s=0,x=0){
- return {s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,handAvg:0,released:0,yawAcc:0,gear:1,rpm:CAR.idle,boost:0,shift:0,shiftTo:1,reverse:false,reverseHold:0,
+ return {s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,attitude:0,hold:0,gear:1,rpm:CAR.idle,boost:0,shift:0,shiftTo:1,reverse:false,reverseHold:0,
   ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
   speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,airborne:0};
 }
@@ -115,41 +126,50 @@ export function stepCar(car,input,dt,road){
  // In reverse the pedals swap roles: brake (S) drives backwards, throttle stops.
  const throttle=car.reverse?(input.reverse?1:brakeIn):throttleIn,brake=car.reverse?throttleIn:brakeIn;
  car.throttle=damp(car.throttle,throttle,14,dt);car.brake=damp(car.brake,brake,18,dt);
- // --- Steering. The keys turn a steering wheel (hand, -1 to 1): it follows
- // a key in a few hundredths of a second, as quickly back as on, so a held
- // key is a full turn and tapping holds a part turn in proportion to the
- // time the key is down (the car's own inertia smooths the taps). A gamepad
- // or wheel sets it directly. handAvg is the hand over the last fraction of
- // a second, what the car's rotation should follow.
+ // --- Steering. The keys turn a steering wheel (hand, -1 to 1): toward a
+ // held key progressively, so a tap is a small correction and a held key a
+ // full turn, and straight back to the centre (and through it, for the other
+ // key) when it is let go. A gamepad or wheel sets it directly.
  if(input.analog)car.hand=damp(car.hand,steerIn,STEER.analog,dt);
- else{const rate=steerIn!==0&&car.hand!==0&&Math.sign(steerIn)!==Math.sign(car.hand)?STEER.reverse:STEER.rate;car.hand+=clamp(steerIn-car.hand,-rate*dt,rate*dt);}
- car.handAvg=damp(car.handAvg,car.hand,STEER.average,dt);
+ else{const back=steerIn===0||steerIn*car.hand<0,rate=back?STEER.off:STEER.on+(STEER.onFast-STEER.on)*clamp((speed-10)/35,0,1);car.hand+=clamp(steerIn-car.hand,-rate*dt,rate*dt);}
  car.released=steerIn===0?car.released+dt:0;
- // With the assists on, the wheel asks for a share of the car's cornering
- // grip: the lock is the steady-state angle for that much lateral g at this
- // speed (see steadySteer), so full lock holds the car on the edge of its
- // grip, the front tyres just under their peak instead of ploughing past it,
- // and half lock is half the g at any speed. If the car rotates faster than
- // that should turn it (the nose darting in, the tail swinging out), the
- // wheel eases off by a share of the difference, as an active-steering yaw
- // damper does; a tail past most of its grip is caught with opposite lock.
- // Off the wheel, the caster lines the front wheels up with the way they are
- // travelling (natural counter-steer).
  const frontTravel=speed>1?clamp(Math.atan2(car.v+a*car.r,speed),-.6,.6):0,rearSlip=speed>1?clamp(Math.atan2(car.v-b*car.r,speed),-.6,.6):0,hand=car.hand;
- // Hands off (no key for a moment, not the gap between taps): the caster
- // takes over as the wheel comes back.
- const free=clamp((car.released-STEER.letGo)/.2,0,1)*(1-Math.abs(hand));
  let target;
  if(assist){
-  const want=Math.abs(hand)*maxCornering(speed),turn=Math.sign(hand);
-  const command=turn*Math.min(CAR.maxSteer,steadySteer(want,speed));
+  // With the assists on, the wheel asks for a rate of turn: the road's own,
+  // so with the wheel straight the car keeps its line along the road, round
+  // a bend too (turning its nose in by the attitude the bend's lateral g
+  // takes as it comes), plus the hand's share of the most the grip gives at
+  // this speed, so full lock holds the car on the edge of its grip, the
+  // front tyres just under their peak, at any speed. The lock is the steady
+  // angle for that rate (see steadySteer) plus a share of the difference
+  // between the rate asked for and the car's own: the car turns in at once,
+  // stops turning the moment the wheel comes back and does not swing back
+  // past it. It never goes past the full-grip lock; a tail past most of its
+  // grip is caught with opposite lock.
+  const grip=maxCornering(speed),cap=grip/Math.max(speed,1),lock=Math.min(CAR.maxSteer,steadySteer(grip,speed));
+  const fade=clamp((car.u-4)/6,0,1),along=(car.u*Math.cos(car.psi)-car.v*Math.sin(car.psi))/Math.max(.2,1-roadAt.k*car.x);
+  const settle=attitude(fade*roadAt.k*along*speed,speed),turnIn=clamp((car.attitude-settle)/dt,-.05,.05);car.attitude-=turnIn*dt;
+  const base=hand+fade*(roadAt.k*along+turnIn)/cap,share=clamp(base+fade*car.hold*STEER.hold/cap,-1,1);
+  const command=Math.sign(share)*Math.min(CAR.maxSteer,steadySteer(Math.abs(share)*grip,speed));
+  const correct=fade*STEER.gain*(share-(car.r+car.yawAcc*STEER.lead)/cap)*lock;
+  // Hands off, the car holds its heading along the road: the heading it
+  // falls short of while the steady angle misses a little (the drive at the
+  // rear, a bend coming in) is made up slowly. It counts only once the car
+  // has settled from the driver's last turn, so it never pulls the car back
+  // from where they pointed it.
+  const miss=base-car.r/cap;
+  if(fade>=1&&Math.abs(hand)<.02&&(input.analog||car.released>STEER.after)&&Math.abs(miss)<STEER.settled)car.hold=clamp(car.hold+miss*cap*dt,-.02,.02);
+  else car.hold-=car.hold*Math.min(1,STEER.drain*dt);
   const catchSlide=car.u>1?Math.max(0,Math.abs(rearSlip)-REAR_PEAK*STEER.catchAt)*Math.sign(rearSlip)*STEER.follow*Math.min(1,car.u/6):0;
-  const expect=Math.max(Math.abs(hand),Math.abs(car.handAvg))*maxCornering(speed)/speed;
-  let ease=0;if(car.u>8&&turn){const over=(car.r+car.yawAcc*STEER.lead)*turn-expect;if(over>0)ease=-turn*over*STEER.yawDamp;}
-  // Hands off: the caster and the damper settle the car's rotation.
-  const settle=car.u>8?-(car.r+car.yawAcc*STEER.lead)*STEER.settle:0;
-  target=command+free*(frontTravel*STEER.caster+settle)+catchSlide+ease;
- }else target=hand*CAR.maxSteer+free*frontTravel*.85;
+  target=clamp(command+correct,-lock,lock)+catchSlide;
+ }else{
+  // Without them the wheel is the wheel, and hands off (no key for a
+  // moment, not the gap between taps) the caster lines the front wheels up
+  // with the way they are travelling.
+  const free=clamp((car.released-STEER.letGo)/.2,0,1)*(1-Math.abs(hand));
+  target=hand*CAR.maxSteer+free*frontTravel*.85;
+ }
  car.steer+=clamp(clamp(target,-CAR.maxSteer,CAR.maxSteer)-car.steer,-CAR.rackRate*dt,CAR.rackRate*dt);
  const delta=car.steer;
  // --- Loads: weight, crest/sag, longitudinal transfer from last step.
