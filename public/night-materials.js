@@ -121,19 +121,26 @@ export function streetLit(material,{key,extraPars='',extraFragment='',extraUnifo
 // own origin) and its heading (aInstFwd); a single car (the player's) takes
 // the same from the carLighting uniforms. Each fragment finds its own road
 // coordinates from its offset to that origin.
-export const carLighting={carRoad:{value:new THREE.Vector4(0,0,0,MODE.open)},carFwd:{value:new THREE.Vector3(0,0,-1)},carOrigin:{value:new THREE.Vector3()}};
+export const carLighting={carRoad:{value:new THREE.Vector4(0,0,0,MODE.open)},carFwd:{value:new THREE.Vector3(0,0,-1)},carOrigin:{value:new THREE.Vector3()},
+ // The cockpit view (the player's car only): the cabin's opaque surfaces,
+ // inside a box in the car's own frame (cabinInverse: world to car), take
+ // their sky light cabinFill times over and cabinGlow more, as eyes adjust
+ // to the cabin; everything else, the glass and other views are unchanged.
+ cabinInverse:{value:new THREE.Matrix4()},cabinCenter:{value:new THREE.Vector3()},cabinHalf:{value:new THREE.Vector3()},cabinFill:{value:0},cabinGlow:{value:new THREE.Color(0)}};
 const VEHICLE_VERTEX_HEAD=`
 #ifdef USE_INSTANCING
 attribute vec4 aInstRoad;attribute vec3 aInstFwd;
 #else
-uniform vec4 carRoad;uniform vec3 carFwd;uniform vec3 carOrigin;
+uniform vec4 carRoad;uniform vec3 carFwd;uniform vec3 carOrigin;uniform mat4 cabinInverse;
 #endif
-varying vec4 vRoad;varying vec3 vFwd;varying vec3 vRight;varying vec3 vWorld;`;
+varying vec4 vRoad;varying vec3 vFwd;varying vec3 vRight;varying vec3 vWorld;varying vec3 vCarLocal;`;
 const VEHICLE_VERTEX=`{
 #ifdef USE_INSTANCING
  vec4 road=aInstRoad;vec3 fw=aInstFwd;vec4 wp=modelMatrix*instanceMatrix*vec4(transformed,1.);vec3 origin=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+ vCarLocal=vec3(1e4);
 #else
  vec4 road=carRoad;vec3 fw=carFwd;vec4 wp=modelMatrix*vec4(transformed,1.);vec3 origin=carOrigin;
+ vCarLocal=(cabinInverse*wp).xyz;
 #endif
  fw=normalize(vec3(fw.x,0.,fw.z)+vec3(0.,0.,1e-6));vec3 rt=normalize(cross(fw,vec3(0.,1.,0.)));vec3 d=wp.xyz-origin;
  vRoad=vec4(road.x+dot(d,rt),road.y+dot(d,fw),road.z+d.y,road.w);vFwd=fw;vRight=rt;vWorld=wp.xyz;
@@ -143,6 +150,18 @@ const VEHICLE_VERTEX=`{
 // out at tens to hundreds of times white, and the bloom spread each glint
 // into a haze over the whole side of the car.
 export const GLINT_CAP=1.6;
+const CABIN_FRAGMENT_HEAD='uniform vec3 cabinCenter;uniform vec3 cabinHalf;uniform float cabinFill;uniform vec3 cabinGlow;varying vec3 vCarLocal;';
+// The darker a surface, the more it is lifted: dark trim up to (1 + fill)
+// times, bright trim and sunlit patches hardly at all, so nothing washes out.
+const CABIN_FRAGMENT=`
+ #ifdef OPAQUE
+ if(cabinFill>0.){vec3 edge=abs(vCarLocal-cabinCenter)-cabinHalf;float inCabin=1.-smoothstep(0.,.04,max(max(edge.x,edge.y),edge.z));
+  if(inCabin>0.){
+   vec3 total=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+   float lift=1.+cabinFill*inCabin/(1.+10.*dot(total,vec3(.2126,.7152,.0722)));
+   reflectedLight.directDiffuse*=lift;reflectedLight.indirectDiffuse*=lift;reflectedLight.directSpecular*=lift;reflectedLight.indirectSpecular*=lift;
+   reflectedLight.indirectDiffuse+=cabinGlow*inCabin*BRDF_Lambert(material.diffuseColor);}}
+ #endif`;
 const GLINT_FRAGMENT=`
  reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(${GLINT_CAP.toFixed(2)}));
  reflectedLight.indirectSpecular=min(reflectedLight.indirectSpecular,vec3(${GLINT_CAP.toFixed(2)}));
@@ -152,12 +171,12 @@ const GLINT_FRAGMENT=`
  #endif`;
 export function streetLitVehicle(material){
  if(!material?.isMeshStandardMaterial)return material;
- return patch(material,'street-lit-vehicle-v2',shader=>{
+ return patch(material,'street-lit-vehicle-v3',shader=>{
   Object.assign(shader.uniforms,nightUniforms,carLighting);
   shader.vertexShader=VEHICLE_VERTEX_HEAD+'\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n'+VEHICLE_VERTEX);
-  shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+shader.fragmentShader
+  shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+CABIN_FRAGMENT_HEAD+'\n'+shader.fragmentShader
    .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LIT_FRAGMENT_PARS)
-   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);'+GLINT_FRAGMENT);
+   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);'+CABIN_FRAGMENT+GLINT_FRAGMENT);
  });
 }
 

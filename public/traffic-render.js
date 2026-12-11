@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {rallyRoadPaint,pickupPaint,pickupPaintTest} from './traffic-paint.js';
-import {modelLamps,splitLamps,lampMaterial,lampMesh,lampUniforms,blink,flashes,LAMP,HATCH_LAMPS,SEMI_LAMPS,BMW_LAMPS,pickupLamps} from './vehicle-lamps.js';
+import {modelLamps,splitLamps,lampMaterial,lampMesh,lampUniforms,blink,flashes,LAMP,HATCH_LAMPS,SEMI_LAMPS,BMW_LAMPS,AVENTADOR_LAMPS,pickupLamps} from './vehicle-lamps.js';
 import {bmwTrafficParts,bmwLampParts} from './bmw-traffic.js';
+import {aventadorTrafficParts,aventadorLampParts} from './aventador.js';
 import {clusterGeometry} from './geometry-lod.js';
 import {bakedGeometry,bakedMaterial,texturePixels} from './traffic-lod.js';
 import {basis,deckPoint,frame,EDGE,parkingOpen} from './track.js';
@@ -11,23 +12,23 @@ import {sectionAt,SECTION} from './world.js';
 import {KIND} from './traffic-config.js';
 
 // Detail per quality: the set drawn in each distance band (metres from the
-// camera), per model [hatch, BMW, pickup, semi]. Textured sets near; baked
+// camera), per model [hatch, BMW, pickup, semi, SVJ]. Textured sets near; baked
 // sets (colours baked from the textures before welding, so nothing smears)
 // further out. Every set is built at load, so switching presets or bands
 // never waits for geometry. Low switches to the coarser set where its weld
 // error reaches about two pixels at 768 lines (less once dynamic resolution
 // lowers the scale): the BMW's 18,700-triangle set draws from 25 to 70 m.
 export const TRAFFIC_LOD=Object.freeze({
- low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
- high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
+ low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
+ high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
 });
 // Baked set resolution: weld cell in metres.
 const BAKED={near:.024,fine:.06,mid:.14,far:.32};
 // Paint: eight road colours, then the race rivals' and other players' liveries.
 export const PALETTE=Object.freeze(['#b9bdbf','#e3e2dc','#272c30','#5d6266','#2e4355','#713a36','#aaa397','#3f4a43','#c8ff2e','#ff5a1f','#2f6bff','#f1f1ee','#c2185b','#111214','#ffc21a','#18c4b8']);
 // Body motion: pitch per m/s2 of braking, roll per m/s2 sideways.
-const PITCH=[.006,.005,.007,.003],ROLL=[.007,.006,.009,.004];
-const WHEEL_RADIUS=[.31,.345,.39,.5];
+const PITCH=[.006,.005,.007,.003,.004],ROLL=[.007,.006,.009,.004,.005];
+const WHEEL_RADIUS=[.31,.345,.39,.5,.345];
 
 // The light the lamps cast: camera-facing glow sprites on each lamp (bright
 // only from the direction the lamp points) and the pool of headlight on the
@@ -156,6 +157,27 @@ export class TrafficRenderer {
   const {parts,map}=bmwLampParts(player,player);
   this.models[KIND.bmw]={sets:{full,...this.baked(bake)},lamps:this.lampSet(modelLamps(parts,BMW_LAMPS),map)};this.bmwReady=true;
  }
+ // Other players' SVJs, from the rigged model in its own frame. Built a
+ // step at a time (a frame each), so a driver joining in one never stalls
+ // the game; until it is done they show as BMWs.
+ async addAventador(frame){
+  if(this.models[KIND.aventador]||this.svjBuilding)return;this.svjBuilding=true;const pause=()=>new Promise(r=>setTimeout(r,0));
+  try{
+   // Taken from the frame at once: the caller may reuse it afterwards.
+   const full=[],bake=[],sets={},trafficParts=aventadorTrafficParts(frame),{parts,map}=aventadorLampParts(frame,frame);
+   for(const part of trafficParts){
+    const entry={mesh:this.instanced(part.geometry,part.material,{shadows:!part.material.transparent,colors:part.body}),wheelCenter:part.wheelCenter,front:part.front,paint:part.body};
+    if(part.material.transparent)entry.mesh.renderOrder=10;
+    full.push(entry);
+    // The cabin is hidden behind the tinted glass beyond the textured range.
+    if(!/^(InteriorA|SeatBelt)$/.test(part.material.name))bake.push({geometry:part.geometry,material:part.material,wheelCenter:part.wheelCenter,paint:part.body?'all':null,glass:part.material.transparent&&!part.material.map,cellScale:part.wheelCenter?1.6:1});
+   }
+   await pause();
+   for(const [name,cell] of Object.entries(BAKED)){sets[name]=[{mesh:this.instanced(bakedGeometry(bake,cell),this.bakedMaterial,{colors:true}),paint:true}];await pause();}
+   const lamps=this.lampSet(modelLamps(parts,AVENTADOR_LAMPS),map);parts.forEach(p=>p.geometry.dispose());
+   this.models[KIND.aventador]={sets:{full,...sets},lamps};
+  }finally{this.svjBuilding=false;}
+ }
  // Where a vehicle is and how its body sits: on the deck at (s, x), turned by
  // its lane-change heading, pitched by its braking and rolled by the
  // sideways load, all eased like a real suspension.
@@ -206,6 +228,7 @@ export class TrafficRenderer {
     if(flashing){if(!flash)continue;r=4.2;gr=.12;b=.05;size*=.95;}
     else if(t.braking){const k=.45+.55*night;r=4.2*k;gr=.12*k;b=.05*k;size*=.95;}
     else if(night>.02){r=1.25*night;gr=.03*night;b=.015*night;size*=.75;}else continue;}
+   else if(L.role===LAMP.stop){if(!t.braking)continue;const k=.45+.55*night;r=4.2*k;gr=.12*k;b=.05*k;size*=.8;}
    else if(flashing){if(!flash)continue;const k=.6+.4*night;r=3.4*k;gr=.75*k;b=0;size*=.8;}
    else if(L.role===LAMP.drl){const k=.2+.8*night;r=1.1*k;gr=.28*k;b=0;size*=.7;}
    else if(L.role===LAMP.park&&night>.02){r=.9*night;gr=.22*night;b=0;size*=.6;}
@@ -226,7 +249,7 @@ export class TrafficRenderer {
   const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.models.map(()=>[[],[],[],[]]);
   this.glow.geometry.instanceCount=0;this.pools.geometry.instanceCount=0;
   for(const t of list){
-   let kind=t.kind|0;if(kind===KIND.bmw&&!this.bmwReady)kind=KIND.hatch;if(!this.models[kind])continue;
+   let kind=t.kind|0;if(kind===KIND.aventador&&!this.models[kind])kind=KIND.bmw;if(kind===KIND.bmw&&!this.bmwReady)kind=KIND.hatch;if(!this.models[kind])continue;
    const st=this.state(t.id);st.t=t;st.seen=this.clock;this.place(t,st,dt);
    // The indicator flashes from the moment it comes on.
    const signal=Math.sign(t.signal||0);if(signal!==st.signal){st.signal=signal;st.signalStart=this.clock;}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createRooms} from '../rooms.mjs';
 import {unpackFleet} from '../public/traffic-snapshot.js';
 import {meetSpawn} from '../public/track.js';
+import {TOP_SPEED} from '../public/cars.js';
 let now=100;const rooms=createRooms(()=>now),users=[];
 for(let i=0;i<20;i++){const u=rooms.join('northline-1','Driver '+i);assert(u.token);users.push(u);}
 assert.equal(rooms.join('northline-1','Overflow').status,409);
@@ -21,6 +22,11 @@ assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 
 rooms.state(users[3].token,{...local,paint:'#A8121A'});assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 3').paint,'#a8121a');
 rooms.state(users[3].token,{...local,paint:'url(evil)'});assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 3').paint,null);
 assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 4').paint,null,'no paint until one is sent');
+// The car: other drivers see which one (the SVJ at its top speed); anything else is the M4.
+rooms.state(users[5].token,{...local,car:'aventador',speed:97});let five=rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 5');assert.equal(five.car,'aventador');assert.equal(five.speed,97);
+rooms.state(users[5].token,{...local,car:'<img src=x>',speed:900});five=rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 5');assert.equal(five.car,'bmw');assert.equal(five.speed,TOP_SPEED);
+rooms.state(users[5].token,{...local,car:'toString'});assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 5').car,'bmw','only the garage\'s own cars');
+assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 6').car,'bmw','the M4 until a car is sent');
 assert.equal(rooms.state('invalid',local).status,401);assert.equal(rooms.state(users[0].token,{...local,x:NaN}).status,400);
 rooms.leave(users[0].token);assert.equal(rooms.list()[0].players,19);now+=11000;assert(rooms.list().every(r=>r.players===0));assert.equal(rooms.state(users[1].token,local).status,401);
-console.log('PASS 20-player rooms, capacity, Quick Join, meet slots, packed shared traffic, race packets, paint, validation, leave and expiry');
+console.log('PASS 20-player rooms, capacity, Quick Join, meet slots, packed shared traffic, race packets, paint, the car and its speed, validation, leave and expiry');
