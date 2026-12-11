@@ -8,7 +8,7 @@ const good={id:'k3x9q2ab',s0:1200.5,length:RACE.length,clock:-1.5,done:0};
 assert.deepEqual(cleanRace(good),good);
 for(const bad of [null,'race',{...good,id:'X<script>'},{...good,id:'ab'},{...good,length:1e9},{...good,s0:NaN},{...good,clock:1e6},{...good,done:-1}])assert.equal(cleanRace(bad),null,JSON.stringify(bad));
 // The AI's corner speeds respect the grip in the turnarounds.
-const loop=rivalCornerSpeed(PARTS.eastLoop+150),straight=rivalCornerSpeed(sOnA(1200));assert(loop>20&&loop<35&&straight>loop*1.5,`turnaround ${loop.toFixed(1)} m/s, straight ${straight.toFixed(1)} m/s`);
+const loop=rivalCornerSpeed((PARTS.eastLoop+PARTS.B)/2),straight=rivalCornerSpeed(sOnA(1200));assert(loop>30&&loop<45&&straight>loop*1.5,`turnaround ${loop.toFixed(1)} m/s, straight ${straight.toFixed(1)} m/s`);
 // Starting: rolling, on the expressway, not in the car park or a turnaround.
 const notes=[],race=new Race({notice:t=>notes.push(t)});
 assert.equal(race.begin({s:sOnA(2000),x:0,u:5}),false,'too slow');

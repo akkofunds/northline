@@ -160,7 +160,7 @@ function recover(){
  if(!started||paused)return;let best=1,room=-1;
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,attitude:0,hold:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
 function toggleRace(){if(!started||paused)return;race.toggle(car,{traffic:convoy.snapshot&&!convoy.isHost?visible:fleet,players:raceOthers()});}
@@ -323,7 +323,9 @@ function updateCamera(dt,time){
   // Menu: a slow orbit round the car at the meet.
   post.speedBlur(0);const a=time*.1;camera.position.copy(carPos).add(tmp.set(Math.sin(a)*7.2,1.9,Math.cos(a)*7.2));camera.up.set(0,1,0);camera.lookAt(carPos.x,carPos.y+.8,carPos.z);camera.fov=50;camera.near=.1;camera.updateProjectionMatrix();chaseInit=false;return;
  }
- body.updateMatrixWorld(true);
+ // The car was just placed (player.matrix by hand): update the world matrix
+ // from the root down, or the eye would ride on last frame's pose.
+ body.updateWorldMatrix(true,false);
  if(cam===0||cam===1){
   // Cockpit and bonnet: fixed to the body; the head leans a little against
   // the g-forces and stays nearer level than the body does.
@@ -442,4 +444,4 @@ function frameLoop(now){
 requestAnimationFrame(frameLoop);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);post.setSize(innerWidth,innerHeight);});
 window.gameDiagnostics=()=>({started,paused,speed:car.u,distance:car.s,x:car.x,psi:car.psi,gear:car.gear,rpm:car.rpm,score,combo,modelReady,trafficReady,trafficCount:visible.length,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,quality:qualityName,race:race.status()});
-window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,traffic,turnSignal,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},sky,city,setTime:applyTime};
+window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,traffic,turnSignal,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},orbit,post,sky,city,setTime:applyTime};

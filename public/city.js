@@ -47,7 +47,8 @@ export function waterField(x,z){
  const w=wobble(x,z);
  const coast=x<-2700?90:x<-2350?90+860*smooth(-2700,-2350,x):950+200*smooth(950,1150,x)+400*smooth(2400,3000,x);
  let f=z-coast-w;
- f=Math.max(f,-4700-x+w*.6);
+ // The open sea west of the harbour, well past the west turnaround.
+ f=Math.max(f,-5400-x+w*.6);
  const along=(x-BAY_C[0])*BAY_D[0]+(z-BAY_C[1])*BAY_D[1];
  f=Math.max(f,375-Math.abs(along)+w*.5-Math.max(0,-2300-z));
  // Canal: `down` along it from the river, `east` across it (toward the bay).
@@ -411,7 +412,7 @@ export function buildCity(scene,{seed=20771}={}){
  const all=generateBuildings(seed);
  // Every building is a modelled tower; those far from the expressway are the
  // outer city, which lighter presets drop.
- const towers=all.map(b=>{const a=nearA(b.x,b.z),outer=!(Math.abs(a.lat)<1300&&a.u>-300&&a.u<T.U+300);
+ const towers=all.map(b=>{const a=nearA(b.x,b.z),outer=!(Math.abs(a.lat)<1300&&a.u>-900&&a.u<T.U+900);
   return {...b.tower,x:b.x,z:b.z,y:GROUND_Y,seed:b.seed,lit:b.lit,tint:b.tint,crown:b.crown,outer,box:b};});
  scene.add(group);
  // Layer 1: what the towers' reflection probe sees.
