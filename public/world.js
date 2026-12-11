@@ -10,6 +10,8 @@ import {LAMPS,MODE,asphaltMaterial,litConcrete,tunnelTiles,uplitConcrete,metalMa
 
 const N=T.count,STEP=T.step,STRIDE=2,CHUNK=200,PIER=36;
 export const WATER_LEVEL=-1.6;
+// The city's ground (streets and lots), a little under the road at grade.
+export const GROUND_Y=-.15;
 const BAY=Object.freeze({from:4885,to:5775});
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
@@ -27,13 +29,28 @@ export const SECTION=Object.freeze({tunnel:1,covered:2,bridge:4,elevated:8,cutti
   if(main&&u>=BRIDGE.from&&u<=BRIDGE.to)f|=SECTION.bridge;
   if(main&&u>=BAY.from&&u<=BAY.to)f|=SECTION.water;
   if(y>.6)f|=SECTION.elevated;
-  if(y<-1&&!(f&SECTION.tunnel))f|=SECTION.cutting;
+  // A cutting wherever the deck runs below the ground (outside the tunnel).
+  if(y<-.1&&!(f&SECTION.tunnel))f|=SECTION.cutting;
   FLAG[i]=f;
   GIRDER[i]=f&SECTION.overDeck?1.6:y<3.5?1:f&SECTION.bridge?3.4:2.6;}
  // Ease girder depth changes over 60 m.
  const g=Float32Array.from(GIRDER);for(let i=0;i<N;i++){let sum=0;for(let k=-15;k<=15;k++)sum+=g[(i+k+N)%N];GIRDER[i]=sum/31;}
 }
 export const sectionAt=s=>FLAG[Math.round(((s%TRACK_LENGTH)+TRACK_LENGTH)%TRACK_LENGTH/STEP)%N];
+// The cuttings, up to the portal plane (the first tunnel sample beside one).
+const inCutting=k=>(FLAG[k]&SECTION.cutting)>0||((FLAG[k]&SECTION.tunnel)>0&&((FLAG[(k-1+N)%N]|FLAG[(k+1)%N])&SECTION.cutting)>0);
+// Where the ground is cut away over the cuttings: between the middles of the
+// retaining walls' copings, as cross-sections [left x, left z, right x,
+// right z] every `every` samples (12 m: the chords stay within 6 cm of the
+// curve). One list per cutting, from its shallow end to its deep end.
+export function cuttingHoles(every=6){
+ const out=[];
+ for(const [i0,i1] of runs(0,N-1,inCutting)){
+  const list=[];for(let i=i0;i<i1;i+=every)list.push(i);if(list[list.length-1]!==i1)list.push(i1);
+  out.push(list.map(i=>{const l=at(i,DECK.left-.3,0),r=at(i,DECK.right+.3,0);return [l[0],l[2],r[0],r[2]];}));
+ }
+ return out;
+}
 const groundBelow=i=>FLAG[i]&SECTION.water?WATER_LEVEL-.4:0;
 
 // Geometry accumulator for one material in one chunk. Lit geometry carries
@@ -115,11 +132,16 @@ export function buildWorld(scene){
    sweep(geo.tiles,i0,i1,()=>[[DECK.right,1.07],[DECK.right,5.8],[DECK.left,5.8],[DECK.left,1.07]],()=>MODE.covered);
    for(let i=i0;i<i1;i+=3){const p=at(i,.8,5.72),{f,r,u}=frameAt(i);box(geo.tunnelLamp,p,r,u,f,.22,.05,1.1,i);}
   }
-  // Retaining walls through the cuttings either side of the tunnel.
-  for(const [i0,i1] of runs(a,b,k=>FLAG[k]&SECTION.cutting)){
-   const top=i=>Math.max(1.6,.9-T.y[((i%N)+N)%N]);
-   sweep(geo.wall,i0,i1,i=>[[DECK.left-.6,top(i)],[DECK.left,top(i)],[DECK.left,1.07]],()=>MODE.open);
-   sweep(geo.wall,i0,i1,i=>[[DECK.right,1.07],[DECK.right,top(i)],[DECK.right+.6,top(i)]],()=>MODE.open);
+  // Retaining walls through the cuttings either side of the tunnel: from
+  // under the ground to a coping above it, closed at the shallow ends. The
+  // ground is cut away between them (see cuttingHoles).
+  for(const [i0,i1] of runs(a,b,inCutting)){
+   const y=i=>T.y[((i%N)+N)%N],top=i=>Math.max(1.6,.9-y(i)),base=i=>GROUND_Y-.4-y(i);
+   sweep(geo.wall,i0,i1,i=>[[DECK.left-.6,base(i)],[DECK.left-.6,top(i)],[DECK.left,top(i)],[DECK.left,1.07]],()=>MODE.open);
+   sweep(geo.wall,i0,i1,i=>[[DECK.right,1.07],[DECK.right,top(i)],[DECK.right+.6,top(i)],[DECK.right+.6,base(i)]],()=>MODE.open);
+   for(const i of [i0,i1]){const k=((i%N)+N)%N,next=i===i0?(k-1+N)%N:(k+1)%N;if(FLAG[next]&(SECTION.cutting|SECTION.tunnel))continue;
+    const {f,r,u}=frameAt(i),h=(top(i)-base(i))/2,mid=(top(i)+base(i))/2;
+    for(const x of [DECK.left-.3,DECK.right+.3])box(geo.wall,at(i,x,mid),r,u,f,.3,h,.05,i);}
   }
   // Covered deck under the stacked carriageway: ceiling strips on its soffit.
   for(const [i0,i1] of runs(a,b,k=>FLAG[k]&SECTION.covered))for(let i=i0;i<i1;i+=3){const {f,r,u}=frameAt(i);box(geo.tunnelLamp,at(i,.8,6.15),r,u,f,.22,.05,1.1,i);}
