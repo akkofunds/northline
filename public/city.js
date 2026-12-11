@@ -215,7 +215,7 @@ function waterMaterial(){
 // the flat windows.
 // Per-face and per-building values are flat (interpolated, they drift a hair
 // per pixel and the window hashes turn that into speckle).
-const BUILDING_VERTEX=`attribute vec3 aSize;attribute vec4 aStyle;varying vec3 vLocal;flat varying vec3 vFace;flat varying vec3 vSize;flat varying vec4 vStyle;varying vec3 vBuildingWorld;varying vec3 vView;`;
+const BUILDING_VERTEX=`attribute vec3 aSize;attribute vec4 aStyle;varying vec3 vLocal;flat varying vec3 vFace;flat varying vec3 vSize;flat varying vec4 vStyle;varying vec3 vBuildingWorld;varying vec3 vView;uniform float modelRange;`;
 const BUILDING_PARS=`varying vec3 vLocal;flat varying vec3 vFace;flat varying vec3 vSize;flat varying vec4 vStyle;varying vec3 vBuildingWorld;varying vec3 vView;uniform float time;uniform sampler2D noiseMap;uniform float windowGlow;uniform float quality;
 uniform float officeLights;uniform float homeLights;uniform float lamps;uniform vec3 skyAmbient;
 float bh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}`;
@@ -303,30 +303,34 @@ const BUILDING_FRAGMENT=`
   if(style>4.5&&vSize.y>60.&&top<7.){glow+=mix(vec3(.75,.9,1.),vec3(1.,.82,.55),step(.5,tint))*(1.-smoothstep(5.,7.,top))*1.3*lamps;}
  }
  totalEmissiveRadiance+=glow;`;
-function buildingMaterial(){
+// The towers' stand-in boxes: hidden closer to the camera than modelRange,
+// where the modelled tower is drawn instead.
+function buildingMaterial(modelRange={value:0}){
  const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.85,metalness:0,envMapIntensity:1});
- m.onBeforeCompile=shader=>{for(const k of ['time','noiseMap','windowGlow','quality','officeLights','homeLights','lamps','skyAmbient'])shader.uniforms[k]=nightUniforms[k];
+ m.onBeforeCompile=shader=>{for(const k of ['time','noiseMap','windowGlow','quality','officeLights','homeLights','lamps','skyAmbient'])shader.uniforms[k]=nightUniforms[k];shader.uniforms.modelRange=modelRange;
   shader.vertexShader=BUILDING_VERTEX+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed*=aSize;vLocal=transformed-vec3(0.,0.,0.);vFace=normal;vSize=aSize;vStyle=aStyle;vView=transformed-(inverse(modelMatrix*instanceMatrix)*vec4(cameraPosition,1.)).xyz;')
-   .replace('#include <project_vertex>','#include <project_vertex>\n vBuildingWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+   .replace('#include <project_vertex>','#include <project_vertex>\n vBuildingWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n vec3 anchor=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;if(length(anchor.xz-cameraPosition.xz)<modelRange)gl_Position=vec4(0.,0.,2.,1.);');
   shader.fragmentShader=BUILDING_PARS+'\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+BUILDING_FRAGMENT)
    // The sun's glint off the glass, capped (bloom would white out the view).
    .replace('#include <opaque_fragment>','outgoingLight=min(outgoingLight,vec3(12.));\n#include <opaque_fragment>');
  };
- m.customProgramCacheKey=()=>'city-buildings-v5';return m;
+ m.customProgramCacheKey=()=>'city-buildings-v6';return m;
 }
 
-// Building recipes per district: share of each style, height range (m) and
-// the chance that a lot stays open (car parks, plazas, yards).
+// Every building in the city is one of the modelled skyscrapers. Per
+// district: the usual height range (m), the share of taller towers and their
+// range, and the chance that a lot stays open (plazas, car parks, yards).
+// Nothing is lower than about 55 m: the designs have 16-25 floors, and
+// shorter would squash the storeys.
 const RECIPES={
- harbor:{styles:[[4,.55],[2,.25],[3,.2]],h:[8,28],tall:.06,tallH:[40,75],open:.3,foot:[30,80]},
- downtown:{styles:[[1,.38],[0,.3],[5,.2],[2,.12]],h:[25,90],tall:.35,tallH:[100,260],open:.12,foot:[26,58]},
- riverside:{styles:[[2,.55],[3,.2],[0,.15],[5,.1]],h:[14,48],tall:.12,tallH:[60,120],open:.2,foot:[22,48]},
- bay:{styles:[[2,.4],[0,.3],[1,.2],[5,.1]],h:[15,55],tall:.12,tallH:[70,140],open:.25,foot:[24,52]},
- industrial:{styles:[[4,.75],[3,.15],[0,.1]],h:[8,24],tall:.03,tallH:[30,50],open:.35,foot:[40,95]},
- airport:{styles:[[4,.7],[0,.3]],h:[10,22],tall:0,tallH:[20,30],open:.5,foot:[50,110]},
- east:{styles:[[2,.45],[0,.3],[1,.15],[5,.1]],h:[16,60],tall:.15,tallH:[70,150],open:.18,foot:[24,52]}
+ harbor:{h:[55,90],tall:.08,tallH:[95,140],open:.5},
+ downtown:{h:[70,130],tall:.4,tallH:[140,270],open:.15},
+ riverside:{h:[55,100],tall:.15,tallH:[100,160],open:.35},
+ bay:{h:[60,110],tall:.15,tallH:[110,180],open:.35},
+ industrial:{h:[55,80],tall:.04,tallH:[85,110],open:.6},
+ airport:{h:[55,70],tall:0,tallH:[60,70],open:.75},
+ east:{h:[60,110],tall:.18,tallH:[110,190],open:.3}
 };
-function pick(list,r){let a=0;for(const [v,w] of list){a+=w;if(r<=a)return v;}return list[list.length-1][0];}
 // The car park beside A and the airport runway stay clear.
 function reserved(x,z,d){
  if(d.style==='airport'&&d.u>7750&&d.u<9150&&d.lat>120&&d.lat<640)return true;
@@ -345,29 +349,25 @@ export function generateBuildings(seed=20771){
   if(waterField(cx,cz)>-25||waterField(bx0,bz0)>-5||waterField(bx1,bz1)>-5||waterField(bx0,bz1)>-5||waterField(bx1,bz0)>-5)continue;
   const d=districtAt(cx,cz),recipe=RECIPES[d.style]||RECIPES.east,far=smooth(900,3200,Math.abs(d.lat));
   if(rnd()<far*.35)continue;
-  // Split the block into lots.
-  const nx=1+Math.floor(rnd()*(bx1-bx0>90?3:2)),nz=1+Math.floor(rnd()*2);
+  // Split the block into one or two lots each way.
+  const nx=1+Math.floor(rnd()*2),nz=1+Math.floor(rnd()*2);
   for(let a=0;a<nx;a++)for(let b=0;b<nz;b++){
    const lx0=bx0+(bx1-bx0)*a/nx,lx1=bx0+(bx1-bx0)*(a+1)/nx,lz0=bz0+(bz1-bz0)*b/nz,lz1=bz0+(bz1-bz0)*(b+1)/nz;
    if(rnd()<recipe.open)continue;
-   const set=1+rnd()*4;let w=lx1-lx0-set*2,dd=lz1-lz0-set*2;if(w<10||dd<10)continue;
-   let x=(lx0+lx1)/2,z=(lz0+lz1)/2;if(reserved(x,z,d))continue;
+   const set=2+rnd()*4,w=lx1-lx0-set*2,dd=lz1-lz0-set*2;if(Math.min(w,dd)<16)continue;
+   const x=(lx0+lx1)/2,z=(lz0+lz1)/2;if(reserved(x,z,d))continue;
    const tall=rnd()<recipe.tall*(1-far*.8);
    let h=tall?recipe.tallH[0]+(recipe.tallH[1]-recipe.tallH[0])*Math.pow(rnd(),1.6):recipe.h[0]+(recipe.h[1]-recipe.h[0])*Math.pow(rnd(),1.4);
    if(d.style==='downtown'){const core=Math.exp(-Math.pow((d.u-2350)/900,2))*Math.exp(-Math.pow(d.lat/900,2));h*=1+core*.9;}
-   h*=1-far*.55;
-   // Keep clear of the expressway: shrink the footprint, else drop the lot.
-   let clear=roadClearance(x,z,110);const need=()=>Math.hypot(w,dd)/2+15;
-   if(clear<need()){w*=.62;dd*=.62;}if(clear<need())continue;
-   const style=pick(recipe.styles,rnd());
-   const lit=style===4?.12+rnd()*.15:.22+rnd()*.45;
-   const lot={x,z,w,h:Math.max(6,h),d:dd,rot:0,style,seed:rnd(),lit,tint:rnd()};
-   // Tall offices and glass towers become modelled skyscrapers (the box
-   // keeps the tower's exact size, for distant views).
-   if((style===0||style===1||style===5)&&h>=60&&Math.min(w,dd)>=18){const t=fitTower(lot);Object.assign(lot,{tower:t,w:t.w,d:t.d,h:t.h,rot:t.rot,style:style===0?1:style});}
-   list.push(lot);
-   // Podium under tall towers.
-   if(h>90&&rnd()<.6&&w>24&&dd>24)list.push({x,z,w:Math.min(lx1-lx0-2,w*1.35),h:10+rnd()*8,d:Math.min(lz1-lz0-2,dd*1.35),rot:0,style:0,seed:rnd(),lit:.5,tint:rnd()});
+   h=Math.max(55,h*(1-far*.4));
+   // A slim tower: its base two to three times narrower than it is tall.
+   const side=Math.min(w,dd,h/(2+rnd()*1.2)),lot={x,z,w:side,d:side,h,seed:rnd(),lit:.22+rnd()*.45,tint:rnd(),crown:rnd()<.2};
+   const t=fitTower(lot);
+   // Keep clear of the expressway.
+   if(roadClearance(x,z,110)<Math.hypot(t.w,t.d)/2+15)continue;
+   // style: the glass curtain wall the box shader paints for distant views
+   // (5 with a lit crown).
+   list.push({...lot,tower:t,w:t.w,d:t.d,h:t.h,rot:t.rot,style:lot.crown?5:1});
   }
  }
  return list;
@@ -409,19 +409,18 @@ export function buildCity(scene,{seed=20771}={}){
  // The ground over the cuttings, open between the retaining walls.
  let cuttings=null;if(patch){cuttings=new THREE.Mesh(patch,groundMaterial(holes));cuttings.receiveShadow=true;cuttings.name='ground-cuttings';group.add(cuttings);}
  const all=generateBuildings(seed);
- // Two sets so lighter presets can drop the outer city; the towers apart.
- const near=[],outer=[],towers=[];
- for(const b of all){const a=nearA(b.x,b.z),isOuter=!(Math.abs(a.lat)<1300&&a.u>-300&&a.u<T.U+300);
-  if(b.tower)towers.push({...b.tower,x:b.x,z:b.z,y:GROUND_Y,seed:b.seed,lit:b.lit,tint:b.tint,crown:b.style===5,outer:isOuter,box:b});else (isOuter?outer:near).push(b);}
- const material=buildingMaterial();
- const nearMesh=buildingMesh(near,material),outerMesh=buildingMesh(outer,material);nearMesh.name='buildings';outerMesh.name='buildings-outer';
- group.add(nearMesh,outerMesh);scene.add(group);
+ // Every building is a modelled tower; those far from the expressway are the
+ // outer city, which lighter presets drop.
+ const towers=all.map(b=>{const a=nearA(b.x,b.z),outer=!(Math.abs(a.lat)<1300&&a.u>-300&&a.u<T.U+300);
+  return {...b.tower,x:b.x,z:b.z,y:GROUND_Y,seed:b.seed,lit:b.lit,tint:b.tint,crown:b.crown,outer,box:b};});
+ scene.add(group);
  // Layer 1: what the towers' reflection probe sees.
- for(const o of [ground,cuttings,quayMesh,sea,nearMesh,outerMesh])o?.layers.enable(1);
- const skyline=new Skyscrapers(group,towers,list=>{const m=buildingMesh(list.map(t=>t.box),material);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);return m;});
+ for(const o of [ground,cuttings,quayMesh,sea])o?.layers.enable(1);
+ const boxRange={value:0},material=buildingMaterial(boxRange);
+ const skyline=new Skyscrapers(group,towers,list=>buildingMesh(list.map(t=>t.box),material),boxRange);
  const ready=skyline.load().catch(e=>{console.error('Skyscrapers could not load; towers stay as boxes.',e);});
- return {group,skyline,ready,buildings:all.length,towers:towers.length,nearCount:near.length,outerCount:outer.length,
-  quality(q){outerMesh.visible=q.outerCity!==false;skyline.quality(q);},
+ return {group,skyline,ready,buildings:all.length,towers:towers.length,outerCount:towers.filter(t=>t.outer).length,
+  quality(q){skyline.quality(q);},
   update(time,camera,lamps=1){nightUniforms.time.value=time;if(camera)skyline.update(camera);
    for(const [i,m] of airfield.userData.lights.entries())m.color.copy(RUNWAY_LIGHTS[i]).multiplyScalar(.08+.92*lamps);}};
 }
