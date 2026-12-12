@@ -22,8 +22,8 @@ export const PLATE_STYLES=Object.freeze({
 export const PLATE_LENGTH=8;
 export const DEFAULT_GARAGE=Object.freeze({paint:FACTORY_PAINT,finish:'metallic',plate:'NORTH 4',plateStyle:'white'});
 // Each car's own garage starts from its factory paint: the M4 in its teal,
-// the SVJ in red gloss (Rosso Mars is a solid red).
-export const GARAGE_DEFAULTS=Object.freeze({bmw:DEFAULT_GARAGE,aventador:Object.freeze({...DEFAULT_GARAGE,paint:'#a8121a',finish:'gloss'})});
+// the SVJ in red gloss (Rosso Mars is a solid red), the P1 in McLaren orange.
+export const GARAGE_DEFAULTS=Object.freeze({bmw:DEFAULT_GARAGE,aventador:Object.freeze({...DEFAULT_GARAGE,paint:'#a8121a',finish:'gloss'}),p1:Object.freeze({...DEFAULT_GARAGE,paint:'#ff6a13',finish:'gloss'})});
 const defaultsOf=car=>GARAGE_DEFAULTS[car]||DEFAULT_GARAGE;
 const KEY='northline-garage',keyOf=car=>car&&car!=='bmw'&&Object.hasOwn(GARAGE_DEFAULTS,car)?KEY+'-'+car:KEY;
 
@@ -31,6 +31,10 @@ const KEY='northline-garage',keyOf=car=>car&&car!=='bmw'&&Object.hasOwn(GARAGE_D
 export function cleanPaint(value){const m=/^#?([0-9a-f]{6})$/i.exec(String(value??'').trim());return m?'#'+m[1].toLowerCase():null;}
 // Plate text: capitals, digits, spaces and dashes, single spaces, at most eight characters.
 export function cleanPlate(value){return String(value??'').toUpperCase().replace(/[^A-Z0-9 -]/g,'').replace(/\s+/g,' ').trimStart().slice(0,PLATE_LENGTH);}
+// A driver's plate as other drivers see it (it travels with their car): the
+// text (null when blank, so they get a made-up plate) and its style.
+export const cleanSharedPlate=value=>typeof value==='string'&&cleanPlate(value).trim()||null;
+export const cleanPlateStyle=value=>typeof value==='string'&&Object.hasOwn(PLATE_STYLES,value)?value:'white';
 export function cleanGarage(g={},defaults=DEFAULT_GARAGE){
  g=g&&typeof g==='object'?g:{};
  return {paint:cleanPaint(g.paint)||defaults.paint,finish:Object.hasOwn(FINISHES,g.finish)?g.finish:defaults.finish,

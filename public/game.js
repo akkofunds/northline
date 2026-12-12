@@ -24,10 +24,11 @@ import {Convoy} from './multiplayer.js';
 import {smoothRemote} from './remote-pose.js';
 import {Race} from './race.js';
 import {loadGarage,saveGarage,garageRig,PAINTS,paintName,drawPlate,cleanPlate,GARAGE_DEFAULTS} from './garage.js';
-import {modelLamps,lampMaterial,lampMesh,blink,TurnSignal,BMW_LAMPS,AVENTADOR_LAMPS} from './vehicle-lamps.js';
-import {bmwLampParts} from './bmw-traffic.js';
+import {modelLamps,lampMaterial,lampMesh,blink,TurnSignal,BMW_LAMPS,AVENTADOR_LAMPS,P1_LAMPS} from './vehicle-lamps.js';
+import {bmwLampParts,BMW_PLATES} from './bmw-traffic.js';
 import {CARS,isAdmin,unlockAdmin,lockAdmin,mayDrive,loadCar,saveCar} from './cars.js';
 import {rigAventador,aventadorLampParts,SVJ} from './aventador.js';
+import {rigP1,p1LampParts,P1_MODEL} from './p1.js';
 
 const $=id=>document.getElementById(id),clamp=THREE.MathUtils.clamp,MILE=1609.344,dash=$('dash'),hudCache=new Map();
 const hudText=(id,value)=>{value=String(value);if(hudCache.get(id)!==value){hudCache.set(id,value);$(id).textContent=value;}};
@@ -72,14 +73,15 @@ scene.traverse(o=>{if(o.isLight)o.layers.enable(1);});
 // hubs (on the player, on the road), cockpit rig, lamps, garage (paint,
 // finish, plates) and the eye points of its cockpit and bonnet cameras;
 // only the car being driven is shown. The M4 loads with the game, the SVJ
-// when it is first driven or another driver turns up in one.
+// and the P1 when first driven or when another driver turns up in one.
 function makeRide(id,view){
  const parts=new THREE.Group(),hubs=new THREE.Group();parts.name=CARS[id].short+' body';hubs.name=CARS[id].short+' wheels';parts.visible=hubs.visible=false;body.add(parts);player.add(hubs);
  return {id,parts,hubs,...view,wheels:null,cabin:null,lamps:null,paints:[],plates:[],applyGarage:null,garage:loadGarage(undefined,id),ready:false};
 }
 const rides={
  bmw:makeRide('bmw',{eye:[-.355,1.045,.16],bonnet:[0,1.13,-.95],headlamps:[.72,.72,-2.1],cabinBox:CABIN_BOX}),
- aventador:makeRide('aventador',{eye:SVJ.eye,bonnet:SVJ.bonnet,headlamps:SVJ.headlamps,cabinBox:SVJ.cabinBox})
+ aventador:makeRide('aventador',{eye:SVJ.eye,bonnet:SVJ.bonnet,headlamps:SVJ.headlamps,cabinBox:SVJ.cabinBox}),
+ p1:makeRide('p1',{eye:P1_MODEL.eye,bonnet:P1_MODEL.bonnet,headlamps:P1_MODEL.headlamps,cabinBox:P1_MODEL.cabinBox})
 };
 let admin=isAdmin(),ride=rides.bmw,wanted=loadCar(undefined,admin),carLOD=null,carLow=null,modelReady=false,trafficReady=false,bmwDone=null;
 const bmwReady=new Promise(resolve=>bmwDone=resolve);
@@ -100,11 +102,10 @@ new GLTFLoader().load('./assets/bmw.glb',gltf=>{
  // The light guides and the centre light are lit by the car's lamps (below),
  // not by their own glow, so they can flash and go dark.
  model.traverse(o=>{if(o.isMesh&&/^(emit|wmit_red)$/.test(o.material.name))o.material.emissive.set(0);});
- // The garage paints the body and redraws the plates: the rear plate's face fills its
- // texture, the narrow front one sits in a band of its square texture.
+ // The garage paints the body and redraws the plates (BMW_PLATES: where each
+ // plate's face sits in its texture).
  const paints=new Set();model.traverse(o=>{if(!o.isMesh)return;for(const m of [].concat(o.material)){if(/PaintTNR/.test(m.name))paints.add(m);
-  if(m.name==='Material'&&!m4.plates.some(p=>p.material===m))m4.plates.push({material:m,size:[1024,256],uv:[-.08,.33,1.036,.604]});
-  if(/ManufacturerPlateA_/.test(m.name)&&!m4.plates.some(p=>p.material===m))m4.plates.push({material:m,size:[512,256],uv:[0,0,1,1]});}});m4.paints=[...paints];
+  const face=BMW_PLATES.find(p=>p.material.test(m.name))?.face;if(face&&!m4.plates.some(p=>p.material===m))m4.plates.push({material:m,size:face.wide?[1024,256]:[512,256],uv:face.band});}});m4.paints=[...paints];
  player.updateMatrixWorld(true);m4.wheels=rigBMW(model,m4.hubs);m4.cabin=rigCockpit(model,m4.parts);carLOD=prepareCarLOD(player);carLow=lowCarMaterials(body);
  streetLit([m4.parts,m4.hubs]);for(const g of m4.cabin.glazing)for(const m of [].concat(g.inside))streetLitVehicle(m);
  // Low: compile the cockpit's lighter materials now (the driver's GPU does it in
@@ -116,38 +117,43 @@ new GLTFLoader().load('./assets/bmw.glb',gltf=>{
  m4.ready=true;modelReady=true;readyToDrive();
 },undefined,e=>{console.error(e);$('load-status').textContent='BMW could not load. Reload to try again.';});
 traffic.load().then(()=>{trafficReady=true;readyToDrive();}).catch(e=>{console.error(e);$('load-status').textContent='Traffic models could not load. Reload to try again.';});
-// The SVJ, loaded once (after the M4, so the traffic BMWs are taken from the
-// M4 alone): rigged, lit by the street lamps, its own lamps and garage. A
-// clean copy, made before the garage repaints it, is kept for other drivers'
-// SVJs.
-let svjLoad=null,svjSource=null,svjTraffic=false;
-function loadAventador(){
- return svjLoad??=bmwReady.then(()=>new GLTFLoader().loadAsync('./assets/aventador.glb')).then(gltf=>{
-  const svj=rides.aventador;svjSource=gltf.scene.clone(true);svjSource.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();});
-  const rig=rigAventador(gltf.scene);svj.parts.add(rig.model);svj.hubs.add(rig.hubs);svj.wheels=rig.wheels;svj.cabin=rig.cabin;svj.paints=rig.paints;svj.plates=rig.plates;
+// The SVJ and the P1, each loaded once (after the M4, so the traffic BMWs
+// are taken from the M4 alone): rigged, lit by the street lamps, its own
+// lamps and garage. A clean copy, made before the garage repaints it, is
+// kept for other drivers' cars of the same model.
+const MODELS={
+ aventador:{url:'./assets/aventador.glb',rig:rigAventador,lampParts:aventadorLampParts,lamps:AVENTADOR_LAMPS,kind:KIND.aventador,remote:frame=>traffic.addAventador(frame)},
+ p1:{url:'./assets/p1.glb',rig:rigP1,lampParts:p1LampParts,lamps:P1_LAMPS,kind:KIND.p1,remote:frame=>traffic.addP1(frame)}
+};
+const modelLoads={},modelSources={},remoteModels=new Set();
+function loadModel(id){
+ const M=MODELS[id];
+ return modelLoads[id]??=bmwReady.then(()=>new GLTFLoader().loadAsync(M.url)).then(gltf=>{
+  const r=rides[id],source=modelSources[id]=gltf.scene.clone(true);source.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();});
+  const rig=M.rig(gltf.scene);r.parts.add(rig.model);r.hubs.add(rig.hubs);r.wheels=rig.wheels;r.cabin=rig.cabin;r.paints=rig.paints;r.plates=rig.plates;
   streetLit([rig.model,rig.hubs]);for(const g of rig.cabin.glazing)for(const m of [].concat(g.inside))streetLitVehicle(m);
-  {const {parts,map}=aventadorLampParts(rig.model,rig.model);svj.lamps=ownLamps(parts,AVENTADOR_LAMPS,map,svj.parts);}
-  svj.applyGarage=garageRig({paints:svj.paints,plates:svj.plates,makeCanvas,makeTexture,defaults:GARAGE_DEFAULTS.aventador});svj.garage=svj.applyGarage(svj.garage);
+  {const {parts,map}=M.lampParts(rig.model,rig.model);r.lamps=ownLamps(parts,M.lamps,map,r.parts);}
+  r.applyGarage=garageRig({paints:r.paints,plates:r.plates,makeCanvas,makeTexture,defaults:GARAGE_DEFAULTS[id]});r.garage=r.applyGarage(r.garage);
   // Its shaders compile in the background before it is first shown.
-  const shown=svj.parts.visible;svj.parts.visible=svj.hubs.visible=true;renderer.compileAsync(svj.parts,camera,scene).catch(()=>{});svj.parts.visible=svj.hubs.visible=shown;
-  svj.ready=true;
- }).catch(e=>{svjLoad=null;throw e;});
+  const shown=r.parts.visible;r.parts.visible=r.hubs.visible=true;renderer.compileAsync(r.parts,camera,scene).catch(()=>{});r.parts.visible=r.hubs.visible=shown;
+  r.ready=true;
+ }).catch(e=>{modelLoads[id]=null;throw e;});
 }
-// Another driver's SVJ: the traffic renderer builds its copy once.
-function remoteAventador(){if(svjTraffic)return;svjTraffic=true;loadAventador().then(()=>traffic.addAventador(rigAventador(svjSource).frame)).catch(e=>{console.error(e);svjTraffic=false;});}
+// Another driver's SVJ or P1: the traffic renderer builds its copy once.
+function remoteModel(id){if(remoteModels.has(id))return;remoteModels.add(id);loadModel(id).then(()=>MODELS[id].remote(MODELS[id].rig(modelSources[id]).frame)).catch(e=>{console.error(e);remoteModels.delete(id);});}
 // Drive another car: it takes the last one's place on the road with its own
-// physics, sound, cockpit and garage (the SVJ loads the first time).
+// physics, sound, cockpit and garage (the SVJ and the P1 load the first time).
 function useRide(id){
  if(!mayDrive(id,admin))id='bmw';wanted=saveCar(id);const next=rides[id];
  if(!next.ready){
   $('car-status').textContent=`Loading the ${CARS[id].name}…`;
-  loadAventador().then(()=>{if(wanted===id)useRide(id);}).catch(e=>{console.error(e);if(wanted===id){wanted=saveCar('bmw');showGarage();$('car-status').textContent=`The ${CARS[id].short} could not load. Try again.`;}});
+  loadModel(id).then(()=>{if(wanted===id)useRide(id);}).catch(e=>{console.error(e);if(wanted===id){wanted=saveCar('bmw');showGarage();$('car-status').textContent=`The ${CARS[id].short} could not load. Try again.`;}});
   showGarage();return;
  }
  const changed=next!==ride;ride=next;for(const r of Object.values(rides))r.parts.visible=r.hubs.visible=r===ride;
  const [hx,hy,hz]=ride.headlamps;headlights.forEach((l,i)=>l.position.set((i?1:-1)*hx,hy,hz));
  if(changed||car.spec!==SPECS[id])car=started?swapCar(car,SPECS[id]):createCar(car.s,car.x,SPECS[id]);
- $('car-status').textContent=CARS[id].admin?`${CARS[id].short} unlocked on this browser.`:(admin?'Admin cars unlocked on this browser.':'The SVJ is for admins for now.');
+ $('car-status').textContent=CARS[id].admin?`${CARS[id].short} unlocked on this browser.`:(admin?'Admin cars unlocked on this browser.':'The SVJ and the P1 are for admins for now.');
  showGarage();
 }
 
@@ -240,9 +246,11 @@ document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>{docu
 const swatches=$('paint-swatches');
 for(const [hex,name] of PAINTS){const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.dataset.paint=hex;b.title=name;b.setAttribute('aria-label',name);b.style.setProperty('--paint',hex);b.onclick=()=>setGarage({paint:hex});swatches.insertBefore(b,$('paint-custom'));}
 for(const b of $('paint-finish').children)b.onclick=()=>setGarage({finish:b.dataset.finish});
-for(const b of $('car-pick').children)b.onclick=()=>{const id=b.dataset.car;if(mayDrive(id,admin)){$('admin-form').hidden=true;useRide(id);}else{$('admin-form').hidden=false;$('car-status').textContent=`The ${CARS[id].short} is for admins. Enter the admin password.`;$('admin-password').focus();}};
+// A locked car asks for the admin password, then drives that car.
+let adminCar='aventador';
+for(const b of $('car-pick').children)b.onclick=()=>{const id=b.dataset.car;if(mayDrive(id,admin)){$('admin-form').hidden=true;useRide(id);}else{adminCar=id;$('admin-form').hidden=false;$('car-status').textContent=`The ${CARS[id].short} is for admins. Enter the admin password.`;$('admin-password').focus();}};
 $('admin-form').onsubmit=e=>{e.preventDefault();const field=$('admin-password');
- if(unlockAdmin(field.value)){admin=true;field.value='';$('admin-form').hidden=true;useRide('aventador');}
+ if(unlockAdmin(field.value)){admin=true;field.value='';$('admin-form').hidden=true;useRide(adminCar);}
  else{field.value='';$('car-status').textContent='That is not the admin password.';field.focus();}};
 // Locks the admin cars on this browser again (a shared computer): back in the M4.
 $('admin-lock').onclick=()=>{lockAdmin();admin=false;$('admin-form').hidden=true;useRide(ride.id);$('car-status').textContent='Admin cars locked on this browser.';};
@@ -267,7 +275,7 @@ $('plate-text').oninput=()=>{const field=$('plate-text'),text=cleanPlate(field.v
  setGarage({plate:text});};
 $('plate-text').onblur=showGarage;$('plate-style').onchange=()=>setGarage({plateStyle:$('plate-style').value});
 // The plates are drawn in Barlow: draw them again once it has loaded.
-showGarage();document.fonts?.load('600 40px Barlow').then(()=>{showGarage();for(const r of Object.values(rides))if(r.applyGarage)r.garage=r.applyGarage(r.garage,true);}).catch(()=>{});
+showGarage();document.fonts?.load('600 40px Barlow').then(()=>{showGarage();for(const r of Object.values(rides))if(r.applyGarage)r.garage=r.applyGarage(r.garage,true);traffic.plates.draw();}).catch(()=>{});
 $('fov').oninput=()=>{$('fov-label').textContent=$('fov').value+'°';};$('motion').oninput=()=>{$('motion-label').textContent=$('motion').value+'%';};$('view').onchange=()=>cam=Number($('view').value);
 $('quick-join').onclick=()=>{if(modelReady&&trafficReady)convoy.joinServer('',$('driver-name').value);};$('refresh-servers').onclick=refreshServers;
 async function refreshServers(){const list=$('server-list');list.textContent='Loading servers…';try{const response=await fetch('/api/rooms');if(!response.ok)throw Error();const rooms=await response.json();if(!Array.isArray(rooms))throw Error();$('quick-join').disabled=!modelReady||!trafficReady;$('quick-join').textContent='Quick Join · 20-player servers';list.replaceChildren();for(const room of rooms){const button=document.createElement('button');button.textContent=room.name+' · '+room.players+'/20 drivers';button.disabled=room.players>=20||!modelReady||!trafficReady;button.onclick=()=>convoy.joinServer(room.id,$('driver-name').value);list.append(button);}}catch{$('quick-join').disabled=true;$('quick-join').textContent='Public servers offline';list.textContent='This game link has no live public server. Private rooms below still connect directly with friends.';}}
@@ -434,7 +442,7 @@ function updateCamera(dt,time){
 // ---------------------------------------------------------------- other drivers
 const remotePoses=new Map(),hash=s=>{let h=0;for(const c of String(s))h=(Math.imul(h,31)+c.charCodeAt(0))|0;return Math.abs(h);};
 function updatePeers(dt,now){
- convoy.tick(now,{x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld.seed,race:race.packet(),car:ride.id,paint:ride.garage.paint,signal:turnSignal.side,brake:braking},fleet);
+ convoy.tick(now,{x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld.seed,race:race.packet(),car:ride.id,paint:ride.garage.paint,plate:ride.garage.plate,plateStyle:ride.garage.plateStyle,signal:turnSignal.side,brake:braking},fleet);
  for(const [id,p] of convoy.players){let pose=remotePoses.get(id);if(!pose){pose={x:p.x,distance:p.distance,heading:p.heading,steer:0};remotePoses.set(id,pose);}
   // smoothRemote works on plain distances: unwrap across the loop's end.
   const target={...p,distance:pose.distance+deltaS(p.distance,pose.distance)};smoothRemote(pose,target,dt);pose.distance=wrapS(pose.distance);}
@@ -446,7 +454,8 @@ const drawList=[];
 function drawables(){
  drawList.length=0;for(const t of visible)drawList.push(t);
  for(const r of race.rivals)drawList.push({id:'r'+r.id,kind:KIND.bmw,color:r.color,distance:r.distance,x:r.x,psi:r.heading,speed:r.speed,acceleration:r.acceleration,braking:r.braking});
- for(const [id,pose] of remotePoses){const p=convoy.players.get(id),svj=p?.car==='aventador';if(svj)remoteAventador();drawList.push({id:'p'+id,kind:svj?KIND.aventador:KIND.bmw,color:10+hash(id)%6,paint:p?.paint||null,distance:pose.distance,x:pose.x,psi:pose.heading,speed:p?.speed||0,acceleration:0,braking:!!p?.brake,signal:p?.signal||0});}
+ // Other drivers' cars wear their own paint and plates.
+ for(const [id,pose] of remotePoses){const p=convoy.players.get(id),model=MODELS[p?.car];if(model)remoteModel(p.car);drawList.push({id:'p'+id,kind:model?model.kind:KIND.bmw,color:10+hash(id)%6,paint:p?.paint||null,plate:p?.plate??null,plateStyle:p?.plateStyle,distance:pose.distance,x:pose.x,psi:pose.heading,speed:p?.speed||0,acceleration:0,braking:!!p?.brake,signal:p?.signal||0});}
  return drawList;
 }
 
@@ -519,4 +528,4 @@ function frameLoop(now){
 requestAnimationFrame(frameLoop);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);post.setSize(innerWidth,innerHeight);});
 window.gameDiagnostics=()=>({started,paused,car:ride.id,speed:car.u,distance:car.s,x:car.x,psi:car.psi,gear:car.gear,rpm:car.rpm,score,combo,modelReady,trafficReady,trafficCount:visible.length,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,quality:qualityName,race:race.status()});
-window.gameDebug={car:()=>car,fleet:()=>fleet,visible:()=>visible,traffic,turnSignal,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},orbit,post,sky,city,setTime:applyTime,useRide,rides,ride:()=>ride,body,convoy,cabinLight:CABIN_LIGHT};
+window.gameDebug={audio,car:()=>car,fleet:()=>fleet,visible:()=>visible,traffic,turnSignal,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,setCam:c=>{cam=c;},orbit,post,sky,city,setTime:applyTime,useRide,rides,ride:()=>ride,body,convoy,cabinLight:CABIN_LIGHT};

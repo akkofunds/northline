@@ -27,6 +27,15 @@ rooms.state(users[5].token,{...local,car:'aventador',speed:97});let five=rooms.s
 rooms.state(users[5].token,{...local,car:'<img src=x>',speed:900});five=rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 5');assert.equal(five.car,'bmw');assert.equal(five.speed,TOP_SPEED);
 rooms.state(users[5].token,{...local,car:'toString'});assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 5').car,'bmw','only the garage\'s own cars');
 assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 6').car,'bmw','the M4 until a car is sent');
+rooms.state(users[5].token,{...local,car:'p1',speed:97.2});assert.equal(rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 5').car,'p1','the P1');
+// The plate: other drivers see the text and style chosen in the garage,
+// cleaned; a blank or junk plate is none (they get a made-up one).
+const seven=()=>rooms.state(users[0].token,local).players.find(p=>p.name==='Driver 7');
+assert.equal(seven().plate,null,'no plate until one is sent');assert.equal(seven().plateStyle,'white');
+rooms.state(users[7].token,{...local,plate:'akko <1>',plateStyle:'black'});assert.equal(seven().plate,'AKKO 1');assert.equal(seven().plateStyle,'black');
+rooms.state(users[7].token,{...local,plate:'   ',plateStyle:'__proto__'});assert.equal(seven().plate,null);assert.equal(seven().plateStyle,'white');
+rooms.state(users[7].token,{...local,plate:{toString:()=>'HACK'},plateStyle:['black']});assert.equal(seven().plate,null);assert.equal(seven().plateStyle,'white');
+rooms.state(users[7].token,{...local,plate:'TOOLONGPLATE99',plateStyle:'white'});assert(seven().plate.length<=8,'as long as a plate holds');
 assert.equal(rooms.state('invalid',local).status,401);assert.equal(rooms.state(users[0].token,{...local,x:NaN}).status,400);
 rooms.leave(users[0].token);assert.equal(rooms.list()[0].players,19);now+=11000;assert(rooms.list().every(r=>r.players===0));assert.equal(rooms.state(users[1].token,local).status,401);
-console.log('PASS 20-player rooms, capacity, Quick Join, meet slots, packed shared traffic, race packets, paint, the car and its speed, validation, leave and expiry');
+console.log('PASS 20-player rooms, capacity, Quick Join, meet slots, packed shared traffic, race packets, paint, the car and its speed, the plate, validation, leave and expiry');

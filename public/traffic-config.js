@@ -7,14 +7,14 @@ export const TRAFFIC_CONFIG=Object.freeze({vehicles:VEHICLES,lanes:LANES,vehicle
 // a higher lane number.
 export const laneX=lane=>laneOffset(lane);
 // Vehicle kinds: the hatchback, the BMW, the pickup and the semi in the
-// traffic (KINDS of them), then the Aventador SVJ, only ever another
-// player's car.
-export const KIND=Object.freeze({hatch:0,bmw:1,pickup:2,semi:3,aventador:4});
+// traffic (KINDS of them), then the Aventador SVJ and the McLaren P1, only
+// ever other players' cars.
+export const KIND=Object.freeze({hatch:0,bmw:1,pickup:2,semi:3,aventador:4,p1:5});
 export const KINDS=4;
 // Body sizes (metres, mirrors excluded) and masses for collisions.
-export const LENGTHS=Object.freeze([4.5,4.75,5.86,16.2,4.94]);
-export const WIDTHS=Object.freeze([1.85,1.95,2.05,2.55,2.1]);
-export const MASSES=Object.freeze([1350,1700,2650,16000,1770]);
+export const LENGTHS=Object.freeze([4.5,4.75,5.86,16.2,4.94,4.59]);
+export const WIDTHS=Object.freeze([1.85,1.95,2.05,2.55,2.1,1.95]);
+export const MASSES=Object.freeze([1350,1700,2650,16000,1770,1565]);
 export function pickKind(random){const r=random();return r<.6?KIND.hatch:r<.8?KIND.bmw:r<.92?KIND.pickup:KIND.semi;}
 export function driverProfile(random,kind=0){
  // Preferred speeds spread like a real urban expressway: most cars around

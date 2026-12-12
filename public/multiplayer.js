@@ -1,11 +1,11 @@
 import {TRAFFIC_CONFIG} from './traffic-config.js';
 import {packFleet,unpackFleet} from './traffic-snapshot.js';
 import {cleanRace} from './race.js';
-import {cleanPaint} from './garage.js';
+import {cleanPaint,cleanSharedPlate,cleanPlateStyle} from './garage.js';
 import {cleanCarId,TOP_SPEED} from './cars.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Another player's driving state, checked before the game uses it.
-function cleanPlayer(p,id,name){return {id,name:String(name||'Driver').slice(0,18),car:cleanCarId(p.car),x:clamp(Number(p.x),-12,60),distance:Number(p.distance),speed:clamp(Number(p.speed)||0,-12,TOP_SPEED),heading:Number.isFinite(Number(p.heading))?clamp(Number(p.heading),-Math.PI,Math.PI):0,steer:clamp(Number(p.steer)||0,-.7,.7),score:Math.max(0,Number(p.score)||0),race:cleanRace(p.race),paint:cleanPaint(p.paint),signal:Math.sign(Number(p.signal)||0),brake:p.brake===true||p.brake===1,seen:performance.now()};}
+function cleanPlayer(p,id,name){return {id,name:String(name||'Driver').slice(0,18),car:cleanCarId(p.car),x:clamp(Number(p.x),-12,60),distance:Number(p.distance),speed:clamp(Number(p.speed)||0,-12,TOP_SPEED),heading:Number.isFinite(Number(p.heading))?clamp(Number(p.heading),-Math.PI,Math.PI):0,steer:clamp(Number(p.steer)||0,-.7,.7),score:Math.max(0,Number(p.score)||0),race:cleanRace(p.race),paint:cleanPaint(p.paint),plate:cleanSharedPlate(p.plate),plateStyle:cleanPlateStyle(p.plateStyle),signal:Math.sign(Number(p.signal)||0),brake:p.brake===true||p.brake===1,seen:performance.now()};}
 // Public signaling exchanges connection metadata; game snapshots travel via WebRTC.
 export class Convoy {
   constructor(onStatus,onWelcome){this.status=onStatus;this.welcome=onWelcome;this.links=new Map();this.players=new Map();this.peer=null;this.isHost=false;this.code='';this.snapshot=null;this.lastSend=0;this.name='Driver';this.generation=0;addEventListener('pagehide',()=>this.leave());}

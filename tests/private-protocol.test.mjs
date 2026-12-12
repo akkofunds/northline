@@ -19,4 +19,8 @@ host.tick(1303,{seed:42,x:2,distance:130,speed:0,heading:0,steer:0,score:0,paint
 // So does the car: the SVJ at its top speed; anything unknown is the M4.
 host.tick(1404,{seed:42,x:2,distance:140,speed:97,heading:0,steer:0,score:0,car:'aventador'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').car,'aventador');assert.equal(client.players.get('host').speed,97);
 host.tick(1505,{seed:42,x:2,distance:150,speed:900,heading:0,steer:0,score:0,car:'__proto__'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').car,'bmw');assert.equal(client.players.get('host').speed,TOP_SPEED);
-console.log('PASS actual Convoy protocol: bounded packet size, all shared cars reassembled, player updates retain the shared fleet, paint and car checked');
+host.tick(1606,{seed:42,x:2,distance:160,speed:97.2,heading:0,steer:0,score:0,car:'p1'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').car,'p1');
+// And the plate, the text and style from the garage, cleaned on arrival.
+host.tick(1707,{seed:42,x:2,distance:170,speed:0,heading:0,steer:0,score:0,plate:'svj 01!',plateStyle:'black'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').plate,'SVJ 01');assert.equal(client.players.get('host').plateStyle,'black');
+host.tick(1808,{seed:42,x:2,distance:180,speed:0,heading:0,steer:0,score:0,plate:42,plateStyle:'constructor'},createCircuitTraffic(42));handlers.data(packets.at(-1));assert.equal(client.players.get('host').plate,null);assert.equal(client.players.get('host').plateStyle,'white');
+console.log('PASS actual Convoy protocol: bounded packet size, all shared cars reassembled, player updates retain the shared fleet, paint, car and plate checked');

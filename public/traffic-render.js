@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {rallyRoadPaint,pickupPaint,pickupPaintTest} from './traffic-paint.js';
-import {modelLamps,splitLamps,lampMaterial,lampMesh,lampUniforms,blink,flashes,LAMP,HATCH_LAMPS,SEMI_LAMPS,BMW_LAMPS,AVENTADOR_LAMPS,pickupLamps} from './vehicle-lamps.js';
+import {mergeGeometries} from './assets/BufferGeometryUtils.js';
+import {modelLamps,splitLamps,lampMaterial,lampMesh,lampUniforms,blink,flashes,LAMP,HATCH_LAMPS,SEMI_LAMPS,BMW_LAMPS,AVENTADOR_LAMPS,P1_LAMPS,pickupLamps} from './vehicle-lamps.js';
 import {bmwTrafficParts,bmwLampParts} from './bmw-traffic.js';
 import {aventadorTrafficParts,aventadorLampParts} from './aventador.js';
+import {p1TrafficParts,p1LampParts} from './p1.js';
+import {PlateAtlas,plateMaterial,plateGeometry,PLATE_MOUNTS} from './plates.js';
 import {clusterGeometry} from './geometry-lod.js';
 import {bakedGeometry,bakedMaterial,texturePixels} from './traffic-lod.js';
 import {basis,deckPoint,frame,EDGE,parkingOpen} from './track.js';
@@ -12,23 +15,26 @@ import {sectionAt,SECTION} from './world.js';
 import {KIND} from './traffic-config.js';
 
 // Detail per quality: the set drawn in each distance band (metres from the
-// camera), per model [hatch, BMW, pickup, semi, SVJ]. Textured sets near; baked
+// camera), per model [hatch, BMW, pickup, semi, SVJ, P1]. Textured sets near; baked
 // sets (colours baked from the textures before welding, so nothing smears)
 // further out. Every set is built at load, so switching presets or bands
 // never waits for geometry. Low switches to the coarser set where its weld
 // error reaches about two pixels at 768 lines (less once dynamic resolution
 // lowers the scale): the BMW's 18,700-triangle set draws from 25 to 70 m.
+// Number plates are drawn from the plate atlas in the textured sets and the
+// near baked ones (near and fine), plain in the far ones (mid and far).
 export const TRAFFIC_LOD=Object.freeze({
- low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
- high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
+ low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
+ high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
 });
+const PLATE_SETS=['full','medium','near','fine'];
 // Baked set resolution: weld cell in metres.
 const BAKED={near:.024,fine:.06,mid:.14,far:.32};
 // Paint: eight road colours, then the race rivals' and other players' liveries.
 export const PALETTE=Object.freeze(['#b9bdbf','#e3e2dc','#272c30','#5d6266','#2e4355','#713a36','#aaa397','#3f4a43','#c8ff2e','#ff5a1f','#2f6bff','#f1f1ee','#c2185b','#111214','#ffc21a','#18c4b8']);
 // Body motion: pitch per m/s2 of braking, roll per m/s2 sideways.
-const PITCH=[.006,.005,.007,.003,.004],ROLL=[.007,.006,.009,.004,.005];
-const WHEEL_RADIUS=[.31,.345,.39,.5,.345];
+const PITCH=[.006,.005,.007,.003,.004,.004],ROLL=[.007,.006,.009,.004,.005,.005];
+const WHEEL_RADIUS=[.31,.345,.39,.5,.345,.347];
 
 // The light the lamps cast: camera-facing glow sprites on each lamp (bright
 // only from the direction the lamp points) and the pool of headlight on the
@@ -75,16 +81,35 @@ export class TrafficRenderer {
   this.models=[];this.meshes=[];this.lampMeshes=[];this.ready=false;this.bmwReady=false;this.low=false;this.range=1100;this.lamps=1;this.night=1;this.poolLevel=1;this.states=new Map();this.clock=0;
   this.matrix=new THREE.Matrix4();this.hub=new THREE.Matrix4();this.turn=new THREE.Matrix4();this.spin=new THREE.Matrix4();this.white=new THREE.Color(1,1,1);this.eye=new THREE.Vector3();this.custom=new Map();
   this.bakedMaterial=streetLitVehicle(bakedMaterial());
+  // Every plate in the traffic comes from one atlas (plates.js); the far
+  // baked sets have plain ones.
+  this.plates=new PlateAtlas();this.plainPlate=new THREE.MeshStandardMaterial({name:'Plain plate',color:'#e4e4de',roughness:.5,metalness:0});
   this.glow=lampGlow(capacity*8);this.pools=lightPools(capacity);scene.add(this.glow,this.pools);
  }
- instanced(geometry,material,{shadows=false,colors=false}={}){
+ instanced(geometry,material,{shadows=false,colors=false,plate=false}={}){
   if(geometry.attributes.aInstRoad)geometry=geometry.clone();
   const road=new THREE.InstancedBufferAttribute(new Float32Array(this.capacity*4),4),fwd=new THREE.InstancedBufferAttribute(new Float32Array(this.capacity*3),3);road.setUsage(THREE.DynamicDrawUsage);fwd.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aInstRoad',road);geometry.setAttribute('aInstFwd',fwd);
+  // Plates: the atlas slot of each vehicle's plate.
+  if(plate){const slot=new THREE.InstancedBufferAttribute(new Float32Array(this.capacity),1);slot.setUsage(THREE.DynamicDrawUsage);geometry.setAttribute('aPlate',slot);}
   const mesh=new THREE.InstancedMesh(geometry,streetLitVehicle(material),this.capacity);mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=shadows;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);if(colors)mesh.setColorAt(0,this.white);
   this.scene.add(mesh);this.meshes.push(mesh);return mesh;
  }
- baked(parts){const sets={};for(const [name,cell] of Object.entries(BAKED))sets[name]=[{mesh:this.instanced(bakedGeometry(parts,cell),this.bakedMaterial,{colors:true}),paint:true}];return sets;}
+ // The baked sets; plates: the model's plates ([{geometry}]), baked plain in
+ // the far sets (the near ones draw them from the atlas).
+ baked(parts,plates=[]){const sets={},plain=this.plainPlates(plates);
+  for(const [name,cell] of Object.entries(BAKED))sets[name]=[{mesh:this.instanced(bakedGeometry(PLATE_SETS.includes(name)?parts:parts.concat(plain),cell),this.bakedMaterial,{colors:true}),paint:true}];return sets;}
+ plainPlates(plates){return plates.map(p=>({geometry:p.geometry,material:this.plainPlate,paint:null}));}
+ // A model's plates ([{geometry, band, wide}], see plateMaterial) added to
+ // the sets that draw them from the atlas.
+ withPlates(sets,plates){
+  const entries=plates.map(p=>({mesh:this.instanced(p.geometry,plateMaterial(this.plates,p),{plate:true}),plate:true}));
+  for(const name of PLATE_SETS)if(sets[name])sets[name]=sets[name].concat(entries);
+  return sets;
+ }
+ // Plates of their own for models that came without (PLATE_MOUNTS), both
+ // in one geometry.
+ mountedPlates(mounts){const parts=mounts.map(m=>plateGeometry(m)),geometry=mergeGeometries(parts);parts.forEach(g=>g.dispose());return [{geometry,band:[0,0,1,1],wide:false}];}
  // A model's lamps: the steady ones (tail, brake, headlights, light guides)
  // drawn for every vehicle near enough, the indicators only for vehicles
  // that are indicating.
@@ -119,7 +144,8 @@ export class TrafficRenderer {
    if(material.name!=='Inside')bake.push({geometry,material,wheelCenter,paint:body?'mask':null,glass:material.name==='Glass'});
   });
   const lamps=modelLamps(lampParts,HATCH_LAMPS);if(!lamps.geometry.attributes.position.count)throw Error('Rally lamp lenses not found');
-  this.models[KIND.hatch]={sets:{full,medium,...this.baked(bake)},lamps:this.lampSet(lamps,map)};
+  const plates=this.mountedPlates(PLATE_MOUNTS.hatch);
+  this.models[KIND.hatch]={sets:this.withPlates({full,medium,...this.baked(bake,plates)},plates),lamps:this.lampSet(lamps,map)};
  }
  loadPickup(root){
   root.updateMatrixWorld(true);const full=[],bake=[],lampParts=[];let map=null;
@@ -133,7 +159,8 @@ export class TrafficRenderer {
   });
   const px=map&&texturePixels(map,512),sample=(u,v)=>{u-=Math.floor(u);v-=Math.floor(v);const x=Math.min(px.w-1,Math.floor(u*px.w)),y=Math.min(px.h-1,Math.floor((map.flipY?1-v:v)*px.h)),o=(y*px.w+x)*4;return [px.data[o]/255,px.data[o+1]/255,px.data[o+2]/255];};
   if(!px)throw Error('Pickup lamp texture not readable');
-  this.models[KIND.pickup]={sets:{full,...this.baked(bake)},lamps:this.lampSet(modelLamps(lampParts,pickupLamps(sample)),map)};
+  const plates=this.mountedPlates(PLATE_MOUNTS.pickup);
+  this.models[KIND.pickup]={sets:this.withPlates({full,...this.baked(bake,plates)},plates),lamps:this.lampSet(modelLamps(lampParts,pickupLamps(sample)),map)};
  }
  loadSemi(root){
   root.updateMatrixWorld(true);const full=[],bake=[],lampParts=[];let map=null;
@@ -143,11 +170,14 @@ export class TrafficRenderer {
    lampParts.push({geometry,material:o.material});map||=o.material.map;
    full.push({mesh:this.instanced(geometry,o.material,{shadows:true})});bake.push({geometry,material:o.material,paint:null});
   });
+  // Its plates are its own, in its texture.
   this.models[KIND.semi]={sets:{full,...this.baked(bake)},lamps:this.lampSet(modelLamps(lampParts,SEMI_LAMPS),map)};
  }
  addBMW(player){
-  if(this.bmwReady)return;const full=[],bake=[];
+  if(this.bmwReady)return;const full=[],bake=[],plates=[];
   for(const part of bmwTrafficParts(player)){
+   // Its plates show each car's own (the atlas), not the model's.
+   if(part.plate){plates.push({geometry:part.geometry,...part.plate});continue;}
    const entry={mesh:this.instanced(part.geometry,part.material,{shadows:!part.material.transparent,colors:part.body}),wheelCenter:part.wheelCenter,front:part.front,paint:part.body};
    // The red glass over the tail lamps, as on the player's car.
    if(part.material.transparent)entry.mesh.renderOrder=10;
@@ -155,28 +185,33 @@ export class TrafficRenderer {
    if(!/InteriorA|BadgeA/.test(part.material.name))bake.push({geometry:part.geometry,material:part.material,wheelCenter:part.wheelCenter,paint:part.body?'all':null,glass:part.material.transparent&&!part.material.map,cellScale:/Material\.002|disk\.001/.test(part.material.name)?3:part.wheelCenter?1.6:1});
   }
   const {parts,map}=bmwLampParts(player,player);
-  this.models[KIND.bmw]={sets:{full,...this.baked(bake)},lamps:this.lampSet(modelLamps(parts,BMW_LAMPS),map)};this.bmwReady=true;
+  this.models[KIND.bmw]={sets:this.withPlates({full,...this.baked(bake,plates)},plates),lamps:this.lampSet(modelLamps(parts,BMW_LAMPS),map)};this.bmwReady=true;
  }
- // Other players' SVJs, from the rigged model in its own frame. Built a
- // step at a time (a frame each), so a driver joining in one never stalls
- // the game; until it is done they show as BMWs.
- async addAventador(frame){
-  if(this.models[KIND.aventador]||this.svjBuilding)return;this.svjBuilding=true;const pause=()=>new Promise(r=>setTimeout(r,0));
+ // Other players' SVJs and P1s, from the rigged model in its own frame
+ // (aventador.js, p1.js). Built a step at a time (a frame each), so a driver
+ // joining in one never stalls the game; until it is done they show as BMWs.
+ addAventador(frame){return this.addRigged(KIND.aventador,frame,{parts:aventadorTrafficParts,lampParts:aventadorLampParts,lamps:AVENTADOR_LAMPS,cabin:/^(InteriorA|SeatBelt)$/});}
+ addP1(frame){return this.addRigged(KIND.p1,frame,{parts:p1TrafficParts,lampParts:p1LampParts,lamps:P1_LAMPS,cabin:/^INT?_/,glass:/^(Windows_alpha|Clear_Glass)$/});}
+ async addRigged(kind,frame,model){
+  this.building||=new Set();if(this.models[kind]||this.building.has(kind))return;this.building.add(kind);const pause=()=>new Promise(r=>setTimeout(r,0));
   try{
    // Taken from the frame at once: the caller may reuse it afterwards.
-   const full=[],bake=[],sets={},trafficParts=aventadorTrafficParts(frame),{parts,map}=aventadorLampParts(frame,frame);
+   const full=[],bake=[],plates=[],sets={},trafficParts=model.parts(frame),{parts,map}=model.lampParts(frame,frame);
    for(const part of trafficParts){
+    if(part.plate){plates.push({geometry:part.geometry,...part.plate});continue;}
     const entry={mesh:this.instanced(part.geometry,part.material,{shadows:!part.material.transparent,colors:part.body}),wheelCenter:part.wheelCenter,front:part.front,paint:part.body};
     if(part.material.transparent)entry.mesh.renderOrder=10;
     full.push(entry);
     // The cabin is hidden behind the tinted glass beyond the textured range.
-    if(!/^(InteriorA|SeatBelt)$/.test(part.material.name))bake.push({geometry:part.geometry,material:part.material,wheelCenter:part.wheelCenter,paint:part.body?'all':null,glass:part.material.transparent&&!part.material.map,cellScale:part.wheelCenter?1.6:1});
+    const glass=model.glass?model.glass.test(part.material.name):part.material.transparent&&!part.material.map;
+    if(!model.cabin.test(part.material.name))bake.push({geometry:part.geometry,material:part.material,wheelCenter:part.wheelCenter,paint:part.body?'all':null,glass,cellScale:part.wheelCenter?1.6:1});
    }
    await pause();
-   for(const [name,cell] of Object.entries(BAKED)){sets[name]=[{mesh:this.instanced(bakedGeometry(bake,cell),this.bakedMaterial,{colors:true}),paint:true}];await pause();}
-   const lamps=this.lampSet(modelLamps(parts,AVENTADOR_LAMPS),map);parts.forEach(p=>p.geometry.dispose());
-   this.models[KIND.aventador]={sets:{full,...sets},lamps};
-  }finally{this.svjBuilding=false;}
+   const plain=this.plainPlates(plates);
+   for(const [name,cell] of Object.entries(BAKED)){sets[name]=[{mesh:this.instanced(bakedGeometry(PLATE_SETS.includes(name)?bake:bake.concat(plain),cell),this.bakedMaterial,{colors:true}),paint:true}];await pause();}
+   const lamps=this.lampSet(modelLamps(parts,model.lamps),map);parts.forEach(p=>p.geometry.dispose());
+   this.models[kind]={sets:this.withPlates({full,...sets},plates),lamps};
+  }finally{this.building.delete(kind);}
  }
  // Where a vehicle is and how its body sits: on the deck at (s, x), turned by
  // its lane-change heading, pitched by its braking and rolled by the
@@ -194,19 +229,19 @@ export class TrafficRenderer {
   st.matrix.set(rx,ux,-fx,P.x,ry,uy,-fy,P.y,rz,uz,-fz,P.z,0,0,0,1);
   st.road.set(t.x,t.distance,0,lampMode(t.distance,t.x));st.fwd.set(fx,fy,fz);st.pos.set(P.x,P.y,P.z);
  }
- state(id){let st=this.states.get(id);if(!st){st={pitch:0,roll:0,yaw:0,spin:Math.random()*6,steer:0,vx:0,seen:0,signal:0,signalStart:0,matrix:new THREE.Matrix4(),road:new THREE.Vector4(),fwd:new THREE.Vector3(),pos:new THREE.Vector3(),t:null};this.states.set(id,st);}return st;}
+ state(id){let st=this.states.get(id);if(!st){st={pitch:0,roll:0,yaw:0,spin:Math.random()*6,steer:0,vx:0,seen:0,signal:0,signalStart:0,plate:0,matrix:new THREE.Matrix4(),road:new THREE.Vector4(),fwd:new THREE.Vector3(),pos:new THREE.Vector3(),t:null};this.states.set(id,st);}return st;}
  // Other players' cars wear the paint they chose in the garage ('#rrggbb').
  paintOf(t){if(!t.paint)return this.palette[t.color||0];let c=this.custom.get(t.paint);
   if(!c){if(this.custom.size>=64)this.custom.clear();c=new THREE.Color(t.paint);this.custom.set(t.paint,c);}return c;}
  write(entry,list){
-  const mesh=entry.mesh,road=mesh.geometry.attributes.aInstRoad,fwd=mesh.geometry.attributes.aInstFwd;let i=mesh.count;
+  const mesh=entry.mesh,road=mesh.geometry.attributes.aInstRoad,fwd=mesh.geometry.attributes.aInstFwd,plate=entry.plate?mesh.geometry.attributes.aPlate:null;let i=mesh.count;
   for(const st of list){
    const t=st.t;if(entry.paint)mesh.setColorAt(i,this.paintOf(t));
    this.matrix.copy(st.matrix);let rx=st.road.x,rs=st.road.y,ru=0;
    if(entry.wheelCenter){const c=entry.wheelCenter;this.matrix.multiply(this.hub.makeTranslation(c.x,c.y,c.z));if(entry.front)this.matrix.multiply(this.turn.makeRotationY(st.steer));this.matrix.multiply(this.spin.makeRotationX(-st.spin));rx+=c.x;rs-=c.z;ru=c.y;}
-   mesh.setMatrixAt(i,this.matrix);road.setXYZW(i,rx,rs,ru,st.road.w);fwd.setXYZ(i,st.fwd.x,st.fwd.y,st.fwd.z);i++;
+   mesh.setMatrixAt(i,this.matrix);road.setXYZW(i,rx,rs,ru,st.road.w);fwd.setXYZ(i,st.fwd.x,st.fwd.y,st.fwd.z);if(plate)plate.setX(i,st.plate);i++;
   }
-  mesh.count=i;mesh.instanceMatrix.needsUpdate=true;road.needsUpdate=true;fwd.needsUpdate=true;if(mesh.instanceColor&&entry.paint)mesh.instanceColor.needsUpdate=true;
+  mesh.count=i;mesh.instanceMatrix.needsUpdate=true;road.needsUpdate=true;fwd.needsUpdate=true;if(mesh.instanceColor&&entry.paint)mesh.instanceColor.needsUpdate=true;if(plate)plate.needsUpdate=true;
  }
  // Lamps: one instance per vehicle with its state (braking, indicator side
  // and when it came on; headlights always on).
@@ -231,6 +266,7 @@ export class TrafficRenderer {
    else if(L.role===LAMP.stop){if(!t.braking)continue;const k=.45+.55*night;r=4.2*k;gr=.12*k;b=.05*k;size*=.8;}
    else if(flashing){if(!flash)continue;const k=.6+.4*night;r=3.4*k;gr=.75*k;b=0;size*=.8;}
    else if(L.role===LAMP.drl){const k=.2+.8*night;r=1.1*k;gr=.28*k;b=0;size*=.7;}
+   else if(L.role===LAMP.blade){const k=.25+.75*night;r=1.3*k;gr=1.25*k;b=1.15*k;size*=.6;}
    else if(L.role===LAMP.park&&night>.02){r=.9*night;gr=.22*night;b=0;size*=.6;}
    else continue;
    const n=g.instanceCount;if(n>=pos.count)return;const [x,y,z]=L.pos;
@@ -249,7 +285,7 @@ export class TrafficRenderer {
   const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.models.map(()=>[[],[],[],[]]);
   this.glow.geometry.instanceCount=0;this.pools.geometry.instanceCount=0;
   for(const t of list){
-   let kind=t.kind|0;if(kind===KIND.aventador&&!this.models[kind])kind=KIND.bmw;if(kind===KIND.bmw&&!this.bmwReady)kind=KIND.hatch;if(!this.models[kind])continue;
+   let kind=t.kind|0;if((kind===KIND.aventador||kind===KIND.p1)&&!this.models[kind])kind=KIND.bmw;if(kind===KIND.bmw&&!this.bmwReady)kind=KIND.hatch;if(!this.models[kind])continue;
    const st=this.state(t.id);st.t=t;st.seen=this.clock;this.place(t,st,dt);
    // The indicator flashes from the moment it comes on.
    const signal=Math.sign(t.signal||0);if(signal!==st.signal){st.signal=signal;st.signalStart=this.clock;}
@@ -258,6 +294,7 @@ export class TrafficRenderer {
    const visible=this.frustum.intersectsSphere(this.sphere);
    // Lamps and their light on the road show even when the body is off screen.
    this.lampsFor(st,this.models[kind].lamps);if(!visible)continue;
+   st.plate=this.plates.slotFor(t);
    lists[kind][d<near?0:d<mid?1:d<far?2:3].push(st);
   }
   for(const [id,st] of this.states)if(this.clock-st.seen>2)this.states.delete(id);

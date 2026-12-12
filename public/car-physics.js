@@ -1,9 +1,10 @@
 // Driving model for the garage's cars: a single-track (bicycle) car with
 // combined-slip tyres, load transfer, downforce, the engine's torque curve,
-// a turbo that takes a moment to build boost (the M4) or a free-revving
-// V12 (the Aventador), and the gearbox: the M4's 8-speed automatic with its
+// a turbo that takes a moment to build boost (the M4, the P1) or a
+// free-revving V12 (the Aventador), the P1's electric motor filling in while
+// its turbos spool, and the gearbox: the M4's 8-speed automatic with its
 // torque converter, the Aventador's 7-speed ISR with a launch clutch and
-// all-wheel drive. It is integrated in the road's own frame: s along the
+// all-wheel drive, the P1's 7-speed dual-clutch. It is integrated in the road's own frame: s along the
 // loop, x to the right of the carriageway centreline and psi, the heading
 // relative to the road, so a curving, climbing, banked road needs no world
 // coordinates here. Each car carries its spec (car.spec); CAR is the M4.
@@ -65,7 +66,40 @@ export const AVENTADOR=Object.freeze({
  brakeForce:23500,brakeBias:.62,
  topSpeed:97.5      // 351 km/h
 });
-export const SPECS=Object.freeze({bmw:CAR,aventador:AVENTADOR});
+// McLaren P1 (2013): the 3.8-litre twin-turbo V8 (542 kW / 737 PS at
+// 7,500 rpm, 720 Nm from 4,000 rpm) with an electric motor (132 kW / 179 PS,
+// 260 Nm from standstill, IPAS) for 674 kW (916 PS) and 900 Nm together,
+// driving the rear wheels through a 7-speed dual-clutch (the Graziano
+// seven-speed it shares with the 12C: 3.98, 2.61, 1.91, 1.48, 1.16, 0.91,
+// 0.69, final drive 3.31), 1,490 kg DIN kerb weight, 42/58 front/rear,
+// 2,670 mm wheelbase, 1,658/1,525 mm tracks, 4,588 x 1,946 mm, P Zero Corsa
+// 245/35 R19 and 315/30 R20, carbon-ceramic brakes and an active rear wing
+// (600 kg of downforce in Race mode). McLaren: 0-100 km/h in 2.8 s, 0-200
+// km/h in 6.8 s, 0-300 km/h in 16.5 s, 350 km/h (limited), 100-0 km/h in 30 m.
+export const P1=Object.freeze({
+ id:'p1',name:'McLaren P1',cylinders:8,
+ mass:1565,inertia:2350,wheelbase:2.67,cgToFront:1.55,cgToRear:1.12,cgHeight:.42,track:1.59,
+ length:4.588,width:1.946,wheelRadius:.347,
+ mu:1.33,longGrip:.97, // rear drive only: 916 PS spin the rears off the line where the SVJ's four wheels hook up
+ rearGrip:1.14,rearStiffness:1.24,
+ cda:.85,crr:.012,  // with the wing and the radiators' drag
+ cla:1.2,aeroFront:.4, // the wing and the underfloor: more downforce than the SVJ, short of Race mode
+ maxSteer:.58,
+ rackRate:1.9,
+ torque:[[0,250],[1000,310],[2000,450],[3000,610],[4000,720],[7000,720],[7500,690],[8000,640],[8500,590]], // the V8 alone
+ turbo:true,
+ electric:Object.freeze({torque:260,power:132000}), // the motor: 260 Nm up to 132 kW, at once
+ maxTorque:900,     // the two together, as McLaren rates them
+ converter:false,
+ launch:4500,       // launch control holds the revs here
+ drag:[34,.0118],
+ gears:[3.98,2.61,1.91,1.48,1.16,.91,.69],reverse:2.9,finalDrive:3.31,efficiency:.8,
+ idle:1000,redline:8500,limiter:8550,shiftUp:8350,shiftTime:[.07,.09],
+ frontDrive:0,
+ brakeForce:22000,brakeBias:.6,
+ topSpeed:97.2      // 350 km/h, limited
+});
+export const SPECS=Object.freeze({bmw:CAR,aventador:AVENTADOR,p1:P1});
 const G=9.81,AIR=1.2;
 // Normalised magic-formula lateral curve: peak near 6.3 degrees of slip,
 // sliding grip about 83% of the peak. Each car's rear tyres are stiffer by
@@ -118,7 +152,7 @@ const sign=v=>v<0?-1:1;
 
 export function createCar(s=0,x=0,spec=CAR){
  return {spec,s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,gear:1,rpm:spec.idle,boost:0,shift:0,shiftTo:1,reverse:false,reverseHold:0,
-  ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
+  electric:0,ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
   speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,airborne:0};
 }
 // What the car's speed would be at a given rpm in a gear.
@@ -222,6 +256,10 @@ export function stepCar(car,input,dt,road){
  let charge=1;
  if(C.turbo){const boostTarget=car.throttle*clamp((car.rpm-1200)/1700,0,1);car.boost=damp(car.boost,boostTarget,boostTarget>car.boost?3.2:7,dt);charge=.48+.52*car.boost;}
  let torque=car.throttle>.02?engineTorque(car.rpm,C)*car.throttle*charge:-(C.drag[0]+car.rpm*C.drag[1])*(1-car.brake*.6);
+ // The P1's electric motor: its torque is there at once, filling the gap
+ // while the turbos spool, up to the pair's combined limit.
+ car.electric=0;
+ if(C.electric&&car.throttle>.02){const motor=Math.min(C.electric.torque,C.electric.power/Math.max(car.rpm*Math.PI/30,1))*car.throttle;car.electric=motor/C.electric.torque;torque=Math.min(torque+motor,C.maxTorque||Infinity);}
  if(car.rpm>=C.limiter-20||car.shift>0||(!car.reverse&&car.u>C.topSpeed))torque=Math.min(torque,0);
  // Torque multiplication while the converter slips at a launch.
  const slipFactor=C.converter&&wheel<stall?1+.9*clamp(1-wheel/stall,0,1):1;
