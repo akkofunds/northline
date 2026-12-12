@@ -1,103 +1,83 @@
 import * as THREE from 'three';
-import {SAMPLES as T,DISTRICTS,PARKING,TUNNEL} from './track.js';
-import {WATER_LEVEL,GROUND_Y,cuttingHoles} from './world.js';
+import {DISTRICTS} from './track.js';
+import {cuttingHoles} from './world.js';
+import {WATER_LEVEL,GROUND_Y,REGION,waterField,isWater,roadClearance,roadDistance,reserved,RUNWAY,districtAt} from './terrain.js';
 import {nightUniforms,noise} from './night-materials.js';
 import {Skyscrapers,fitTower} from './skyscrapers.js';
 
-// Northline itself: land and water (a harbour and the sea to the south, the
-// bay inlet the bridge crosses, the river beside Riverside), a street grid
-// with sodium-lit streets and moving traffic lights, and thousands of
-// buildings whose windows light up at night. Everything is generated from
-// the route with a fixed seed, so every player sees the same city.
+// Northline itself: land and water (the harbour and the sea to the south,
+// the bay inlet the bridge crosses, the river through Downtown and Uptown,
+// the airport channel), a street grid with sodium-lit streets and moving
+// traffic lights, and thousands of buildings whose windows light up at
+// night. Everything is generated from the roads with a fixed seed, so every
+// player sees the same city.
 
-const N=T.count;
-export {GROUND_Y};
+export {GROUND_Y,REGION,waterField,isWater,roadClearance,districtAt};
 const GRID=Object.freeze({x:118,z:96,street:14,avenue:24,every:4});
-export const REGION=Object.freeze({x0:-6400,x1:6400,z0:-3200,z1:3200});
 function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
-const hash=(a,b)=>{let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263)^0x5bd1e995;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296;};
 const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
-
-// Nearest point of carriageway A (every 10 m): distance along A and the
-// lateral offset (south, A's right, positive).
-const A_PTS=[];for(let i=0;i<N;i+=5)if(T.part[i]===0)A_PTS.push(i);
-function nearA(x,z){
- let best=Infinity,bi=0;for(let j=0;j<A_PTS.length;j++){const i=A_PTS[j],dx=x-T.x[i],dz=z-T.z[i],d=dx*dx+dz*dz;if(d<best){best=d;bi=i;}}
- const h=T.h[bi],rx=Math.cos(h),rz=Math.sin(h),fx=Math.sin(h),fz=-Math.cos(h),dx=x-T.x[bi],dz=z-T.z[bi];
- return {u:T.u[bi]+dx*fx+dz*fz,lat:dx*rx+dz*rz,dist:Math.sqrt(best)};
-}
-// Every loop sample (8 m apart) in a hash grid, for clearance tests.
-const ROAD_CELL=48,roadGrid=new Map();
-for(let i=0;i<N;i+=4){const k=Math.floor(T.x[i]/ROAD_CELL)+','+Math.floor(T.z[i]/ROAD_CELL);if(!roadGrid.has(k))roadGrid.set(k,[]);roadGrid.get(k).push(i);}
-export function roadClearance(x,z,radius=80){
- const r=Math.ceil(radius/ROAD_CELL),cx=Math.floor(x/ROAD_CELL),cz=Math.floor(z/ROAD_CELL);let best=Infinity;
- for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){const list=roadGrid.get((cx+a)+','+(cz+b));if(list)for(const i of list){const d=Math.hypot(x-T.x[i],z-T.z[i]);if(d<best)best=d;}}
- return best;
-}
-const wobble=(x,z)=>Math.sin(x*.0047+z*.0013)*38+Math.sin(x*.0119-z*.0071+1.7)*17+Math.sin(z*.0093+x*.0021+.4)*24;
-// The bay inlet runs across the bridge, square to the road.
-const BAY_C=[523,148],BAY_D=(()=>{const d=[902-144,373+77],l=Math.hypot(...d);return [d[0]/l,d[1]/l];})();
-// The canal: 116 m wide, straight from the river (190 m south of A at
-// u 3290) down to the sea.
-const CANAL=(()=>{let b=A_PTS[0];for(const i of A_PTS)if(Math.abs(T.u[i]-3290)<Math.abs(T.u[b]-3290))b=i;
- const dx=Math.cos(T.h[b]),dz=Math.sin(T.h[b]);return {x:T.x[b]+dx*190,z:T.z[b]+dz*190,dx,dz};})();
-// Signed water field: positive over water. The coastline (its zero level) is
-// continuous everywhere, so the land cut along it has no steps or slivers.
-export function waterField(x,z){
- const w=wobble(x,z);
- const coast=x<-2700?90:x<-2350?90+860*smooth(-2700,-2350,x):950+200*smooth(950,1150,x)+400*smooth(2400,3000,x);
- let f=z-coast-w;
- // The open sea west of the harbour, well past the west turnaround.
- f=Math.max(f,-5400-x+w*.6);
- const along=(x-BAY_C[0])*BAY_D[0]+(z-BAY_C[1])*BAY_D[1];
- f=Math.max(f,375-Math.abs(along)+w*.5-Math.max(0,-2300-z));
- // Canal: `down` along it from the river, `east` across it (toward the bay).
- const cx=x-CANAL.x,cz=z-CANAL.z,down=cx*CANAL.dx+cz*CANAL.dz,east=cx*CANAL.dz-cz*CANAL.dx;
- f=Math.max(f,Math.min(58-Math.abs(east),down));
- // River: 140-240 m south of A, from the canal's west bank to the bay.
- if(x>-1700&&x<500&&z>-900&&z<1000){const a=nearA(x,z);
-  f=Math.max(f,Math.min(Math.min(a.lat-140,240-a.lat)+w*.15,east+58,5000-a.u));}
- return f;
-}
-export const isWater=(x,z)=>waterField(x,z)>0;
-export function districtAt(x,z){const a=nearA(x,z);const u=Math.max(0,a.u);return {...(DISTRICTS.find(d=>u>=d.from&&u<d.to)||DISTRICTS[0]),u,lat:a.lat,dist:a.dist};}
+const DOWNTOWN=DISTRICTS.find(d=>d.style==='downtown');
 
 // ---------- Land: marching squares over the water field ----------
-// Fine cells over the city (REGION), coarse ones beyond it to the north and
-// east out past the draw distance (OUTER), and past those plain sheets of
-// land and sea: the coast is natural all round and the land never stops at a
-// straight edge. The sea is drawn only where there is no land. Cells over a
-// cutting go to `patch`, ground that leaves the cutting open (see holes).
-const OUTER=Object.freeze({x0:-6400,x1:14400,z0:-11200,z1:3200,cell:200});
+// Over the city (REGION), 200 m blocks, split into 50 m cells wherever the
+// coast or a cutting passes; coarser cells round it out past the draw
+// distance (OUTER); past those, plain sheets of land and sea: the coast is
+// natural all round and the land never stops at a straight edge. The sea is
+// drawn only where there is no land. Cells over a cutting go to `patch`,
+// ground that leaves the cutting open (see holes).
+const OUTER=Object.freeze({x0:-18000,x1:18000,z0:-16000,z1:8000,cell:400});
 export function buildLand(holes){
  const land=[],patch=[],sea=[],wall=[];
  const fan=(out,poly,y)=>{for(let k=1;k+1<poly.length;k++)out.push(poly[0][0],y,poly[0][1],poly[k+1][0],y,poly[k+1][1],poly[k][0],y,poly[k][1]);};
  const near=(x0,z0,x1,z1)=>holes.some(h=>h.box[0]<x1&&h.box[2]>x0&&h.box[1]<z1&&h.box[3]>z0);
- const march=(x0,z0,cell,nx,nz,skip)=>{
-  const F=new Float32Array((nx+1)*(nz+1));for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)F[j*(nx+1)+i]=waterField(x0+i*cell,z0+j*cell);
-  const P=(i,j)=>[x0+i*cell,z0+j*cell],V=(i,j)=>F[j*(nx+1)+i];
-  const edge=(a,b,fa,fb)=>{const t=fa/(fa-fb);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];};
-  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
-   const c=[P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1)];if(skip?.(c[0],c[2]))continue;
-   const f=[V(i,j),V(i+1,j),V(i+1,j+1),V(i,j+1)];
-   // Walk the cell outline: land corners, water corners and the crossings.
-   const dry=[],wet=[],cuts=[];
-   for(let k=0;k<4;k++){const a=c[k],b=c[(k+1)%4],fa=f[k],fb=f[(k+1)%4];(fa<=0?dry:wet).push(a);if((fa<=0)!==(fb<=0)){const e=edge(a,b,fa,fb);dry.push(e);wet.push(e);cuts.push(e);}}
-   fan(near(c[0][0],c[0][1],c[2][0],c[2][1])?patch:land,dry,GROUND_Y);fan(sea,wet,WATER_LEVEL);
-   if(cuts.length===2)wall.push(cuts);else if(cuts.length===4){wall.push([cuts[0],cuts[1]],[cuts[2],cuts[3]]);}
-  }
+ const edge=(a,b,fa,fb)=>{const t=fa/(fa-fb);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];};
+ // One cell (corners in order round it, field values): its land, its water
+ // and the coast across it.
+ const cell=(c,f,ground)=>{
+  const dry=[],wet=[],cuts=[];
+  for(let k=0;k<4;k++){const a=c[k],b=c[(k+1)%4],fa=f[k],fb=f[(k+1)%4];(fa<=0?dry:wet).push(a);if((fa<=0)!==(fb<=0)){const e=edge(a,b,fa,fb);dry.push(e);wet.push(e);cuts.push(e);}}
+  fan(ground,dry,GROUND_Y);fan(sea,wet,WATER_LEVEL);
+  if(cuts.length===2)wall.push(cuts);else if(cuts.length===4)wall.push([cuts[0],cuts[1]],[cuts[2],cuts[3]]);
  };
- const fine=50;march(REGION.x0,REGION.z0,fine,(REGION.x1-REGION.x0)/fine,(REGION.z1-REGION.z0)/fine);
- const C=OUTER.cell;march(OUTER.x0,OUTER.z0,C,(OUTER.x1-OUTER.x0)/C,(OUTER.z1-OUTER.z0)/C,(a,b)=>a[0]>=REGION.x0&&b[0]<=REGION.x1&&a[1]>=REGION.z0&&b[1]<=REGION.z1);
- // A skirt just under the seam between fine and coarse cells, so a pixel
- // crack along it shows ground, never the sky.
- const skirt=(x0,z0,x1,z1)=>fan(land,[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],GROUND_Y-.06);
- for(let x=REGION.x0;x<REGION.x1;x+=C)if(waterField(x+C/2,REGION.z0)<0)skirt(x,REGION.z0-3,x+C,REGION.z0+3);
- for(let z=REGION.z0;z<REGION.z1;z+=C)if(waterField(REGION.x1,z+C/2)<0)skirt(REGION.x1-3,z,REGION.x1+3,z+C);
- // Beyond OUTER: land to the north and east, sea to the south and west.
- const sheet=(out,y,x0,z0,x1,z1)=>fan(out,[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],y),FAR=40000,coastE=1800;
- sheet(land,GROUND_Y,OUTER.x0,-FAR,FAR,OUTER.z0);sheet(land,GROUND_Y,OUTER.x1,OUTER.z0,FAR,coastE);
- sheet(sea,WATER_LEVEL,OUTER.x1,coastE,FAR,FAR);sheet(sea,WATER_LEVEL,OUTER.x0,OUTER.z1,OUTER.x1,FAR);sheet(sea,WATER_LEVEL,-FAR,-FAR,OUTER.x0,FAR);
+ // The city: the field on a 50 m lattice, read in 200 m blocks.
+ const FINE=50,K=4,nx=Math.round((REGION.x1-REGION.x0)/FINE),nz=Math.round((REGION.z1-REGION.z0)/FINE);
+ const F=new Float32Array((nx+1)*(nz+1));for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)F[j*(nx+1)+i]=waterField(REGION.x0+i*FINE,REGION.z0+j*FINE);
+ const P=(i,j)=>[REGION.x0+i*FINE,REGION.z0+j*FINE],V=(i,j)=>F[j*(nx+1)+i];
+ const bx=nx/K,bz=nz/K,KIND=new Int8Array(bx*bz);// 1 land, -1 water, 0 split into cells
+ for(let J=0;J<bz;J++)for(let I=0;I<bx;I++){
+  let lo=Infinity,hi=-Infinity;for(let j=J*K;j<=J*K+K;j++)for(let i=I*K;i<=I*K+K;i++){const v=V(i,j);lo=Math.min(lo,v);hi=Math.max(hi,v);}
+  const a=P(I*K,J*K),b=P(I*K+K,J*K+K);
+  KIND[J*bx+I]=near(a[0],a[1],b[0],b[1])?0:hi<-30?1:lo>30?-1:0;
+ }
+ const kind=(I,J)=>I<0||J<0||I>=bx||J>=bz?2:KIND[J*bx+I];
+ for(let J=0;J<bz;J++)for(let I=0;I<bx;I++){
+  const k=KIND[J*bx+I];
+  if(k===0){for(let j=J*K;j<J*K+K;j++)for(let i=I*K;i<I*K+K;i++){
+    const c=[P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1)];cell(c,[V(i,j),V(i+1,j),V(i+1,j+1),V(i,j+1)],near(c[0][0],c[0][1],c[2][0],c[2][1])?patch:land);}
+   continue;}
+  // A whole block of land or water, its outline through the lattice points
+  // on any side it shares with a split block (no cracks along it).
+  const poly=[],side=(i0,j0,di,dj,nI,nJ)=>{const split=kind(nI,nJ)===0;for(let t=0;t<K;t++)if(t===0||split)poly.push(P(i0+di*t,j0+dj*t));};
+  side(I*K,J*K,1,0,I,J-1);side(I*K+K,J*K,0,1,I+1,J);side(I*K+K,J*K+K,-1,0,I,J+1);side(I*K,J*K+K,0,-1,I-1,J);
+  fan(k>0?land:sea,poly,k>0?GROUND_Y:WATER_LEVEL);
+ }
+ // The coarse cells round the city.
+ const C=OUTER.cell;
+ for(let z=OUTER.z0;z<OUTER.z1;z+=C)for(let x=OUTER.x0;x<OUTER.x1;x+=C){
+  if(x>=REGION.x0&&x+C<=REGION.x1&&z>=REGION.z0&&z+C<=REGION.z1)continue;
+  const c=[[x,z],[x+C,z],[x+C,z+C],[x,z+C]];cell(c,c.map(p=>waterField(p[0],p[1])),land);
+ }
+ // A skirt just under the seam between the city's cells and the coarse ones,
+ // so a pixel crack along it shows ground or water, never the sky.
+ const skirt=(x0,z0,x1,z1)=>{const wet=waterField((x0+x1)/2,(z0+z1)/2)>0;fan(wet?sea:land,[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],(wet?WATER_LEVEL:GROUND_Y)-.06);};
+ for(let x=REGION.x0;x<REGION.x1;x+=C){skirt(x,REGION.z0-3,x+C,REGION.z0+3);skirt(x,REGION.z1-3,x+C,REGION.z1+3);}
+ for(let z=REGION.z0;z<REGION.z1;z+=C){skirt(REGION.x0-3,z,REGION.x0+3,z+C);skirt(REGION.x1-3,z,REGION.x1+3,z+C);}
+ // Beyond OUTER: land to the north, sea to the south, the coast running on
+ // east and west.
+ const sheet=(out,y,x0,z0,x1,z1)=>fan(out,[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],y),FAR=40000,coast=300;
+ sheet(land,GROUND_Y,-FAR,-FAR,FAR,OUTER.z0);
+ sheet(land,GROUND_Y,-FAR,OUTER.z0,OUTER.x0,coast);sheet(land,GROUND_Y,OUTER.x1,OUTER.z0,FAR,coast);
+ sheet(sea,WATER_LEVEL,-FAR,coast,OUTER.x0,FAR);sheet(sea,WATER_LEVEL,OUTER.x1,coast,FAR,FAR);sheet(sea,WATER_LEVEL,OUTER.x0,OUTER.z1,OUTER.x1,FAR);
  const flat=pos=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   const normals=new Float32Array(pos.length);for(let k=1;k<normals.length;k+=3)normals[k]=1;g.setAttribute('normal',new THREE.BufferAttribute(normals,3));g.computeBoundingSphere();return g;};
  // Quay walls down to the water along the coastline.
@@ -108,8 +88,8 @@ export function buildLand(holes){
  const quay=new THREE.BufferGeometry();quay.setAttribute('position',new THREE.Float32BufferAttribute(wp,3));quay.setAttribute('normal',new THREE.Float32BufferAttribute(wn,3));quay.computeBoundingSphere();
  return {land:flat(land),patch:patch.length?flat(patch):null,sea:flat(sea),quay};
 }
-// The cuttings either side of the airport tunnel, where the road runs below
-// the ground: each a list of cross-sections between the retaining walls, and
+// The cuttings either side of the tunnels, where a road runs below the
+// ground: each a list of cross-sections between the retaining walls, and
 // its bounding box. The ground over them is drawn with these holes in it.
 export function groundHoles(){
  return cuttingHoles().map(list=>{const box=[Infinity,Infinity,-Infinity,-Infinity];
@@ -332,12 +312,6 @@ const RECIPES={
  airport:{h:[55,70],tall:0,tallH:[60,70],open:.75},
  east:{h:[60,110],tall:.18,tallH:[110,190],open:.3}
 };
-// The car park beside A and the airport runway stay clear.
-function reserved(x,z,d){
- if(d.style==='airport'&&d.u>7750&&d.u<9150&&d.lat>120&&d.lat<640)return true;
- if(d.u>PARKING.from-140&&d.u<PARKING.to+140&&d.lat>-30&&d.lat<90)return true;
- return false;
-}
 export function generateBuildings(seed=20771){
  const rnd=rng(seed),list=[];
  const i0=Math.ceil(REGION.x0/GRID.x),i1=Math.floor(REGION.x1/GRID.x),j0=Math.ceil(REGION.z0/GRID.z),j1=Math.floor(REGION.z1/GRID.z);
@@ -348,7 +322,7 @@ export function generateBuildings(seed=20771){
   const bx0=i*GRID.x+wx+3,bx1=(i+1)*GRID.x-wx2-3,bz0=j*GRID.z+wz+3,bz1=(j+1)*GRID.z-wz2-3;
   const cx=(bx0+bx1)/2,cz=(bz0+bz1)/2;
   if(waterField(cx,cz)>-25||waterField(bx0,bz0)>-5||waterField(bx1,bz1)>-5||waterField(bx0,bz1)>-5||waterField(bx1,bz0)>-5)continue;
-  const d=districtAt(cx,cz),recipe=RECIPES[d.style]||RECIPES.east,far=smooth(900,3200,Math.abs(d.lat));
+  const d=districtAt(cx,cz),recipe=RECIPES[d.style]||RECIPES.east,far=smooth(900,3200,roadDistance(cx,cz));
   if(rnd()<far*.35)continue;
   // Split the block into one or two lots each way.
   const nx=1+Math.floor(rnd()*2),nz=1+Math.floor(rnd()*2);
@@ -356,10 +330,10 @@ export function generateBuildings(seed=20771){
    const lx0=bx0+(bx1-bx0)*a/nx,lx1=bx0+(bx1-bx0)*(a+1)/nx,lz0=bz0+(bz1-bz0)*b/nz,lz1=bz0+(bz1-bz0)*(b+1)/nz;
    if(rnd()<recipe.open)continue;
    const set=2+rnd()*4,w=lx1-lx0-set*2,dd=lz1-lz0-set*2;if(Math.min(w,dd)<16)continue;
-   const x=(lx0+lx1)/2,z=(lz0+lz1)/2;if(reserved(x,z,d))continue;
+   const x=(lx0+lx1)/2,z=(lz0+lz1)/2;if(reserved(x,z))continue;
    const tall=rnd()<recipe.tall*(1-far*.8);
    let h=tall?recipe.tallH[0]+(recipe.tallH[1]-recipe.tallH[0])*Math.pow(rnd(),1.6):recipe.h[0]+(recipe.h[1]-recipe.h[0])*Math.pow(rnd(),1.4);
-   if(d.style==='downtown'){const core=Math.exp(-Math.pow((d.u-2350)/900,2))*Math.exp(-Math.pow(d.lat/900,2));h*=1+core*.9;}
+   if(d.style==='downtown'){const core=Math.exp(-((x-DOWNTOWN.x)**2+(z-DOWNTOWN.z)**2)/1100**2);h*=1+core*.9;}
    h=Math.max(55,h*(1-far*.4));
    // A slim tower: its base two to three times narrower than it is tall.
    const side=Math.min(w,dd,h/(2+rnd()*1.2)),lot={x,z,w:side,d:side,h,seed:rnd(),lit:.22+rnd()*.45,tint:rnd(),crown:rnd()<.2};
@@ -382,20 +356,18 @@ function buildingMesh(list,material){
  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=false;return mesh;
 }
 
-// Airport beside the tunnel: runway with edge and centre lights.
+// The airport on its island past the channel: a runway with edge, centre
+// and taxiway lights.
 const RUNWAY_LIGHTS=[new THREE.Color(1.6,1.45,1.1),new THREE.Color(.3,.5,2.2)];
 function runway(){
- const g=new THREE.Group(),lights=[],mat=new THREE.MeshBasicMaterial({color:RUNWAY_LIGHTS[0].clone()}),blue=new THREE.MeshBasicMaterial({color:RUNWAY_LIGHTS[1].clone()});g.userData.lights=[mat,blue];
- // Along A, 380 m to its south, from the industrial end to the east loop.
- const pts=[];for(let i=0;i<N;i+=10)if(T.part[i]===0&&T.u[i]>7620&&T.u[i]<9100)pts.push(i);
- const a=pts[0],b=pts[pts.length-1],p0=[T.x[a]+Math.cos(T.h[a])*380,T.z[a]+Math.sin(T.h[a])*380],p1=[T.x[b]+Math.cos(T.h[b])*380,T.z[b]+Math.sin(T.h[b])*380];
- const dx=p1[0]-p0[0],dz=p1[1]-p0[1],len=Math.hypot(dx,dz),ang=Math.atan2(dx,dz);
+ const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial({color:RUNWAY_LIGHTS[0].clone()}),blue=new THREE.MeshBasicMaterial({color:RUNWAY_LIGHTS[1].clone()});g.userData.lights=[mat,blue];
+ const p0=[RUNWAY.x0,RUNWAY.z],p1=[RUNWAY.x1,RUNWAY.z],dx=p1[0]-p0[0],dz=p1[1]-p0[1],len=Math.hypot(dx,dz),ang=Math.atan2(dx,dz);
  const strip=new THREE.Mesh(new THREE.PlaneGeometry(52,len),new THREE.MeshStandardMaterial({color:'#1b1c1e',roughness:.85}));strip.rotation.set(-Math.PI/2,0,ang);strip.position.set((p0[0]+p1[0])/2,GROUND_Y+.06,(p0[1]+p1[1])/2);strip.receiveShadow=true;g.add(strip);
  const dot=new THREE.BoxGeometry(.7,.35,.7);const edge=new THREE.InstancedMesh(dot,mat,Math.ceil(len/30)*2+Math.ceil(len/15)),taxi=new THREE.InstancedMesh(dot,blue,Math.ceil(len/40)*2);let e=0,t=0;const m=new THREE.Matrix4(),ux=dx/len,uz=dz/len,rx=uz,rz=-ux;
  for(let s=0;s<len;s+=30)for(const side of [-1,1]){m.makeTranslation(p0[0]+ux*s+rx*side*26,GROUND_Y+.2,p0[1]+uz*s+rz*side*26);edge.setMatrixAt(e++,m);}
  for(let s=0;s<len;s+=15){m.makeTranslation(p0[0]+ux*s,GROUND_Y+.1,p0[1]+uz*s);edge.setMatrixAt(e++,m);}
  for(let s=0;s<len;s+=40)for(const side of [-1,1]){m.makeTranslation(p0[0]+ux*s+rx*side*70,GROUND_Y+.2,p0[1]+uz*s+rz*side*70);taxi.setMatrixAt(t++,m);}
- edge.count=e;taxi.count=t;g.add(edge,taxi);void lights;return g;
+ edge.count=e;taxi.count=t;g.add(edge,taxi);return g;
 }
 
 export function buildCity(scene,{seed=20771}={}){
@@ -412,7 +384,7 @@ export function buildCity(scene,{seed=20771}={}){
  const all=generateBuildings(seed);
  // Every building is a modelled tower; those far from the expressway are the
  // outer city, which lighter presets drop.
- const towers=all.map(b=>{const a=nearA(b.x,b.z),outer=!(Math.abs(a.lat)<1300&&a.u>-900&&a.u<T.U+900);
+ const towers=all.map(b=>{const outer=roadDistance(b.x,b.z)>1300;
   return {...b.tower,x:b.x,z:b.z,y:GROUND_Y,seed:b.seed,lit:b.lit,tint:b.tint,crown:b.crown,outer,box:b};});
  scene.add(group);
  // Layer 1: what the towers' reflection probe sees.

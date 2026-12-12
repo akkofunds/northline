@@ -90,7 +90,7 @@ const GLASS_FRAGMENT=`{
  // The glass: coated, a tinted mirror (by day mostly the sky and the city
  // reflected); the room shows through where it is not reflecting (less at a
  // glancing angle), and lit rooms glow through at night.
- float F=.05+.95*pow(1.-dir.z,5.);
+ float F=.05+.95*pow(max(1.-dir.z,0.),5.);
  vec3 tc=tint<.4?vec3(.5,.64,.68):tint<.65?vec3(.46,.55,.68):tint<.85?vec3(.6,.62,.64):vec3(.68,.58,.46);
  diffuseColor.rgb=tc;metalnessFactor=.96;roughnessFactor=.03+.035*gh(vec3(paneId*3.,seed,9.));
  totalEmissiveRadiance+=inside*(1.-F)*.7*(1.-solid);

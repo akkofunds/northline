@@ -15,7 +15,7 @@ function syncLoader(){
 new MutationObserver(syncLoader).observe(status,{childList:true,characterData:true,subtree:true});
 new MutationObserver(syncLoader).observe(start,{attributes:true,attributeFilter:['disabled']});
 syncLoader();
-const tips=['Low runs without effects and suits older laptops. MAX is for a fast desktop graphics card.','Pass traffic close — but not too close — above 70 mph to build your combo.','Press T at speed on the expressway for a roll race to the line four miles on.','At the end of the expressway the loop turns you round onto the other carriageway.','Press M to fly the map out to the whole loop.','Press C for the BMW cockpit and bonnet views.','Meet friends at the harbour car park, then roll out onto the expressway.','Stuck against a barrier? B recovers your car.'];
+const tips=['Low runs without effects and suits older laptops. MAX is for a fast desktop graphics card.','Pass traffic close — but not too close — above 70 mph to build your combo.','Press T at speed on the Bayshore Line or the Inner Ring for a roll race to a line up the road.','At each end of the Bayshore Line a wide loop turns you round onto the other carriageway.','Keep right into the extra lane under an exit sign to take the ramp to the Inner Ring and back.','Press M to fly the map out over the whole network.','Press C for the cockpit and bonnet views.','Meet friends in the parking area off the Bayshore Line, then roll out onto the expressway.','Stuck against a barrier? B recovers your car.'];
 let tip=0;const tipTimer=setInterval(()=>{if(body.classList.contains('ready')){clearInterval(tipTimer);return;}tip=(tip+1)%tips.length;$('loader-tip').textContent=tips[tip];},3600);
 
 // A short fade in from dark whenever driving starts or resumes.

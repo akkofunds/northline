@@ -9,9 +9,8 @@ import {p1TrafficParts,p1LampParts} from './p1.js';
 import {PlateAtlas,plateMaterial,plateGeometry,PLATE_MOUNTS} from './plates.js';
 import {clusterGeometry} from './geometry-lod.js';
 import {bakedGeometry,bakedMaterial,texturePixels} from './traffic-lod.js';
-import {basis,deckPoint,frame,EDGE,parkingOpen} from './track.js';
-import {streetLitVehicle,MODE} from './night-materials.js';
-import {sectionAt,SECTION} from './world.js';
+import {basis,deckPoint,frame,shading} from './track.js';
+import {streetLitVehicle} from './night-materials.js';
 import {KIND} from './traffic-config.js';
 
 // Detail per quality: the set drawn in each distance band (metres from the
@@ -66,13 +65,22 @@ function lightPools(capacity){
  const m=new THREE.ShaderMaterial({uniforms:{fogDensity:{value:0},strength:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-8,
   vertexShader:`attribute vec3 aPos;attribute vec3 aFwd;attribute vec3 aRight;attribute vec4 aColor;uniform float fogDensity;uniform float strength;varying vec2 vUv;varying vec3 vColor;
 void main(){float len=aColor.a;vec3 up=normalize(cross(aRight,aFwd));float spread=1.+position.y*len*.2;
- vec3 p=aPos+aRight*position.x*spread+aFwd*position.y*len+up*.035;float dist=length(cameraPosition-p);
- gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);vUv=position.xy;vColor=aColor.rgb*exp(-fogDensity*fogDensity*dist*dist)*strength;}`,
+ vec3 p=aPos+aRight*position.x*spread+aFwd*position.y*len+up*.035;vec3 toCam=cameraPosition-p;float dist=length(toCam);
+ // Seen nearly edge-on (from a car alongside or far down the road) a pool is
+ // a thin sliver of lit asphalt: fade it out there, or the additive sliver
+ // reads as a glowing bar laid across the road.
+ float graze=smoothstep(.06,.3,abs(dot(toCam/max(dist,1e-3),up)));
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);vUv=position.xy;vColor=aColor.rgb*exp(-fogDensity*fogDensity*dist*dist)*strength*graze;}`,
   fragmentShader:`varying vec2 vUv;varying vec3 vColor;
-void main(){float y=vUv.y,x=abs(vUv.x);float a=smoothstep(0.,.08,y)*pow(1.-y,1.6)*(1.-smoothstep(.35,1.,x));gl_FragColor=vec4(vColor*a,1.);}`});
+void main(){
+ // Clamped: with multisampling a varying can land a hair outside the quad,
+ // and pow() of a negative number is NaN (a black line along the far edge).
+ float y=clamp(vUv.y,0.,1.),x=min(abs(vUv.x),1.);float a=smoothstep(0.,.08,y)*pow(max(1.-y,0.),1.6)*(1.-smoothstep(.35,1.,x));gl_FragColor=vec4(vColor*a,1.);}`});
  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=5;mesh.name='traffic-light-pools';return mesh;
 }
-const lampMode=(s,x)=>x>EDGE.right+.5&&parkingOpen(s)>.5?MODE.parking:(sectionAt(s)&(SECTION.tunnel|SECTION.covered))?MODE.covered:MODE.open;
+// Where a car is in the street lighting's coordinates (lateral x, shading
+// distance, mode).
+const SHADE={};
 
 const B={f:[0,0,0],r:[0,0,0],u:[0,0,0]},P={},K={};
 export class TrafficRenderer {
@@ -227,7 +235,7 @@ export class TrafficRenderer {
   const fx=f1x*cp-u[0]*sp,fy=f1y*cp-u[1]*sp,fz=f1z*cp-u[2]*sp,u2x=u[0]*cp+f1x*sp,u2y=u[1]*cp+f1y*sp,u2z=u[2]*cp+f1z*sp;
   const rx=r1x*cr-u2x*sr,ry=r1y*cr-u2y*sr,rz=r1z*cr-u2z*sr,ux=u2x*cr+r1x*sr,uy=u2y*cr+r1y*sr,uz=u2z*cr+r1z*sr;
   st.matrix.set(rx,ux,-fx,P.x,ry,uy,-fy,P.y,rz,uz,-fz,P.z,0,0,0,1);
-  st.road.set(t.x,t.distance,0,lampMode(t.distance,t.x));st.fwd.set(fx,fy,fz);st.pos.set(P.x,P.y,P.z);
+  shading(t.distance,t.x,SHADE);st.road.set(SHADE.x,SHADE.s,0,SHADE.mode);st.fwd.set(fx,fy,fz);st.pos.set(P.x,P.y,P.z);
  }
  state(id){let st=this.states.get(id);if(!st){st={pitch:0,roll:0,yaw:0,spin:Math.random()*6,steer:0,vx:0,seen:0,signal:0,signalStart:0,plate:0,matrix:new THREE.Matrix4(),road:new THREE.Vector4(),fwd:new THREE.Vector3(),pos:new THREE.Vector3(),t:null};this.states.set(id,st);}return st;}
  // Other players' cars wear the paint they chose in the garage ('#rrggbb').

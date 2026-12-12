@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {QUALITY,renderScale,DynamicResolution} from './performance.js';
-import {TRACK_LENGTH,wrapS,deltaS,frame,deckPoint,basis,bounds,meetSpawn,laneOffset,LANES,EDGE} from './track.js';
+import {wrapS,deltaS,frame,deckPoint,basis,bounds,meetSpawn,laneOffset,LANES,EDGE,RAMP_EDGE,transfer,shading,roadAt,roadIndex,district,section,isCovered,localS} from './track.js';
 import {CAR,SPECS,createCar,swapCar,stepCar,resolveBarriers,collideCar} from './car-physics.js';
 import {buildWorld} from './world.js';
 import {buildCity,isWater} from './city.js';
 import {lighting,TIME_MODES} from './graphics.js';
 import {nightUniforms,carLighting,streetLitVehicle,MODE,LAMP_POWER} from './night-materials.js';
 import {Post} from './post.js';
-import {CarAudio} from './car-audio.js';
+import {CarAudio,acoustics} from './car-audio.js';
 import {TrafficRenderer} from './traffic-render.js';
 import {stepCircuitTraffic,nearbyTraffic,roughPosition,TOTAL_TRAFFIC} from './circuit-traffic.js';
 import {KIND,WIDTHS,MASSES} from './traffic-config.js';
@@ -196,7 +196,7 @@ function daylight(){
  nightUniforms.lamps.value=lamps;nightUniforms.lampPower.value=LAMP_POWER.lamp*lamps;nightUniforms.parkPower.value=LAMP_POWER.park*lamps;nightUniforms.uplightPower.value=LAMP_POWER.uplight*lamps;
  nightUniforms.windowGlow.value=.06+.94*lamps;nightUniforms.officeLights.value=sky.state.windows.office;nightUniforms.homeLights.value=sky.state.windows.home;
  if(hemi)nightUniforms.skyAmbient.value.copy(hemi.color).multiplyScalar(hemi.intensity*(.08+.92*L.day));
- for(const h of lampHeads)h.material.color.copy(h.off).lerp(h.on,lamps);
+ for(const h of lampHeads)h.material.color.copy(h.off).lerp(h.on,lamps);world.night?.(lamps);
  traffic.lamps=quality.glow;traffic.night=lamps;traffic.poolLevel=lamps;
  return lamps;
 }
@@ -209,14 +209,15 @@ function start(sharedSeed,slot=0){
  cam=Number($('view').value);document.body.classList.add('playing');$('pause-panel').hidden=true;$('start').textContent='Drive';Object.keys(keys).forEach(k=>keys[k]=false);
  notice('Northline meet · drive out onto the expressway',3);
 }
-function pause(){if(!started)return;paused=!paused;editing=false;$('pause-panel').hidden=!paused;$('pause-stats').innerHTML=`<span><b>${Math.round(score).toLocaleString()}</b>PTS</span><span><b>${(travelled/MILE).toFixed(2)}</b>MI</span><span><b>${Math.floor(travelled/TRACK_LENGTH)+1}</b>LAP</span>${convoy.code?'<em>Multiplayer traffic continues while paused</em>':''}`;Object.keys(keys).forEach(k=>keys[k]=false);}
+function pause(){if(!started)return;paused=!paused;editing=false;$('pause-panel').hidden=!paused;$('pause-stats').innerHTML=`<span><b>${Math.round(score).toLocaleString()}</b>PTS</span><span><b>${(travelled/MILE).toFixed(2)}</b>MI</span><span><b>${district(car.s).name.toUpperCase()}</b>AREA</span>${convoy.code?'<em>Multiplayer traffic continues while paused</em>':''}`;Object.keys(keys).forEach(k=>keys[k]=false);}
 function resume(){paused=false;editing=false;$('pause-panel').hidden=true;document.body.classList.add('playing');}
 const VIEWS=[2,0,1];function cycleCamera(){cam=VIEWS[(VIEWS.indexOf(cam)+1)%VIEWS.length];$('view').value=String(cam);}
 // Back on the road: the lane with the most room around the car, standing still.
 function recover(){
  if(!started||paused)return;let best=1,room=-1;
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
- if(car.x<=EDGE.right)car.x=laneOffset(best);
+ // On a ramp, its lane; in the parking area's lot, where it is.
+ const r=roadAt(car.s);if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
  Object.assign(car,{psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
@@ -309,7 +310,7 @@ function gamepad(){
 // ---------------------------------------------------------------- road and car pose
 const RF={},RB={},BOUND={};
 function road(s,out){frame(s,RF);out.k=RF.k;out.g=RF.g;out.b=RF.b;frame(s+2.5,RB);const ahead=RB.g;frame(s-2.5,RB);out.vc=(ahead-RB.g)/5;return out;}
-const BASIS={f:[0,0,0],r:[0,0,0],u:[0,0,0]},POS={},carFwd=new THREE.Vector3(0,0,-1),carUp=new THREE.Vector3(0,1,0),carPos=new THREE.Vector3();
+const BASIS={f:[0,0,0],r:[0,0,0],u:[0,0,0]},POS={},SHADE={},carFwd=new THREE.Vector3(0,0,-1),carUp=new THREE.Vector3(0,1,0),carPos=new THREE.Vector3();
 // The car in the world: the deck under it, turned by its heading; the body
 // on its springs.
 function placeCar(p=car){
@@ -318,7 +319,7 @@ function placeCar(p=car){
  player.matrix.set(rx,u[0],-fx,POS.x,ry,u[1],-fy,POS.y,rz,u[2],-fz,POS.z,0,0,0,1);player.matrixWorldNeedsUpdate=true;
  carFwd.set(fx,fy,fz);carUp.set(u[0],u[1],u[2]);carPos.set(POS.x,POS.y,POS.z);
  body.rotation.set(-p.pitch,0,p.roll);pivot.copy(PIVOT).applyEuler(body.rotation);body.position.copy(PIVOT).sub(pivot);
- const mode=p.x>EDGE.right+.5?MODE.parking:MODE.open;carLighting.carRoad.value.set(p.x,p.s,0,mode);carLighting.carFwd.value.copy(carFwd);carLighting.carOrigin.value.copy(carPos);
+ shading(p.s,p.x,SHADE);carLighting.carRoad.value.set(SHADE.x,SHADE.s,0,SHADE.mode);carLighting.carFwd.value.copy(carFwd);carLighting.carOrigin.value.copy(carPos);
 }
 
 // ---------------------------------------------------------------- traffic
@@ -370,7 +371,11 @@ const keepPose=(to,from)=>{to.s=from.s;to.x=from.x;to.psi=from.psi;to.pitch=from
 function physics(dt,input){
  accumulator+=dt;let steps=0;const contacts=[];
  while(accumulator>=STEP&&steps<24){
-  keepPose(before,car);stepCar(car,input,STEP,road);car.s=wrapS(car.s);const b=bounds(car.s,BOUND);for(const c of resolveBarriers(car,b.left,b.right))if(c.impact>0)contacts.push(c);
+  keepPose(before,car);const prev=car.s;stepCar(car,input,STEP,road);
+  // Past a nose onto another road (a ramp, or off one): the pose drawn
+  // between steps moves across with it.
+  const shift=transfer(car,prev);if(shift){before.s+=shift.ds;before.x+=shift.dx;}
+  car.s=wrapS(car.s);const b=bounds(car.s,BOUND);for(const c of resolveBarriers(car,b.left,b.right))if(c.impact>0)contacts.push(c);
   accumulator-=STEP;steps++;
  }
  if(steps>=24)accumulator=0;
@@ -444,7 +449,9 @@ const remotePoses=new Map(),hash=s=>{let h=0;for(const c of String(s))h=(Math.im
 function updatePeers(dt,now){
  convoy.tick(now,{x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld.seed,race:race.packet(),car:ride.id,paint:ride.garage.paint,plate:ride.garage.plate,plateStyle:ride.garage.plateStyle,signal:turnSignal.side,brake:braking},fleet);
  for(const [id,p] of convoy.players){let pose=remotePoses.get(id);if(!pose){pose={x:p.x,distance:p.distance,heading:p.heading,steer:0};remotePoses.set(id,pose);}
-  // smoothRemote works on plain distances: unwrap across the loop's end.
+  // smoothRemote works on plain distances: unwrap across a circuit's end.
+  // Onto another road (through a nose): straight there.
+  if(roadIndex(p.distance)!==roadIndex(pose.distance)){pose.distance=p.distance;pose.x=p.x;pose.heading=p.heading;continue;}
   const target={...p,distance:pose.distance+deltaS(p.distance,pose.distance)};smoothRemote(pose,target,dt);pose.distance=wrapS(pose.distance);}
  for(const id of remotePoses.keys())if(!convoy.players.has(id))remotePoses.delete(id);
  if(frameCount%20===0){$('leaderboard').replaceChildren();if(convoy.code){const entries=[{name:$('driver-name').value+' (you)',score},...convoy.players.values()].sort((a,b)=>b.score-a.score);entries.forEach((p,i)=>{const row=document.createElement('div');row.textContent=`${i+1}  ${p.name}  ·  ${Math.round(p.score)} pts`;$('leaderboard').appendChild(row);});}}
@@ -487,7 +494,7 @@ function update(dt,time){
  for(const l of headlights)l.intensity=quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  if(started||convoy.code)updatePeers(dt,time*1000);
- audio.cockpit=cam===0;audio.update(car,{active:started&&!paused,dt});
+ audio.cockpit=cam===0;if(frameCount%6===0)audio.room=acoustics(section(car.s),isCovered(roadIndex(car.s),localS(car.s)));audio.update(car,{active:started&&!paused,dt});
  if(frameCount%3===0)hud();
  if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('notice').textContent='';}
  if(frameCount%2===0){const others=[];for(const t of visible){roughPosition(t.distance,t.x,POS);others.push({x:POS.x,z:POS.z,kind:t.kind});}
@@ -499,7 +506,7 @@ function update(dt,time){
 // the indicator (and its relay ticking), the dash arrows.
 function carLights(input){
  if(!started)turnSignal.side=0;else turnSignal.update({x:car.x,psi:car.psi,hand:car.hand});
- braking=started&&input.brake>.05;const side=turnSignal.side,flash=side?blink(traffic.clock,turnSignal.start).on:false;
+ braking=started&&(input.brake>.05||car.under>.5);const side=turnSignal.side,flash=side?blink(traffic.clock,turnSignal.start).on:false;
  const lamps=ride.lamps;if(lamps){lamps.geometry.attributes.aLampState.setXYZW(0,braking?1:0,side,turnSignal.start,1+(car.reverse&&started?2:0));lamps.geometry.attributes.aLampState.needsUpdate=true;
   // Never seen from the driver's seat in the Low cockpit.
   lamps.visible=!(cam===0&&quality.lowCar);}

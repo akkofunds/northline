@@ -1,7 +1,9 @@
-import {TRACK_LENGTH,LANES,laneOffset} from './track.js';
-// Shared server/client tuning. This is a game setting, not a per-player density slider.
-const VEHICLES=1000;
-export const TRAFFIC_CONFIG=Object.freeze({vehicles:VEHICLES,lanes:LANES,vehiclesPerKmPerLane:VEHICLES/(TRACK_LENGTH/1000*LANES),minKph:78,maxKph:142,wallWindow:12,step:1/30,packetSize:120,render:150,renderRange:1100});
+import {CIRCUITS,LANES,laneOffset} from './track.js';
+// Shared server/client tuning. This is a game setting, not a per-player
+// density slider. The fleet is shared between the circuits by length (the
+// ramps carry no traffic).
+const VEHICLES=1900,CIRCUIT_LENGTH=CIRCUITS.reduce((sum,r)=>sum+r.length,0);
+export const TRAFFIC_CONFIG=Object.freeze({vehicles:VEHICLES,lanes:LANES,vehiclesPerKmPerLane:VEHICLES/(CIRCUIT_LENGTH/1000*LANES),minKph:78,maxKph:142,wallWindow:12,step:1/30,packetSize:120,render:150,renderRange:1100});
 // Lane centres across a carriageway: lane 0 is the fast lane beside the
 // median, lane 2 the slow lane by the shoulder, so "keep right" always means
 // a higher lane number.
