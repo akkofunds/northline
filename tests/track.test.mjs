@@ -19,7 +19,7 @@ for(const s of Object.values(PARTS)){const a=frame(s-1),b=frame(s+1);assert(Math
 for(const u of [1000,4000,7000]){const a=frame(sOnA(u)),b=frame(sOnB(u));assert(Math.abs(Math.atan2(Math.sin(a.h-b.h+Math.PI),Math.cos(a.h-b.h+Math.PI)))<.15,'B opposite A at '+u);assert(Math.hypot(a.x-b.x,a.z-b.z)<40,'B beside or over A at '+u);}
 // Where the carriageways pass over each other there is headroom.
 const cell=new Map();for(let i=0;i<S.count;i++){const k=Math.floor(S.x[i]/20)+','+Math.floor(S.z[i]/20);if(!cell.has(k))cell.set(k,[]);cell.get(k).push(i);}
-let headroom=Infinity;for(let i=0;i<S.count;i++){const cx=Math.floor(S.x[i]/20),cz=Math.floor(S.z[i]/20);for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const j of cell.get((cx+dx)+','+(cz+dz))||[]){if(Math.abs(deltaS(i*S.step,j*S.step))<60)continue;if(Math.hypot(S.x[i]-S.x[j],S.z[i]-S.z[j])<16.5)headroom=Math.min(headroom,Math.abs(S.y[i]-S.y[j]));}}
+let headroom=Infinity;for(let i=0;i<S.count;i++){const cx=Math.floor(S.x[i]/20),cz=Math.floor(S.z[i]/20);for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const j of cell.get((cx+dx)+','+(cz+dz))||[]){if(Math.abs(deltaS(i*S.step,j*S.step))<60)continue;if(Math.hypot(S.x[i]-S.x[j],S.z[i]-S.z[j])<14.5)headroom=Math.min(headroom,Math.abs(S.y[i]-S.y[j]));}}
 assert(headroom>7,'decks clear each other: '+headroom.toFixed(2)+' m');
 // Viaducts, a bridge and a tunnel along the way.
 const kinds=new Set();for(let u=0;u<9200;u+=100)kinds.add(section(sOnA(u)));for(const k of ['viaduct','bridge','tunnel'])assert(kinds.has(k),k);

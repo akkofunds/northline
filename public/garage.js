@@ -1,6 +1,7 @@
 // The garage: the player's paint, its finish and the number plate, kept in
-// this browser. The paint also travels to other drivers in a room or on a
-// server (cleanPaint checks it on the way in); the plate shows on your own car.
+// this browser for each car. The paint also travels to other drivers in a
+// room or on a server (cleanPaint checks it on the way in); the plate shows
+// on your own car.
 export const FACTORY_PAINT='#073e3d';
 export const PAINTS=Object.freeze([
  ['#073e3d','Factory teal'],['#e8e8e3','Pearl white'],['#0c0d0f','Gloss black'],['#8e9396','Cement grey'],
@@ -20,18 +21,34 @@ export const PLATE_STYLES=Object.freeze({
 });
 export const PLATE_LENGTH=8;
 export const DEFAULT_GARAGE=Object.freeze({paint:FACTORY_PAINT,finish:'metallic',plate:'NORTH 4',plateStyle:'white'});
-const KEY='northline-garage';
+// Each car's own garage starts from its factory paint: the M4 in its teal,
+// the SVJ in red gloss (Rosso Mars is a solid red), the P1 in McLaren orange.
+export const GARAGE_DEFAULTS=Object.freeze({bmw:DEFAULT_GARAGE,aventador:Object.freeze({...DEFAULT_GARAGE,paint:'#a8121a',finish:'gloss'}),p1:Object.freeze({...DEFAULT_GARAGE,paint:'#ff6a13',finish:'gloss'})});
+const defaultsOf=car=>GARAGE_DEFAULTS[car]||DEFAULT_GARAGE;
+const KEY='northline-garage',keyOf=car=>car&&car!=='bmw'&&Object.hasOwn(GARAGE_DEFAULTS,car)?KEY+'-'+car:KEY;
 
 // '#rrggbb' (any case, with or without '#') or null.
 export function cleanPaint(value){const m=/^#?([0-9a-f]{6})$/i.exec(String(value??'').trim());return m?'#'+m[1].toLowerCase():null;}
 // Plate text: capitals, digits, spaces and dashes, single spaces, at most eight characters.
 export function cleanPlate(value){return String(value??'').toUpperCase().replace(/[^A-Z0-9 -]/g,'').replace(/\s+/g,' ').trimStart().slice(0,PLATE_LENGTH);}
-export function cleanGarage(g={}){
- return {paint:cleanPaint(g.paint)||DEFAULT_GARAGE.paint,finish:Object.hasOwn(FINISHES,g.finish)?g.finish:DEFAULT_GARAGE.finish,
-  plate:typeof g.plate==='string'?cleanPlate(g.plate).trim():DEFAULT_GARAGE.plate,plateStyle:Object.hasOwn(PLATE_STYLES,g.plateStyle)?g.plateStyle:DEFAULT_GARAGE.plateStyle};
+// A driver's plate as other drivers see it (it travels with their car): the
+// text (null when blank, so they get a made-up plate) and its style.
+export const cleanSharedPlate=value=>typeof value==='string'&&cleanPlate(value).trim()||null;
+export const cleanPlateStyle=value=>typeof value==='string'&&Object.hasOwn(PLATE_STYLES,value)?value:'white';
+export function cleanGarage(g={},defaults=DEFAULT_GARAGE){
+ g=g&&typeof g==='object'?g:{};
+ return {paint:cleanPaint(g.paint)||defaults.paint,finish:Object.hasOwn(FINISHES,g.finish)?g.finish:defaults.finish,
+  plate:typeof g.plate==='string'?cleanPlate(g.plate).trim():defaults.plate,plateStyle:Object.hasOwn(PLATE_STYLES,g.plateStyle)?g.plateStyle:defaults.plateStyle};
 }
-export function loadGarage(storage=globalThis.localStorage){try{const raw=storage?.getItem(KEY);return cleanGarage(raw?JSON.parse(raw):{});}catch{return cleanGarage();}}
-export function saveGarage(garage,storage=globalThis.localStorage){const g=cleanGarage(garage);try{storage?.setItem(KEY,JSON.stringify(g));}catch{}return g;}
+// car: whose garage. A car's first garage keeps the plates already on the M4.
+export function loadGarage(storage=globalThis.localStorage,car='bmw'){
+ const defaults=defaultsOf(car);
+ try{const raw=storage?.getItem(keyOf(car));if(raw)return cleanGarage(JSON.parse(raw),defaults);
+  if(keyOf(car)!==KEY){const m4=loadGarage(storage);return cleanGarage({plate:m4.plate,plateStyle:m4.plateStyle},defaults);}
+  return cleanGarage({},defaults);}
+ catch{return cleanGarage({},defaults);}
+}
+export function saveGarage(garage,storage=globalThis.localStorage,car='bmw'){const g=cleanGarage(garage,defaultsOf(car));try{storage?.setItem(keyOf(car),JSON.stringify(g));}catch{}return g;}
 export const paintName=hex=>PAINTS.find(([h])=>h===cleanPaint(hex))?.[1]||'Custom';
 
 // Draws a plate into the rectangle (x, y, w, h) of a 2D canvas context: a
@@ -52,7 +69,7 @@ export function drawPlate(ctx,{x=0,y=0,w,h,text,style='white',font='Barlow, syst
  ctx.restore();
 }
 
-// Applies a garage to the BMW: the body paint's colour and finish, and the
+// Applies a garage to a car: the body paint's colour and finish, and the
 // plates. paints: the body paint materials. plates: [{material, size, uv}]:
 // a canvas of size [w, h] is drawn for each and covers the band uv
 // [u0, v0, u1, v1] of the material's texture coordinates (top-left origin,
@@ -63,14 +80,14 @@ export function drawPlate(ctx,{x=0,y=0,w,h,text,style='white',font='Barlow, syst
 // The plates are drawn again only when their text or style changes (a paint
 // change, say while dragging the colour picker, leaves them alone), or with
 // redraw (once the plate font has loaded).
-export function garageRig({paints,plates,makeCanvas,makeTexture}){
+export function garageRig({paints,plates,makeCanvas,makeTexture,defaults=DEFAULT_GARAGE}){
  const boards=plates.map(p=>{const [w,h]=p.size,canvas=makeCanvas(w,h),texture=makeTexture(canvas,p),[u0,v0,u1,v1]=p.uv;
   // Texture coordinate (u, v) reads the canvas at ((u-u0)/(u1-u0), (v-v0)/(v1-v0)).
   texture.repeat?.set(1/(u1-u0),1/(v1-v0));texture.offset?.set(-u0/(u1-u0),-v0/(v1-v0));
   return {...p,canvas,texture};});
  let drawn=null;
  return (garage,redraw=false)=>{
-  const g=cleanGarage(garage),finish=FINISHES[g.finish],plate=g.plate+'\n'+g.plateStyle;
+  const g=cleanGarage(garage,defaults),finish=FINISHES[g.finish],plate=g.plate+'\n'+g.plateStyle;
   for(const m of paints){m.color.set(g.paint);m.roughness=finish.roughness;m.metalness=finish.metalness;}
   if(plate===drawn&&!redraw)return g;drawn=plate;
   for(const b of boards){

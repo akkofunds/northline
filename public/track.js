@@ -3,7 +3,7 @@
 // The eastbound carriageway (A) leaves the harbour, climbs over downtown, rides
 // under the westbound deck for a stacked section, drops into the river tunnel,
 // crosses the bay bridge and runs the fast industrial sweepers. At the east end
-// an elevated loop turns it round onto the westbound carriageway (B), which
+// a wide loop turns it round onto the westbound carriageway (B), which
 // follows A back to the harbour, where a second loop turns it east again. The
 // whole drive is one loop of arc length TRACK_LENGTH, so it never ends, and
 // traffic on the far part of the loop is the oncoming carriageway.
@@ -11,8 +11,8 @@
 // Coordinates: y up, ground at 0. Heading h: forward is (sin h, 0, -cos h), so
 // h = 0 is north and h = PI/2 east; curvature k = dh/ds is positive turning
 // right. Lateral offsets x are measured to the right of the direction of
-// travel on the carriageway centreline; bank b is positive when the right
-// edge is lower.
+// travel on the carriageway centreline. The decks are flat across (no
+// banking in the bends): bank b is always 0, kept for the frame's shape.
 
 export const LANE_WIDTH=3.7,LANES=3,STEP=2;
 // Lane 0 is the fast lane beside the median, lane 2 the slow lane.
@@ -21,9 +21,16 @@ export const laneOffset=lane=>(lane-1)*LANE_WIDTH;
 export const EDGE=Object.freeze({left:-6.9,right:8.4});
 export const DECK=Object.freeze({left:-7.6,right:9.1});
 
-const SPACING=17;               // centre-to-centre of A and B side by side
+// Centre to centre of A and B side by side: the decks meet at the median, so
+// their two parapets stand back to back as one central barrier, with no gap.
+const SPACING=-2*DECK.left;
 const STACK=7.8;                // B above A on the double deck
-const EAST_R=82,EAST_CLOTHOID=48,WEST_R=72,WEST_CLOTHOID=44;
+// The turnarounds: off the end of each carriageway the road swings right
+// (`neck` radius), sweeps round a wide left loop (`radius`) and swings right
+// again onto the other carriageway beside it, eased in and out (clothoids).
+// `swing` (the length of each neck arc) is solved so the loop lands exactly
+// on the other carriageway.
+const TURNAROUND=Object.freeze({radius:180,neck:240,ease:80,reverse:120});
 
 // Horizontal plan of A from the west loop: [length, curvature at the end];
 // curvature changes linearly along each piece (clothoids), so a repeated
@@ -82,28 +89,33 @@ function integrate(plan,start,dk=.25){
   k=kEnd;}
  return {xs,zs,hs,step:dk};
 }
-// A 180 degree left loop: clothoid in, arc, clothoid out.
-const loopPlan=(r,c)=>[[c,-1/r],[Math.PI*r-c,-1/r],[c,0]];
-function loopWidth(r,c){const p=integrate(loopPlan(r,c),{x:0,z:0,h:Math.PI/2});return -p.zs[p.zs.length-1];}
+// A turnaround from its neck arc length: right, a wide left loop, right again,
+// turning 180 degrees to the left in all. Its curvature runs the same either
+// way round, so it ends level with where it began, facing back.
+function loopPlan(swing,t=TURNAROUND){
+ const k1=1/t.neck,k2=-1/t.radius,right=t.ease*k1/2+swing*k1+t.reverse*(k1+k2)/2;
+ return [[t.ease,k1],[swing,k1],[t.reverse,k2],[t.radius*(Math.PI+2*right),k2],[t.reverse,k1],[swing,k1],[t.ease,0]];
+}
+// How far to the left of its start a turnaround ends.
+const loopWidth=swing=>{const p=integrate(loopPlan(swing),{x:0,z:0,h:Math.PI/2},.5);return -p.zs[p.zs.length-1];};
+// The neck arc that lands the loop on the other carriageway (SPACING across).
+const SWING=(()=>{let lo=0,hi=1000;for(let i=0;i<50;i++){const m=(lo+hi)/2;if(loopWidth(m)>SPACING)lo=m;else hi=m;}return (lo+hi)/2;})();
 
 function build(){
  const a=integrate(A_PLAN,{x:-4300,z:420,h:Math.PI/2}),U=(a.xs.length-1)*a.step;
- const westW=loopWidth(WEST_R,WEST_CLOTHOID),eastW=loopWidth(EAST_R,EAST_CLOTHOID);
  const atA=u=>{const f=Math.max(0,Math.min(a.xs.length-1.000001,u/a.step)),i=Math.floor(f),t=f-i;
   const h=a.hs[i]+(a.hs[i+1]-a.hs[i])*t;return {x:a.xs[i]+(a.xs[i+1]-a.xs[i])*t,z:a.zs[i]+(a.zs[i+1]-a.zs[i])*t,h};};
- // B: offset to A's left; stacked above it downtown; split wide at both ends
- // so a loop of a sensible radius joins the two carriageways.
- const offsetB=u=>{let o=SPACING+4*(smoother(BRIDGE.from-200,BRIDGE.from,u)-smoother(BRIDGE.to,BRIDGE.to+200,u));
-  o*=1-(smoother(DOUBLE_DECK.from-150,DOUBLE_DECK.from,u)-smoother(DOUBLE_DECK.to,DOUBLE_DECK.to+150,u));
-  return o+(westW-SPACING)*(1-smoother(0,700,u))+(eastW-SPACING)*smoother(U-760,U,u);};
+ // B: beside A to its left, the decks meeting at the median; stacked above
+ // it downtown.
+ const offsetB=u=>SPACING*(1-(smoother(DOUBLE_DECK.from-150,DOUBLE_DECK.from,u)-smoother(DOUBLE_DECK.to,DOUBLE_DECK.to+150,u)));
  const stackB=u=>STACK*(smoother(DOUBLE_DECK.from-600,DOUBLE_DECK.from-150,u)-smoother(DOUBLE_DECK.to+150,DOUBLE_DECK.to+600,u));
  const pts=[];// raw polyline: x, y, z, part, u
  const push=(x,y,z,part,u)=>pts.push([x,y,z,part,u]);
  for(let u=0;u<U;u+=.5){const p=atA(u);push(p.x,heightA(u),p.z,0,u);}
- {const p=atA(U),loop=integrate(loopPlan(EAST_R,EAST_CLOTHOID),{x:p.x,z:p.z,h:p.h},.5),y=heightA(U);
+ {const p=atA(U),loop=integrate(loopPlan(SWING),{x:p.x,z:p.z,h:p.h},.5),y=heightA(U);
   for(let i=0;i<loop.xs.length-1;i++)push(loop.xs[i],y,loop.zs[i],2,U);}
  for(let u=U;u>0;u-=.5){const p=atA(u),o=offsetB(u);push(p.x-Math.cos(p.h)*o,heightA(u)+stackB(u),p.z-Math.sin(p.h)*o,1,u);}
- {const p=atA(0),o=offsetB(0),loop=integrate(loopPlan(WEST_R,WEST_CLOTHOID),{x:p.x-Math.cos(p.h)*o,z:p.z-Math.sin(p.h)*o,h:p.h+Math.PI},.5);
+ {const p=atA(0),o=offsetB(0),loop=integrate(loopPlan(SWING),{x:p.x-Math.cos(p.h)*o,z:p.z-Math.sin(p.h)*o,h:p.h+Math.PI},.5);
   for(let i=0;i<loop.xs.length-1;i++)push(loop.xs[i],heightA(0),loop.zs[i],3,0);}
  // Arc length of the raw polyline (horizontal and vertical).
  const n=pts.length,cum=new Float64Array(n+1);
@@ -112,7 +124,7 @@ function build(){
  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[2]);z1=Math.max(z1,p[2]);}
  const cx=Math.round((x0+x1)/2),cz=Math.round((z0+z1)/2);for(const p of pts){p[0]-=cx;p[2]-=cz;}
  const length=cum[n],count=Math.round(length/STEP),step=length/count;
- const S={length,count,step,U,x:new Float64Array(count),y:new Float64Array(count),z:new Float64Array(count),h:new Float64Array(count),k:new Float64Array(count),g:new Float64Array(count),b:new Float64Array(count),part:new Uint8Array(count),u:new Float64Array(count),offsetB,stackB,atA:u=>{const p=atA(u);return {x:p.x-cx,z:p.z-cz,h:p.h};},heightA,westW,eastW,center:[cx,cz]};
+ const S={length,count,step,U,x:new Float64Array(count),y:new Float64Array(count),z:new Float64Array(count),h:new Float64Array(count),k:new Float64Array(count),g:new Float64Array(count),b:new Float64Array(count),part:new Uint8Array(count),u:new Float64Array(count),offsetB,stackB,atA:u=>{const p=atA(u);return {x:p.x-cx,z:p.z-cz,h:p.h};},heightA,spacing:SPACING,turnaround:{...TURNAROUND,swing:SWING},center:[cx,cz]};
  let j=0;
  for(let i=0;i<count;i++){const s=i*step;while(cum[j+1]<s)j++;const t=(s-cum[j])/(cum[j+1]-cum[j]),p=pts[j],q=pts[(j+1)%n];
   S.x[i]=p[0]+(q[0]-p[0])*t;S.y[i]=p[1]+(q[1]-p[1])*t;S.z[i]=p[2]+(q[2]-p[2])*t;S.part[i]=p[3];S.u[i]=p[4]+(q[3]===p[3]?(q[4]-p[4])*t:0);}
@@ -121,8 +133,8 @@ function build(){
  // Curvature from the heading change, lightly smoothed against sampling noise.
  const raw=new Float64Array(count);for(let i=0;i<count;i++){let d=S.h[(i+1)%count]-S.h[(i-1+count)%count];d=Math.atan2(Math.sin(d),Math.cos(d));raw[i]=d/(2*step);}
  for(let i=0;i<count;i++){let sum=0;for(let k=-3;k<=3;k++)sum+=raw[(i+k+count)%count];S.k[i]=sum/7;}
- // Superelevation for about 100 km/h, capped near 4 degrees.
- for(let i=0;i<count;i++)S.b[i]=Math.max(-.07,Math.min(.07,S.k[i]*28*28/9.81*.3));
+ // No superelevation: the decks stay flat across through every bend.
+ S.b.fill(0);
  return S;
 }
 const T=build();

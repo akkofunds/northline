@@ -134,6 +134,13 @@ input[type=range]{display:block;width:100%;margin:10px 0 2px;accent-color:var(--
 .setup-panel .segmented button:focus-visible{background:rgba(0,0,0,.06);color:var(--ink-1);outline:2px solid var(--ink-1);outline-offset:-2px}
 .setup-panel .segmented button[aria-checked=true],.setup-panel .segmented button[aria-checked=true]:hover:not(:disabled){background:var(--ink-1);color:#fff}
 .field-pair{display:grid;grid-template-columns:1.6fr 1fr;gap:10px}
+.segmented.cars{grid-template-columns:repeat(3,1fr)}
+.setup-panel .segmented button[data-locked=true]::after{content:'Admin';display:block;margin-top:2px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+.admin-form{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.setup-panel .admin-form button{margin:0;padding:12px 14px 11px}
+.car-status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.car-status .help{margin:0}
+.setup-panel .car-status button{flex:none;margin:0;padding:8px 12px 7px}
 .setup-panel #plate-text{text-transform:uppercase;letter-spacing:.12em;font-weight:600}
 details{margin-top:12px}
 summary{cursor:pointer;font:600 10px/1.2 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2)}

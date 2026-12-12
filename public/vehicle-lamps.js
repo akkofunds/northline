@@ -15,8 +15,10 @@ import {patch} from './material-patch.js';
 // on its side when indicating (the M4's front light guides). stopTurn: a red
 // tail and brake lamp that flashes as the turn signal (US style). park: an
 // amber parking lamp, lit at night, flashing when indicating. reverse: white
-// when reversing.
-export const LAMP=Object.freeze({tail:0,signal:1,head:2,drl:3,stopTurn:4,park:5,reverse:6});
+// when reversing. stop: a brake lamp only, dark until the brakes go on (a
+// third brake lamp). blade: a white running light that flashes amber on its
+// side when indicating (the P1's eyebrows).
+export const LAMP=Object.freeze({tail:0,signal:1,head:2,drl:3,stopTurn:4,park:5,reverse:6,stop:7,blade:8});
 // How much of a face glows, read from its texel: lens (all of it, with the
 // lens texture's structure), red (the red parts only), bright (the bright
 // parts only), flat (all of it, evenly).
@@ -42,7 +44,7 @@ export class TurnSignal{
  }
 }
 // Lamps that flash with the turn signal.
-export const flashes=role=>role===LAMP.signal||role===LAMP.drl||role===LAMP.stopTurn||role===LAMP.park;
+export const flashes=role=>role===LAMP.signal||role===LAMP.drl||role===LAMP.stopTurn||role===LAMP.park||role===LAMP.blade;
 
 // Keep the part of a polygon where f(vertex) >= 0 (Sutherland-Hodgman);
 // vertices are [x,y,z, nx,ny,nz, u,v].
@@ -168,7 +170,9 @@ const VERTEX=`{
  else if(role>2.5&&role<3.5)c=sideOn>.5?lampAmber*1.15*flash:lampDrl*(.55+.45*lampNight);
  else if(role>3.5&&role<4.5)c=sideOn>.5?lampBrake*flash:tail;
  else if(role>4.5&&role<5.5)c=sideOn>.5?lampAmber*flash:lampDrl*.55*lampNight;
- else if(role>5.5)c=lampReverse*reversing;
+ else if(role>5.5&&role<6.5)c=lampReverse*reversing;
+ else if(role>6.5&&role<7.5)c=lampBrake*step(.5,aLampState.x);
+ else if(role>7.5)c=sideOn>.5?lampAmber*1.15*flash:lampHead*(.3+.2*lampNight);
  // Sequential (the M4): while flashing, the lit part runs from the inner end
  // outwards.
  bool sweeps=sideOn>.5&&((role>.5&&role<1.5)||(role>2.5&&role<3.5));
@@ -235,6 +239,34 @@ export const BMW_LAMPS=[
  {name:'front signal',role:LAMP.drl,mask:MASK.flat,material:/^emit$/,test:front(1.7),sequential:true},
  {name:'head',role:LAMP.head,mask:MASK.flat,material:LIGHT,test:front(1.7),rect:[.905,.043,.955,.095]},
  {name:'reverse',role:LAMP.reverse,mask:MASK.bright,material:LIGHT,test:c=>c.z>1.7&&c.y<.5,rect:[.8,.13,.96,.2]}
+];
+// The Aventador SVJ (in its own frame, as aventador.glb has it): the red
+// glass over the three Y-shaped chevrons of each tail lamp (tail and brake),
+// the amber strip along the top of each chevron (the rear indicators), the
+// LED strip across the top of the tail (the third brake lamp), the amber
+// side markers in the front bumper (the front indicators) and the LEDs of
+// the headlights, the Y-shaped running lights included (the bright parts of
+// the lamp texture).
+const SVJ_LIGHT=/^LightA$/;
+export const AVENTADOR_LAMPS=[
+ {name:'tail',role:LAMP.tail,mask:MASK.flat,material:/^RED_GLASS$/,test:rear(1.9)},
+ {name:'centre',role:LAMP.stop,mask:MASK.flat,material:SVJ_LIGHT,test:c=>c.z>2.3&&c.y>.82&&Math.abs(c.x)<.3},
+ {name:'rear signal',role:LAMP.signal,mask:MASK.flat,material:/^ORANGE_GLASS$/,test:rear(1.9)},
+ {name:'front signal',role:LAMP.signal,mask:MASK.flat,material:/^ORANGE_GLASS$/,test:front(1.5)},
+ {name:'head',role:LAMP.head,mask:MASK.bright,material:SVJ_LIGHT,test:c=>c.z<-1.65&&c.y>.44&&Math.abs(c.x)>.5&&Math.abs(c.x)<.9}
+];
+// The McLaren P1 (in its own frame, as p1.glb has it, where its lamp faces
+// are split by what they light): the red C-shaped LED strips (tail, brake
+// and, US spec, the turn signals), the third brake lamp at the back of the
+// roof snorkel, the reversing lamp in the middle of the diffuser, the LED
+// modules of the headlamps and the eyebrow blades over them (white running
+// lights, flashing amber as the front indicators).
+export const P1_LAMPS=[
+ {name:'tail',role:LAMP.stopTurn,mask:MASK.flat,material:/^TailLamp$/,test:rear(1.8)},
+ {name:'centre',role:LAMP.stop,mask:MASK.flat,material:/^StopLamp$/},
+ {name:'reverse',role:LAMP.reverse,mask:MASK.flat,material:/^ReverseLamp$/,test:rear(1.8)},
+ {name:'head',role:LAMP.head,mask:MASK.flat,material:/^HeadLamp$/,test:front(1.5)},
+ {name:'front signal',role:LAMP.blade,mask:MASK.flat,material:/^Eyebrow$/,test:front(1.5)}
 ];
 // The pickup: its lamps are in its emissive texture (red tail lamps, white
 // headlights); sample(u, v) reads it ([r, g, b], 0-1). The parking lamps

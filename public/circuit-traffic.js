@@ -215,7 +215,7 @@ function tick(fleet,players,dt){
  for(const t of g.cars){
   if(t.phase===CRUISING){t.cooldown-=dt;t.decisionClock-=dt;
    if(t.decisionClock<=0){t.decisionClock=t.patience*(.6+.8*chance(t));
-    // Nobody changes lanes on the tight loops at the ends.
+    // Nobody changes lanes on the loops at the ends.
     if(t.cooldown<=0&&t.speed>8&&t.acceleration>-1.5&&T.part[Math.floor(t.p/T.step)%T.count]<2){const now=t.followAcceleration??idm(t,t.gap,t.leadSpeed);let best=-1,score=.1;
      // Moving over also frees the driver behind, who may be held up by this one.
      const list=g.lanes[t.lane],n=list.length;let freed=0;
