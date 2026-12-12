@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import * as THREE from '../public/assets/three.module.js';
-export function modelGeometry(url){
+export function modelGeometry(url,sceneName){
 const bytes=fs.readFileSync(url);
 const jsonSize=bytes.readUInt32LE(12),gltf=JSON.parse(bytes.subarray(20,20+jsonSize));
 const binaryStart=28+jsonSize;
@@ -18,6 +18,8 @@ const nodes=gltf.nodes.map(n=>{const node=new THREE.Group();node.name=THREE.Prop
   return node;
 });
 gltf.nodes.forEach((n,i)=>(n.children||[]).forEach(c=>nodes[i].add(nodes[c])));
-const model=new THREE.Group();gltf.scenes[gltf.scene||0].nodes.forEach(i=>model.add(nodes[i]));
+const scene=sceneName?gltf.scenes.find(s=>s.name===sceneName):gltf.scenes[gltf.scene||0];
+if(!scene)throw Error('Missing model scene '+sceneName);
+const model=new THREE.Group();model.name=scene.name||'';scene.nodes.forEach(i=>model.add(nodes[i]));
 return model;
 }

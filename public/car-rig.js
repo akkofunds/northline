@@ -24,7 +24,7 @@ export const PLATE_MATERIAL='Number plate';
 //  on their hubs (go on the player, on the road); wheels: spin and steer
 //  them (wheels.update(distance, steering));
 // cabin: the steering wheel and the cockpit glazing (setView, update(steer));
-// paints, plates: for the garage.
+// paints, interior (optional trim), plates: for the garage.
 export function rigCar(scene,car){
  const frame=new THREE.Group(),model=scene,hubs=new THREE.Group();frame.name=car.name;model.name=car.name+' body';hubs.name=car.name+' wheels';
  frame.add(model,hubs);model.position.set(0,0,0);model.rotation.set(0,0,0);model.scale.setScalar(1);
@@ -47,12 +47,13 @@ export function rigCar(scene,car){
  const axis=new THREE.Vector3().fromArray(steering.userData.axis||[0,.25,.97]).normalize(),rest=steering.quaternion.clone(),turn=new THREE.Quaternion();
  // Materials: glass drawn after everything else and never casting shadows;
  // the paint and the plates for the garage.
- const paints=new Set(),plates=[],glazing=[],plate=car.plateMounts?new RegExp('^'+PLATE_MATERIAL+'$'):car.plate;
+ const paints=new Set(),interior=new Set(),plates=[],glazing=[],plate=car.plateMounts?new RegExp('^'+PLATE_MATERIAL+'$'):car.plate;
  model.traverse(mesh=>{
   if(!mesh.isMesh)return;mesh.castShadow=mesh.receiveShadow=true;
   for(const m of materialsOf(mesh)){
    if(car.glass.test(m.name)){m.transparent=true;m.depthWrite=false;m.side=THREE.DoubleSide;mesh.renderOrder=10;mesh.castShadow=false;}
    if(car.paint.test(m.name))paints.add(m);
+   if(car.interior?.test(m.name))interior.add(m);
    if(plate?.test(m.name)&&!plates.some(p=>p.material===m))plates.push({material:m,size:[512,256],uv:[0,0,1,1]});
   }
   // From the seat, the windows are seen from inside: one thin tint (the
@@ -69,7 +70,7 @@ export function rigCar(scene,car){
   setView(active,low=false){const next=active?(low?'plain':'inside'):'outside';if(next===view)return;view=next;for(const g of glazing)g.mesh.material=g[next];},
   // steer: road-wheel angle (rad, right positive); the wheel turns clockwise to the right.
   update(steer){steering.quaternion.copy(rest).premultiply(turn.setFromAxisAngle(axis,-steer*car.steeringRatio));}};
- return {frame,model,hubs,wheels:animateWheels(wheels),cabin,paints:[...paints],plates,axis};
+ return {frame,model,hubs,wheels:animateWheels(wheels),cabin,paints:[...paints],interior:[...interior],plates,axis};
 }
 
 // The lamp faces (materials matching lamps) in the frame of `frame`, and the

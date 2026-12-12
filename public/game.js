@@ -23,7 +23,7 @@ import {RouteMap} from './route-map.js';
 import {Convoy} from './multiplayer.js';
 import {smoothRemote} from './remote-pose.js';
 import {Race} from './race.js';
-import {loadGarage,saveGarage,garageRig,PAINTS,paintName,drawPlate,cleanPlate,GARAGE_DEFAULTS} from './garage.js';
+import {loadGarage,saveGarage,garageRig,PAINTS,P1_INTERIORS,paintName,drawPlate,cleanPlate,GARAGE_DEFAULTS} from './garage.js';
 import {modelLamps,lampMaterial,lampMesh,blink,TurnSignal,BMW_LAMPS,AVENTADOR_LAMPS,P1_LAMPS} from './vehicle-lamps.js';
 import {bmwLampParts,BMW_PLATES} from './bmw-traffic.js';
 import {CARS,isAdmin,unlockAdmin,lockAdmin,mayDrive,loadCar,saveCar} from './cars.js';
@@ -129,11 +129,14 @@ const modelLoads={},modelSources={},remoteModels=new Set();
 function loadModel(id){
  const M=MODELS[id];
  return modelLoads[id]??=bmwReady.then(()=>new GLTFLoader().loadAsync(M.url)).then(gltf=>{
-  const r=rides[id],source=modelSources[id]=gltf.scene.clone(true);source.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();});
+  // A dedicated Traffic scene shares the player's textures and vertex
+  // data but has fewer triangles. Isolate materials before garage edits.
+  const r=rides[id],source=modelSources[id]=gltf.scenes.find(s=>s.name==='Traffic')??gltf.scene.clone(true);
+  source.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();});
   const rig=M.rig(gltf.scene);r.parts.add(rig.model);r.hubs.add(rig.hubs);r.wheels=rig.wheels;r.cabin=rig.cabin;r.paints=rig.paints;r.plates=rig.plates;
   streetLit([rig.model,rig.hubs]);for(const g of rig.cabin.glazing)for(const m of [].concat(g.inside))streetLitVehicle(m);
   {const {parts,map}=M.lampParts(rig.model,rig.model);r.lamps=ownLamps(parts,M.lamps,map,r.parts);}
-  r.applyGarage=garageRig({paints:r.paints,plates:r.plates,makeCanvas,makeTexture,defaults:GARAGE_DEFAULTS[id]});r.garage=r.applyGarage(r.garage);
+  r.applyGarage=garageRig({paints:r.paints,interior:rig.interior,plates:r.plates,makeCanvas,makeTexture,defaults:GARAGE_DEFAULTS[id]});r.garage=r.applyGarage(r.garage);
   // Its shaders compile in the background before it is first shown.
   const shown=r.parts.visible;r.parts.visible=r.hubs.visible=true;renderer.compileAsync(r.parts,camera,scene).catch(()=>{});r.parts.visible=r.hubs.visible=shown;
   r.ready=true;
@@ -241,11 +244,21 @@ canvas.addEventListener('pointermove',e=>{if(!orbit.dragging)return;orbit.yaw-=(
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{orbit.dragging=false;orbit.lastLook=performance.now();});
 canvas.addEventListener('wheel',e=>{if(!started||paused||cam!==2)return;e.preventDefault();orbit.distance=clamp(orbit.distance+e.deltaY*.008,4.4,14);},{passive:false});
 document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('selected',b===button));for(const id of ['drive','garage','camera','convoy'])$('tab-'+id).hidden=id!==button.dataset.tab;});
-// Garage: the car, paint swatches, a custom colour, the finish and the
-// plates. Every change shows on the car at once and is saved in this
-// browser, for each car. The SVJ asks for the admin password first.
-const swatches=$('paint-swatches');
-for(const [hex,name] of PAINTS){const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.dataset.paint=hex;b.title=name;b.setAttribute('aria-label',name);b.style.setProperty('--paint',hex);b.onclick=()=>setGarage({paint:hex});swatches.insertBefore(b,$('paint-custom'));}
+// Both palettes update the car immediately and save in this browser.
+function colourPicker(field,palette){
+ const swatches=$(field+'-swatches'),custom=$(field+'-custom'),label=$(field+'-label');
+ for(const [hex,name] of palette){
+  const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');b.dataset[field]=hex;
+  b.title=name;b.setAttribute('aria-label',name);b.style.setProperty('--paint',hex);
+  b.onclick=()=>{b.focus({preventScroll:true});setGarage({[field]:hex});};swatches.insertBefore(b,custom);
+ }
+ custom.oninput=()=>setGarage({[field]:custom.value});
+ return hex=>{
+  for(const b of swatches.querySelectorAll('button'))b.setAttribute('aria-checked',String(b.dataset[field]===hex));
+  label.textContent=paintName(hex,palette);custom.classList.toggle('picked',label.textContent==='Custom');custom.value=hex;
+ };
+}
+const showPaint=colourPicker('paint',PAINTS),showInterior=colourPicker('interior',P1_INTERIORS);
 for(const b of $('paint-finish').children)b.onclick=()=>setGarage({finish:b.dataset.finish});
 // A locked car asks for the admin password, then drives that car.
 let adminCar='aventador';
@@ -261,15 +274,15 @@ function showGarage(){
  $('car-label').textContent=CARS[picked].name;$('garage-car').textContent='Your '+info.short;
  $('machine-name').replaceChildren(info.make+' ',Object.assign(document.createElement('em'),{textContent:info.model}));$('machine-trim').textContent=info.trim;
  $('machine-specs').replaceChildren(...info.specs.map(t=>Object.assign(document.createElement('span'),{textContent:t})));
- for(const b of swatches.querySelectorAll('button'))b.setAttribute('aria-checked',String(b.dataset.paint===g.paint));
+ showPaint(g.paint);
+ $('p1-interior').hidden=ride.id!=='p1'||picked!=='p1';
+ if(!$('p1-interior').hidden)showInterior(g.interior);
  for(const b of $('paint-finish').children)b.setAttribute('aria-checked',String(b.dataset.finish===g.finish));
- const custom=paintName(g.paint)==='Custom';$('paint-custom').classList.toggle('picked',custom);$('paint-custom').value=g.paint;
- $('paint-label').textContent=paintName(g.paint);$('plate-style').value=g.plateStyle;
+ $('plate-style').value=g.plateStyle;
  if(document.activeElement!==$('plate-text'))$('plate-text').value=g.plate;
  const preview=$('plate-preview');preview.parentElement.style.setProperty('--paint',g.paint);drawPlate(preview.getContext('2d'),{w:preview.width,h:preview.height,text:g.plate,style:g.plateStyle});
 }
 function setGarage(change){ride.garage=saveGarage({...ride.garage,...change},undefined,ride.id);if(ride.applyGarage)ride.garage=ride.applyGarage(ride.garage);showGarage();}
-$('paint-custom').oninput=()=>setGarage({paint:$('paint-custom').value});
 $('plate-text').oninput=()=>{const field=$('plate-text'),text=cleanPlate(field.value);
  // Capitals and allowed characters only, with the caret kept where it was.
  if(text!==field.value){const at=cleanPlate(field.value.slice(0,field.selectionStart??field.value.length)).length;field.value=text;field.setSelectionRange(at,at);}
@@ -405,9 +418,18 @@ function cabinLight(on){
  carLighting.cabinInverse.value.copy(body.matrixWorld).invert();
 }
 function updateCamera(dt,time){
- const motion=Number($('motion').value)/100,baseFov=Number($('fov').value),speed=Math.abs(car.u),inCar=started&&!editing&&cam===0;
+ const menu=!started||editing;
+ const preview=menu&&ride.id==='p1'&&$('p1-interior').contains(document.activeElement);
+ const motion=Number($('motion').value)/100,baseFov=Number($('fov').value),speed=Math.abs(car.u),inCar=menu?preview:cam===0;
  const m4Seat=inCar&&ride===rides.bmw;carLOD?.(quality.lowCar,m4Seat);carLow?.(quality.lowCar,m4Seat);document.body.classList.toggle('cockpit',inCar);for(const r of Object.values(rides))r.cabin?.setView(inCar&&r===ride,quality.lowCar);
- if(!started||editing){
+ if(menu){
+  // Show the trim while the picker has focus, without changing the driving camera.
+  if(preview){
+   body.updateWorldMatrix(true,false);cabinLight(true);post.speedBlur(0);
+   camera.position.fromArray(ride.eye).applyMatrix4(body.matrixWorld);
+   body.getWorldQuaternion(camera.quaternion);camera.rotateX(-.36);
+   camera.fov=68;camera.near=.035;camera.updateProjectionMatrix();chaseInit=false;return;
+  }
   // Menu: a slow orbit round the car at the meet.
   cabinLight(false);post.speedBlur(0);const a=time*.1;camera.position.copy(carPos).add(tmp.set(Math.sin(a)*7.2,1.9,Math.cos(a)*7.2));camera.up.set(0,1,0);camera.lookAt(carPos.x,carPos.y+.8,carPos.z);camera.fov=50;camera.near=.1;camera.updateProjectionMatrix();chaseInit=false;return;
  }

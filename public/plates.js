@@ -18,7 +18,7 @@ const mount=(y,z,facing,bow=0)=>Object.freeze({x:0,y,z:Object.freeze(z),facing,b
 export const PLATE_MOUNTS=Object.freeze({
  hatch:Object.freeze([mount(.515,[-2.192,-2.192],-1,.02),mount(.84,[2.134,2.125],1)]),     // the bumper's plate panel; the tailgate's recess
  pickup:Object.freeze([mount(.56,[-2.911,-2.935],-1,.005),mount(.57,[2.9,2.9],1)]),       // the chrome bumpers (the notch at the back)
- p1:Object.freeze([mount(.375,[-2.25,-2.25],-1,.012),mount(.375,[2.218,2.24],1,.005)])    // the nose under the badge; the panel under the tail lamps
+ p1:Object.freeze([mount(.375,[2.218,2.24],1,.005)])                                     // rear only, under the tail lamps
 });
 // (The semis came with plates of their own, in their texture: the tractor's on
 // its front bumper, the trailer's pair on the back. They keep those.)
