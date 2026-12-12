@@ -1,14 +1,16 @@
 import {EngineDSP,ENGINES} from './engine-dsp.js';
 
-// The car's sound. The engine is synthesised the way an engine makes it
-// (engine-dsp.js: every cylinder's exhaust pulse in the car's own firing
-// order through its own exhaust, the intake, the turbos and the P1's
-// electric motor, crackle on the overrun, the upshift's ignition cut, the
-// rev limiter), on the audio thread (engine-worklet.js) or, where a page
-// gets no audio worklet (not served over HTTPS or from localhost), in a
-// script processor running the same synth. Around it: tyre squeal, wind,
-// road roar, the whoosh of traffic going past, impacts and the indicator
-// relay.
+// The car's sound. The engine is simulated from the real engine
+// (engine-dsp.js: each cylinder's cycle from its bore, stroke, compression
+// and valves, burnt and blown down in the car's own firing order, the
+// pulses travelling its own exhaust and intake as pressure waves; the
+// turbos and the P1's electric motor, crackle on the overrun, the
+// upshift's ignition cut, the rev limiter), on the audio thread
+// (engine-worklet.js) or, where a page gets no audio worklet (not served
+// over HTTPS or from localhost), in a script processor running the same
+// model. Around it: tyre squeal, wind,
+// road roar, the whoosh of traffic going past, impacts, the indicator
+// relay, and the echo of the tunnels.
 export class CarAudio {
  constructor(){this.ctx=null;this.muted=false;this.cockpit=false;this.ready=false;this.engine=null;this.engineId='bmw';}
  start(){
@@ -29,6 +31,10 @@ export class CarAudio {
   const pass=noise(),passFilter=ctx.createBiquadFilter();passFilter.type='bandpass';passFilter.frequency.value=700;passFilter.Q.value=.8;const passGain=ctx.createGain();passGain.gain.value=0;const pan=ctx.createStereoPanner();pass.connect(passFilter).connect(passGain).connect(pan).connect(master);this.passGain=passGain;this.passFilter=passFilter;this.pan=pan;
   // Impacts.
   const hit=noise(),hitFilter=ctx.createBiquadFilter();hitFilter.type='lowpass';hitFilter.frequency.value=420;const hitGain=ctx.createGain();hitGain.gain.value=0;hit.connect(hitFilter).connect(hitGain).connect(master);this.hitGain=hitGain;
+  // The surroundings: the engine rings off a tunnel's walls and roof (a
+  // convolution with a tunnel's response), less under the upper deck or
+  // between a cutting's walls, hardly at all on the open road.
+  const verb=ctx.createConvolver();verb.buffer=tunnelResponse(ctx);const wet=ctx.createGain();wet.gain.value=0;engine.connect(wet).connect(verb).connect(master);this.wet=wet;
   this.ready=true;
  }
  // The engine synth: an audio worklet, or a script processor without one.
@@ -59,7 +65,25 @@ export class CarAudio {
   set(this.tyreGain.gain,Math.min(1,car.tyreSlide)**1.5*.5,.05);set(this.squealA.frequency,1050+Math.min(1,car.tyreSlide)*250,.1);
   const v=Math.min(1,speed/85);set(this.windGain.gain,v*v*(inside?.22:.4),.1);set(this.windFilter.frequency,500+v*1400,.1);
   set(this.roadGain.gain,Math.min(1,speed/40)*(inside?.3:.2),.1);
+  set(this.wet.gain,(this.room??ROOMS.open)*REVERB*(inside?.45:1),.25);
  }
+}
+// How much the surroundings ring: a tunnel most, the road under the upper
+// deck, a cutting between its walls, the open expressway hardly at all;
+// and the echo's level at its most.
+export const ROOMS=Object.freeze({tunnel:1,covered:.6,cutting:.3,open:.06}),REVERB=.55;
+// Where the car is (track.js: the section, whether the road is roofed over).
+export const acoustics=(section,covered)=>section==='tunnel'?ROOMS.tunnel:covered?ROOMS.covered:section==='cutting'?ROOMS.cutting:ROOMS.open;
+// A concrete tunnel's response: the first reflections off the walls either
+// side and the roof, then a tail that dies away over about 1.8 seconds,
+// the highs first.
+export function tunnelResponse(ctx,random=Math.random){
+ const sr=ctx.sampleRate,n=Math.round(sr*1.8),buf=ctx.createBuffer(2,n,sr);
+ const early=[[.011,.5,2],[.019,.45,0],[.024,.42,1],[.036,.3,2],[.043,.27,0],[.051,.25,1],[.07,.18,2],[.083,.15,0],[.097,.13,1]];
+ for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);let z=0;
+  for(const [t,g,side] of early)d[Math.round(t*sr)]+=g*(side===2||side===ch?1:.35);
+  for(let i=0;i<n;i++){const t=i/sr,k=.5*Math.exp(-t/.09)+.03;z+=(random()*2-1-z)*k;d[i]+=t<.011?0:z*Math.exp(-t/.26)*.35*Math.min(1,(t-.011)/.02);}}
+ return buf;
 }
 // The engine's level in the mix.
 export const ENGINE_LEVEL=2.4;

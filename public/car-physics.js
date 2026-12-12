@@ -118,6 +118,13 @@ export const PEAK_SLIP=(()=>{let best=0,a=0;for(let i=1;i<400;i++){const t=tyreC
 // yaw rate the grip gives), how far ahead it looks (s of yaw acceleration)
 // and how quickly that yaw acceleration is followed (1/s).
 export const STEER=Object.freeze({on:14,onFast:8,off:30,analog:30,letGo:.12,front:.99,rear:.97,catchAt:.8,follow:1.2,gain:3.5,lead:.04,smooth:18});
+// The bend assist: it starts with the wheel past `hand` of full lock into a
+// bend that takes `from` of the car's grip at its speed (here or `ahead`
+// seconds on), and is in full `span` further on: the first half of it eases
+// the throttle off, the second brakes. How quickly it comes and goes (1/s),
+// the most it brakes (share of the car's weight) and the most it turns the
+// car in by braking the inside wheels harder (N m).
+export const UNDER=Object.freeze({hand:.6,from:.88,span:.14,ahead:1,rate:5,brake:.4,yaw:700});
 // Steady cornering on a flat road at lateral acceleration ay (m/s2) and
 // speed u: each axle's share of its grip (y, 1 at the peak) and the steering
 // angle it takes, L*ay/u^2 for the geometry plus the front slip angle minus
@@ -153,7 +160,7 @@ const sign=v=>v<0?-1:1;
 export function createCar(s=0,x=0,spec=CAR){
  return {spec,s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,gear:1,rpm:spec.idle,boost:0,shift:0,shiftTo:1,reverse:false,reverseHold:0,
   electric:0,ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
-  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,airborne:0};
+  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0};
 }
 // What the car's speed would be at a given rpm in a gear.
 const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*Math.PI);
@@ -183,7 +190,7 @@ function gearbox(car,throttle,brake,dt){
 
 // road(s,out) fills out.k (curvature, right positive), out.g (grade), out.b
 // (bank, right edge lower positive) and out.vc (vertical curvature, sag positive).
-const roadAt={k:0,g:0,b:0,vc:0};
+const roadAt={k:0,g:0,b:0,vc:0},ahead={k:0,g:0,b:0,vc:0};
 export function stepCar(car,input,dt,road){
  dt=clamp(dt,0,.05);if(dt<=0)return car;
  const C=car.spec||CAR,throttleIn=clamp(input.throttle||0,0,1),brakeIn=clamp(input.brake||0,0,1),steerIn=clamp(input.steer||0,-1,1),assist=input.assists!=='off';
@@ -272,6 +279,22 @@ export function stepCar(car,input,dt,road){
  // --- Slip angles and pure lateral forces.
  const u=Math.max(speed,.5);
  const alphaF=Math.atan2(car.v+a*car.r,u)-delta*(car.u<0?-1:1),alphaR=Math.atan2(car.v-b*car.r,u);
+ // --- Bend assist (with the assists on): the wheel held well over into a
+ // bend too fast for the car (following the road a second ahead takes a
+ // sharper turn than the grip gives at this speed: flat out the car only
+ // goes faster and wider). Like a driver backing off, it eases the throttle
+ // and then brakes (with the brakes' own balance, so the car stays settled),
+ // until the car is slow enough to hold the bend with a little grip to
+ // spare. It eases in over a moment, never acts on a bend the car can make
+ // at its speed (nor on the straight), and the driver still does the
+ // steering.
+ let underYaw=0;
+ if(assist&&!car.reverse&&car.u>12&&!input.handbrake&&Math.abs(hand)>UNDER.hand){
+  road(car.s+car.u*UNDER.ahead,ahead);const k=Math.max(roadAt.k*sign(hand),ahead.k*sign(hand));
+  const over=k>0?k*car.u*car.u/maxCornering(car.u,C):0;
+  car.under=damp(car.under,clamp((over-UNDER.from)/UNDER.span,0,1)*clamp((Math.abs(hand)-UNDER.hand)/.25,0,1),UNDER.rate,dt);
+ }else car.under=damp(car.under,0,UNDER.rate*2,dt);
+ if(car.under>.005){if(drive>0)drive*=1-Math.min(1,car.under*2);const extra=Math.max(0,car.under*2-1)*UNDER.brake*m*G;brakeFront+=extra*C.brakeBias;brakeRear+=extra*(1-C.brakeBias);underYaw=sign(hand)*car.under*UNDER.yaw;}
  let fyf=-tyreCurve(alphaF)*muF*fzf,fyr=-tyreCurve(alphaR,C.rearStiffness)*muR*fzr;
  // --- Combined slip: each axle's friction ellipse (tyres grip a little more
  // in line than sideways, by the car's longGrip). ABS and traction control leave room for the
@@ -316,7 +339,7 @@ export function stepCar(car,input,dt,road){
  // --- Equations of motion.
  const cd=Math.cos(delta),sd=Math.sin(delta);
  const fx=fxf*cd-fyf*sd+fxr+resist-escDrag,fy=fyf*cd+fxf*sd+fyr;
- const du=fx/m+car.v*car.r+gu,dv=fy/m-car.u*car.r+gv,dr=(a*(fyf*cd+fxf*sd)-b*fyr+yawAid)/C.inertia;
+ const du=fx/m+car.v*car.r+gu,dv=fy/m-car.u*car.r+gv,dr=(a*(fyf*cd+fxf*sd)-b*fyr+yawAid+underYaw)/C.inertia;
  const oldU=car.u;
  car.u+=du*dt;
  // Brakes and rolling resistance stop the car; they never push it backwards.
@@ -382,7 +405,13 @@ export function resolveBarriers(car,left,right){
   car.x-=side*depth;
   // The barrier pushes towards the road centre: road (0,-side) in the car frame.
   const n=[-side*sp,-side*cp];
-  const impact=resolveContact(car,point,n,{x:0,y:0},Infinity,.18,.42);
+  // Nose into the wall, the corner strikes it and the car glances off along
+  // it. Pointing away from it (turning off the wall, the tail brushing it),
+  // the wall only stops the car sliding into it: a kick at the tail would
+  // swing the nose back into the wall at every touch and pin the car to it,
+  // however hard it was steered away.
+  const away=car.psi*side<0&&Math.abs(car.psi)<.5;
+  const impact=resolveContact(car,away?[0,point[1]]:point,n,{x:0,y:0},Infinity,away?0:.18,.42);
   contacts.push({id:side>0?'right-barrier':'left-barrier',impact});
  }
  return contacts;

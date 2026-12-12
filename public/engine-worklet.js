@@ -1,8 +1,8 @@
 import {EngineDSP} from './engine-dsp.js';
 
-// The engine synth (engine-dsp.js) on the audio thread: the game posts the
+// The engine model (engine-dsp.js) on the audio thread: the game posts the
 // engine's state each frame ({engine, rpm, throttle, boost, electric, cut,
-// cockpit, volume}); the synth eases between them sample by sample.
+// cockpit, volume}); the model eases between them as it runs.
 class EngineProcessor extends AudioWorkletProcessor{
  constructor(options){
   super();this.dsp=new EngineDSP(sampleRate);

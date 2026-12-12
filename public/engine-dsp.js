@@ -1,71 +1,115 @@
-// The engine's sound, built the way an engine makes it (shared by the audio
-// worklet and, where there is none, a script processor; no DOM, so tests can
-// render it).
+// The engine's sound, from a model of the engine itself (shared by the
+// audio worklet and, where there is none, a script processor; no DOM, so
+// tests can render it).
 //
-// Each cylinder fires in the engine's own firing order, at its own crank
-// angle: the exhaust valve opens and a pressure pulse leaves the port, sharp
-// and strong under load, weak with the throttle shut or the fuel cut. Every
-// cylinder is a little different and no two cycles are quite the same. The
-// pulses carry the rush of gas through the valve (noise riding on each
-// pulse), then travel each bank's exhaust: the headers (a pipe closed at the
-// valve, open at the collector, ringing at its odd quarter-wave modes), the
-// long pipe to the silencers, the silencers themselves (their chambers'
-// resonances, the highs they swallow) and out of the tailpipes, where the
-// sound is the rate of change of the flow. Then the intake (the roar of air
-// through the throttle and the airbox's honk), the valvetrain, the turbos
-// (whistle, spool hiss, the blow-off valve when the throttle snaps shut, the
-// P1's flutter), the P1's electric motor, crackle on the overrun (fuel that
-// lights in the hot exhaust), the ignition cut of a full-throttle upshift and
-// the rev limiter bouncing the revs. From the driver's seat the exhaust is
-// muffled by the cabin and the intake and the engine behind the seats come
-// forward.
+// Every cylinder is simulated from the real engine's dimensions. The crank
+// turns the piston through the con rod (bore, stroke, rod length, the
+// compression ratio's clearance volume). Each cycle the cylinder breathes
+// through its valves (diameter, lift and timing): the gas flows through
+// each valve as through an orifice, with the cylinder's pressure on one
+// side and the port's on the other, and chokes at the speed of sound. At
+// the intake valve's closing the trapped charge is compressed, burnt
+// (a Wiebe heat release from the spark, the fuel the trapped air takes at
+// its mixture) and expanded, so the pressure at the exhaust valve's opening
+// is the engine's own at those revs and that load. The blowdown that
+// follows is the sound's source: the pulse of gas out of the valve, sharp
+// and strong at full load, weak on a closed throttle, nothing but pumped
+// air in the fuel cut. No two cycles burn quite alike.
+//
+// The pulses travel the exhaust as pressure waves (digital waveguides at
+// the speed of sound in the hot gas, which rises with the load): each
+// cylinder's primary, the collector where the primaries meet and their
+// waves scatter into each other, the turbine (which takes the edge off the
+// pulses and reflects some back), the catalyst, the pipes, the silencer (a
+// chamber whose changes of section filter the sound) and the tailpipes,
+// open ends that radiate the high frequencies and reflect the low ones
+// back. The port pressure the waves bring back pushes on the next
+// cylinder's flow. The intake is the same in reverse: each intake valve
+// draws on its runner, the plenum, the throttle (a restriction that closes
+// the system off as it shuts), the compressor on the turbo engines, the
+// airbox and its snorkel. Around them: the combustion knock through the
+// block, the valvetrain, the turbos (whistle, hiss, the blow-off valve),
+// the P1's electric motor, pops in the exhaust when unburnt fuel lights in
+// it (the overrun, the upshift's ignition cut, the limiter), and the cabin,
+// which keeps the boom and loses the top end.
 //
 // Each engine (ENGINES) is described by its real layout: cylinder count,
-// firing order, which bank each cylinder exhausts into, and its exhaust
-// (header and pipe lengths, silencer tuning).
+// firing order, which bank each cylinder exhausts into, bore, stroke,
+// compression, valves and timing, boost, and its exhaust and intake.
 
-const TAU=Math.PI*2,SOUND=520;   // speed of sound in hot exhaust gas, m/s
-const deg=(n,order)=>order.map((_,k)=>k*720/n);   // even firing: 720 / n degrees apart
+const TAU=Math.PI*2,DEG=Math.PI/180;
+const R=287,GAMMA=1.33,CV=R/(GAMMA-1),P_ATM=101325,T_INTAKE=320,LHV=43.5e6;
+const PSI_MAX=Math.sqrt(GAMMA)*Math.pow(2/(GAMMA+1),(GAMMA+1)/(2*(GAMMA-1)));// choked flow
+const SIZE=2048,MASK=SIZE-1;// waveguide delay lines (power of two)
+// The output's squeeze: the level it is set by, how hard, the most it lifts a quiet engine.
+const COMP={ref:.5,slope:1-1/2.4,most:60};
+
+// Exhaust parts: the turbine (reflects much, passes a smoothed pulse), the
+// catalyst (a little of both), the compressor on the intake side.
+const TURBINE={reflect:.36,pass:.44,back:.3,cut:1000},CAT={reflect:.08,pass:.86,back:.86,cut:4600},COMPRESSOR={reflect:.55,pass:.22,back:.22,cut:1600};
 
 export const ENGINES=Object.freeze({
- // BMW S58: 3.0-litre straight-six, two turbos. Firing order 1-5-3-6-2-4;
- // cylinders 1-3 and 4-6 each have their own manifold and turbo, so each
- // bank gets a pulse every 240 degrees, the two banks interleaved.
+ // BMW S58: 2,993 cc straight-six, 84.0 x 90.0 mm, 9.3:1, two mono-scroll
+ // turbos (about 1.7 bar). Firing order 1-5-3-6-2-4; cylinders 1-3 and 4-6
+ // each have their own manifold and turbo, so each bank gets a pulse every
+ // 240 degrees, the two banks interleaved. 375 kW at 6,250 rpm.
  bmw:Object.freeze({
   name:'BMW S58 3.0 I6 twin-turbo',cylinders:6,order:[0,4,2,5,1,3],banks:[0,0,0,1,1,1],idle:850,redline:7200,limiter:7350,
-  attack:.00026,decay:.0021,spread:.06,jitter:.07,rasp:.16,
-  header:[.62,.66],pipe:[2.5,2.62],headerFeedback:-.38,pipeFeedback:.22,
-  muffler:{lowpass:[1700,4200],peaks:[[95,1.1,5],[410,1.8,3.5],[1250,1.6,-2]]},
-  intake:{tone:620,res:150,gain:.16},mech:.05,
-  turbo:{whistle:[2400,4400],gain:.02,hiss:.02,bov:.22,flutter:0,muffle:.35},
-  pops:.45,popRpm:2600,cabin:{exhaust:950,intake:1.6,boom:5},gain:1
+  bore:.084,stroke:.090,rod:.144,compression:9.3,power:{kw:375,rpm:6250},
+  exhaustValve:{d:.0275,count:2,lift:.0093,open:134,close:368},intakeValve:{d:.0315,count:2,lift:.0099,open:352,close:592},
+  exhaust:{runnerD:.036,runners:[.36,.29,.33,.33,.29,.36],
+   bank:[{len:.1,d:.05},{part:'turbine'},{len:.62,d:.064},{part:'cat'},{len:2.45,d:.062}],
+   common:[{len:.32,d:.076},{len:.46,d:.21,absorb:.4},{len:.26,d:.076}],
+   tips:[{len:.24,d:.09,pan:-.75},{len:.28,d:.09,pan:-.4},{len:.28,d:.09,pan:.4},{len:.24,d:.09,pan:.75}]},
+  intake:{groups:[0,0,0,0,0,0],runner:{len:.25,d:.043},plenum:{len:.34,d:.13},throttle:{d:.074},
+   path:[{len:.85,d:.065},{part:'compressor'},{len:.45,d:.075}],box:{len:.32,d:.2},snorkel:{len:.22,d:.08}},
+  turbo:{boost:1.7,whistle:[2400,4400],gain:.02,hiss:.02,bov:.22,flutter:0},
+  pops:.45,popRpm:2600,
+  // The mix outside and from the driver's seat (an engine ahead of the
+  // cabin: its intake and block come through the bulkhead).
+  mix:{exhaust:2,intake:1.5,block:.2,mech:.05,rasp:.02,tail:.5,throttle:.6,cabinExhaust:430,cabinIntake:.8,cabinBlock:1.4,boom:6},
+  gain:1
  }),
- // Lamborghini L539: 6.5-litre V12, no turbos. Firing order
- // 1-7-4-10-2-8-6-12-3-9-5-11 (cylinders 1-6 on one bank, 7-12 on the
- // other): a pulse every 60 degrees, the banks taking turns, so each bank
- // is a straight-six of its own.
+ // Lamborghini L539: 6,498 cc 60-degree V12, 95.0 x 76.4 mm, 11.8:1, no
+ // turbos. Firing order 1-7-4-10-2-8-6-12-3-9-5-11 (cylinders 1-6 on one
+ // bank, 7-12 on the other): a pulse every 60 degrees, the banks taking
+ // turns, so each bank is a straight-six of its own. 566 kW at 8,500 rpm.
  aventador:Object.freeze({
   name:'Lamborghini L539 6.5 V12',cylinders:12,order:[0,6,3,9,1,7,5,11,2,8,4,10],banks:[0,0,0,0,0,0,1,1,1,1,1,1],idle:950,redline:8700,limiter:8750,
-  attack:.0002,decay:.00115,spread:.05,jitter:.06,rasp:.24,
-  header:[.46,.49],pipe:[1.35,1.42],headerFeedback:-.4,pipeFeedback:.2,
-  muffler:{lowpass:[2400,6500],peaks:[[170,1.2,4],[640,1.6,4],[2300,1.3,3.5]]},
-  intake:{tone:1050,res:235,gain:.3},mech:.08,
+  bore:.095,stroke:.0764,rod:.150,compression:11.8,power:{kw:566,rpm:8500},
+  exhaustValve:{d:.0305,count:2,lift:.0108,open:124,close:384},intakeValve:{d:.0365,count:2,lift:.0118,open:336,close:604},
+  exhaust:{runnerD:.040,runners:[.52,.47,.5,.49,.47,.53,.53,.47,.49,.5,.47,.52],
+   bank:[{len:.32,d:.062},{part:'cat'},{len:.58,d:.07}],
+   common:[{len:.38,d:.23,absorb:.25},{len:.12,d:.085}],
+   tips:[{len:.16,d:.1,pan:-.5},{len:.14,d:.1,pan:0},{len:.16,d:.1,pan:.5}]},
+  intake:{groups:[0,0,0,0,0,0,1,1,1,1,1,1],runner:{len:.31,d:.049},plenum:{len:.3,d:.15},throttle:{d:.088},
+   path:[{len:.38,d:.1}],box:{len:.36,d:.25},snorkel:{len:.26,d:.1}},
   turbo:null,
-  pops:.6,popRpm:2900,cabin:{exhaust:1300,intake:2.1,boom:4},gain:.92
+  pops:.6,popRpm:2900,
+  // Mid-engined: the intake and the engine are right behind the seats.
+  mix:{exhaust:1,intake:.9,block:.22,mech:.08,rasp:.02,tail:.45,throttle:.8,cabinExhaust:560,cabinIntake:1.7,cabinBlock:1.6,boom:4},
+  gain:.95
  }),
- // McLaren M838TQ: 3.8-litre flat-plane V8, two turbos, and an electric
- // motor. Flat-plane: firing order 1-5-3-7-4-8-2-6 (cylinders 1-4 on one
- // bank, 5-8 on the other), the banks taking turns every 90 degrees, so each
- // bank is an even-firing four: the high, hard rasp.
+ // McLaren M838TQ: 3,799 cc 90-degree flat-plane V8, 93.0 x 69.9 mm, 8.7:1,
+ // two turbos (about 1.4 bar) and an electric motor. Flat-plane: firing
+ // order 1-5-3-7-4-8-2-6 (cylinders 1-4 on one bank, 5-8 on the other), the
+ // banks taking turns every 90 degrees, so each bank is an even-firing four:
+ // the high, hard rasp. 542 kW at 7,500 rpm from the engine alone.
  p1:Object.freeze({
   name:'McLaren M838TQ 3.8 V8 twin-turbo hybrid',cylinders:8,order:[0,4,2,6,3,7,1,5],banks:[0,0,0,0,1,1,1,1],idle:1000,redline:8500,limiter:8550,
-  attack:.00022,decay:.0017,spread:.07,jitter:.08,rasp:.26,
-  header:[.5,.53],pipe:[1.1,1.16],headerFeedback:-.4,pipeFeedback:.2,
-  muffler:{lowpass:[2000,5200],peaks:[[135,1.1,4],[520,1.7,3.5],[1850,1.4,2.5]]},
-  intake:{tone:860,res:190,gain:.26},mech:.07,
-  turbo:{whistle:[2800,5200],gain:.03,hiss:.03,bov:.5,flutter:.6,muffle:.3},
+  bore:.093,stroke:.0699,rod:.140,compression:8.7,power:{kw:542,rpm:7500},
+  exhaustValve:{d:.0295,count:2,lift:.0102,open:128,close:376},intakeValve:{d:.035,count:2,lift:.0108,open:344,close:598},
+  exhaust:{runnerD:.038,runners:[.44,.39,.39,.44,.44,.39,.39,.44],
+   bank:[{len:.1,d:.052},{part:'turbine'},{len:.48,d:.07},{part:'cat'},{len:.62,d:.075}],
+   common:[{len:.3,d:.21,absorb:.2},{len:.14,d:.1}],
+   tips:[{len:.12,d:.125,pan:0}]},
+  intake:{groups:[0,0,0,0,1,1,1,1],runner:{len:.27,d:.046},plenum:{len:.3,d:.14},throttle:{d:.08},
+   path:[{len:.7,d:.07},{part:'compressor'},{len:.4,d:.08}],box:{len:.3,d:.22},snorkel:{len:.24,d:.09}},
+  turbo:{boost:1.4,whistle:[2800,5200],gain:.03,hiss:.03,bov:.5,flutter:.6},
   electric:{order:9,gain:.05},
-  pops:.3,popRpm:2800,cabin:{exhaust:1100,intake:2.4,boom:4},gain:.95
+  pops:.3,popRpm:2800,
+  mix:{exhaust:2.4,intake:2,block:.2,mech:.07,rasp:.024,tail:.55,throttle:.6,cabinExhaust:520,cabinIntake:1.5,cabinBlock:1.5,boom:4},
+  gain:1
  })
 });
 
@@ -85,43 +129,67 @@ class Biquad{
   this.b0=b0/a0;this.b1=b1/a0;this.b2=b2/a0;this.a1=a1/a0;this.a2=a2/a0;return this;
  }
  run(x){const y=this.b0*x+this.b1*this.x1+this.b2*this.x2-this.a1*this.y1-this.a2*this.y2;this.x2=this.x1;this.x1=x;this.y2=this.y1;this.y1=y;return y;}
- clear(){this.x1=this.x2=this.y1=this.y2=0;}
 }
-// A pipe: a feedback delay line (the wave out and back), its reflection
-// coefficient (negative at an open end) and the loss on the way (a gentle
-// lowpass in the loop).
+// A one-pole lowpass coefficient for a cutoff.
+const pole=(f,sr)=>1-Math.exp(-TAU*Math.min(f,sr*.45)/sr);
+
+// A length of pipe: a delay line each way at the speed of sound in the gas
+// inside it (fractional, so it can follow the temperature), with the losses
+// along it (wall friction and heat: the highs go first). `inA`/`inB` are the
+// waves arriving at each end this sample, `outA`/`outB` the ones leaving.
 class Pipe{
- constructor(sr,length,feedback,damp=.35){this.n=Math.max(2,Math.round(2*length/SOUND*sr));this.buf=new Float32Array(this.n);this.i=0;this.g=feedback;this.damp=damp;this.z=0;}
- run(x){const back=this.buf[this.i];this.z+=(back-this.z)*(1-this.damp);const y=x+this.g*this.z;this.buf[this.i]=y;this.i=(this.i+1)%this.n;return y;}
- clear(){this.buf.fill(0);this.z=0;}
-}
-// One bank's exhaust: pulse shaping (a sharp rise as the valve opens, the
-// decay as the cylinder empties), the gas rush, the headers, the pipe and
-// the silencer.
-class Bank{
- constructor(sr,e,b,random){
-  this.sr=sr;this.rise=0;this.fall=0;this.kick=0;this.pulse=0;this.burst=0;this.burstLife=0;this.prev=0;this.dc=0;this.random=random;
-  this.header=new Pipe(sr,e.header[b],e.headerFeedback,.3);this.pipe=new Pipe(sr,e.pipe[b],e.pipeFeedback,.5);
-  this.gas=new Biquad().set('bandpass',850+b*90,.7,0,sr);this.pop=new Biquad().set('lowpass',1400,.8,0,sr);
-  this.lowpass=new Biquad();this.peaks=e.muffler.peaks.map(([f,q,db])=>new Biquad().set('peaking',f*(1+b*.03),q,db,sr));this.lpFor=-1;
+ constructor(len,d,heat,absorb=0){
+  this.len=len;this.area=Math.PI*d*d/4;this.heat=heat;this.fw=new Float32Array(SIZE);this.bw=new Float32Array(SIZE);
+  this.delay=4;this.gain=Math.exp(-(.035+absorb*1.6)*len);this.absorb=absorb;this.k=1;this.za=0;this.zb=0;
+  this.inA=0;this.inB=0;this.outA=0;this.outB=0;
  }
- // A pulse of strength a from a cylinder that fired (or only breathed).
- fire(a){this.kick+=a;}
- // A pop: unburnt fuel lighting in the exhaust (a bang and a short rattle).
- crack(a){this.kick+=a*1.6;this.burst=Math.max(this.burst,a);this.burstLife=.006+this.random()*.018;}
- run(e,ka,kf,norm,lp,rasp,noise,dt){
-  // Two one-pole stages in a row, fast then slow: the pulse rises in about
-  // the attack time and decays over the decay time; norm scales its peak to
-  // the cylinder's strength.
-  this.rise+=(this.kick-this.rise)*ka;this.kick=0;this.fall+=(this.rise-this.fall)*kf;
-  const pulse=this.fall*norm,gas=this.gas.run(noise)*pulse*rasp;
-  let pop=0;if(this.burst>0){pop=this.pop.run(noise)*this.burst*3;this.burstLife-=dt;if(this.burstLife<=0)this.burst*=.6;if(this.burst<.01)this.burst=0;}
-  let x=this.pipe.run(this.header.run(pulse+gas+pop));
-  if(lp!==this.lpFor){this.lowpass.set('lowpass',lp,.75,0,this.sr);this.lpFor=lp;}
-  x=this.lowpass.run(x);for(const p of this.peaks)x=p.run(x);
-  // Out of the tailpipe: the rate of change of the flow (with the lowest
-  // frequencies kept, as a real exhaust's thump), less its DC.
-  const out=x-.82*this.prev;this.prev=x;this.dc+=(out-this.dc)*.0015;return out-this.dc;
+ tune(c,sr){this.delay=Math.max(1,Math.min(SIZE-4,this.len/c*sr));this.k=pole(Math.max(900,14000/(1+this.len*1.2)/(1+this.absorb*4)),sr);}
+ read(w){const p=w-this.delay,i=Math.floor(p),f=p-i,a=i&MASK,b=(i+1)&MASK;
+  this.zb+=((this.fw[a]+(this.fw[b]-this.fw[a])*f)*this.gain-this.zb)*this.k;this.inB=this.zb;
+  this.za+=((this.bw[a]+(this.bw[b]-this.bw[a])*f)*this.gain-this.za)*this.k;this.inA=this.za;}
+ write(w){const j=w&MASK;this.fw[j]=this.outA;this.bw[j]=this.outB;}
+}
+// Pipe ends meeting: the waves scatter by the pipes' sections (the pressure
+// at the junction is shared, the flows add up).
+class Junction{
+ constructor(ends){this.ends=ends;const total=ends.reduce((s,[p])=>s+p.area,0);this.w=ends.map(([p])=>2*p.area/total);}
+ run(){let pj=0;const e=this.ends;for(let i=0;i<e.length;i++){const [p,side]=e[i];pj+=this.w[i]*(side?p.inB:p.inA);}
+  for(let i=0;i<e.length;i++){const [p,side]=e[i];if(side)p.outB=pj-p.inB;else p.outA=pj-p.inA;}}
+}
+// A part between two pipes (the turbine, the catalyst, the compressor, the
+// throttle): how much each way it reflects and passes, the pulses it passes
+// downstream smoothed.
+class Part{
+ constructor(up,down,spec,sr){this.up=up;this.down=down;this.s={...spec};this.k=pole(spec.cut,sr);this.z=0;}
+ run(){const a=this.up.inB,b=this.down.inA,s=this.s;this.z+=(a-this.z)*this.k;this.up.outB=s.reflect*a+s.back*b;this.down.outA=s.pass*this.z+s.reflect*.5*b;}
+}
+// An open end: the low frequencies reflect back inverted, the highs
+// radiate; what we hear is the rate of change of the flow out of it.
+class Opening{
+ constructor(pipe,d,sr,pan=0){this.p=pipe;this.k=pole(Math.min(2400,1.84*343/(TAU*d/2)*.35),sr);this.z=0;this.prev=0;this.out=0;this.pan=pan;}
+ run(){const a=this.p.inB;this.z+=(a-this.z)*this.k;const back=-this.z*.97;this.p.outB=back;const u=a-back;this.out=u-this.prev;this.prev=u;}
+}
+
+// Lay pipes and parts in a row from a list ({len, d}: a pipe; {part}: a
+// part between the pipes either side), joined end to end.
+function series(items,heat,sr,nodes){
+ const pipes=[];let pending=null;
+ for(const it of items){
+  if(it.part){pending=it.part;continue;}
+  const p=new Pipe(it.len,it.d,heat(pipes.length),it.absorb||0);
+  if(pipes.length){const prev=pipes.at(-1);
+   if(pending)nodes.push(new Part(prev,p,pending==='turbine'?TURBINE:pending==='cat'?CAT:COMPRESSOR,sr));else nodes.push(new Junction([[prev,1],[p,0]]));}
+  pending=null;pipes.push(p);
+ }
+ return pipes;
+}
+
+// A cylinder: its place in the firing order, its runners, the gas in it.
+class Cylinder{
+ constructor(index,tdc,runnerEx,runnerIn,random){
+  this.index=index;this.tdc=tdc;this.ex=runnerEx;this.in=runnerIn;this.psi=0;this.m=0;this.T=T_INTAKE;this.open=false;
+  this.P=new Float64Array(1100);this.n=0;this.fired=false;this.unburnt=false;this.flow=1+(random()-.5)*.06;this.burn=1+(random()-.5)*.05;
+  this.dcEx=0;this.dcIn=0;this.noise=0;this.pop=0;this.popT=0;this.popTau=.004;this.work=0;this.lastWork=0;this.peak=0;this.trapped=0;
  }
 }
 
@@ -133,17 +201,87 @@ export class EngineDSP{
   this.setEngine(engine);
  }
  setEngine(engine){
-  const e=this.e=engine,sr=this.sr,r=this.random;
-  this.cyl=e.order.length;this.angles=deg(this.cyl,e.order).map(a=>a/720);this.slot=0;this.cycle=0;this.time=0;
-  this.cylGain=e.order.map(()=>1+(r()-.5)*2*e.spread);this.cylDelay=e.order.map(()=>(r()-.5)*.004);
-  this.banks=[0,1].map(b=>new Bank(sr,e,b,r));
-  this.rpm=e.idle;this.throttle=0;this.boost=0;this.electric=0;this.cockpit=this.target.cockpit;this.volume=0;this.cutWas=0;this.lastThrottle=0;this.throttleDrop=0;
-  this.limiter=0;this.bov=0;this.bovT=0;this.bovA=0;this.popHold=0;this.overrunT=0;
-  this.intakeRise=0;this.intakeEnv=0;this.intakeKick=0;this.intakeTone=new Biquad();this.intakeRes=new Biquad().set('bandpass',e.intake.res,3,0,sr);this.toneFor=-1;
-  this.mech=new Biquad().set('bandpass',2300,1.3,0,sr);this.hiss=new Biquad().set('bandpass',3600,1.2,0,sr);this.blow=new Biquad();
-  this.whistle=[0,0];this.motor=[0,0];this.inverter=0;
-  this.cabin=[0,1].map(()=>({lp:new Biquad().set('lowpass',e.cabin.exhaust,.7,0,sr),boom:new Biquad().set('lowshelf',140,.7,e.cabin.boom,sr),tone:new Biquad().set('lowpass',2600,.6,0,sr)}));
-  this.wobble=0;this.wobbleV=0;
+  const e=this.e=engine,sr=this.sr,r=this.random,n=e.cylinders;
+  // The crank, con rod and piston: the cylinder's volume through the cycle
+  // (every half degree), and the valves' open areas.
+  const area=Math.PI*e.bore*e.bore/4,swept=area*e.stroke,crank=e.stroke/2,clearance=swept/(e.compression-1);
+  this.swept=swept;this.V=new Float64Array(1442);this.AE=new Float64Array(1442);this.AI=new Float64Array(1442);
+  const valve=(v,psi)=>{if(psi<v.open||psi>v.close)return 0;const x=(psi-v.open)/(v.close-v.open),lift=v.lift*Math.pow(Math.sin(Math.PI*x),1.5);return .7*v.count*Math.min(Math.PI*v.d*lift,.9*Math.PI*v.d*v.d/4);};
+  for(let i=0;i<1442;i++){const psi=i/2,t=psi*DEG,s=Math.sin(t);
+   this.V[i]=clearance+area*(crank+e.rod-crank*Math.cos(t)-Math.sqrt(e.rod*e.rod-crank*crank*s*s));this.AE[i]=valve(e.exhaustValve,psi);this.AI[i]=valve(e.intakeValve,psi);}
+  this.EVO=e.exhaustValve.open;this.IVC=e.intakeValve.close;this.EVC=e.exhaustValve.close;
+  // The exhaust: each bank's primaries into its collector, the bank's
+  // pipes and parts, the banks joined, the silencer, the tailpipes.
+  const nodes=[],pipes=[],X=e.exhaust;this.nodes=nodes;
+  const add=list=>{for(const p of list)pipes.push(p);return list;};
+  const runners=e.order.map(()=>null);const banks=[];
+  for(let b=0;b<2;b++){
+   const mine=[...Array(n).keys()].filter(c=>e.banks[c]===b);
+   for(const c of mine)runners[c]=add([new Pipe(X.runners[c],X.runnerD,1)])[0];
+   const path=add(series(X.bank,k=>.85-k*.08,sr,nodes));nodes.push(new Junction([...mine.map(c=>[runners[c],1]),[path[0],0]]));banks.push(path);
+  }
+  const common=add(series(X.common,k=>.42-k*.05,sr,nodes));nodes.push(new Junction([[banks[0].at(-1),1],[banks[1].at(-1),1],[common[0],0]]));
+  const tips=add(X.tips.map(t=>new Pipe(t.len,t.d,.3)));nodes.push(new Junction([[common.at(-1),1],...tips.map(p=>[p,0])]));
+  this.tips=tips.map((p,i)=>new Opening(p,X.tips[i].d,sr,X.tips[i].pan));
+  // The intake: each group's runners into its plenum, the throttle, the
+  // ducts (and compressor), the airbox and snorkel.
+  const I=e.intake,groups=Math.max(...I.groups)+1,intakeRunners=e.order.map(()=>null);this.throttles=[];this.intakes=[];
+  for(let g=0;g<groups;g++){
+   const mine=[...Array(n).keys()].filter(c=>I.groups[c]===g);
+   for(const c of mine)intakeRunners[c]=add([new Pipe(I.runner.len,I.runner.d,0)])[0];
+   const plenum=add([new Pipe(I.plenum.len,I.plenum.d,0)])[0];nodes.push(new Junction([...mine.map(c=>[intakeRunners[c],1]),[plenum,0]]));
+   const path=add(series([...I.path,I.box,I.snorkel],()=>0,sr,nodes));
+   const throttle=new Part(plenum,path[0],{reflect:.9,pass:.1,back:.1,cut:6000},sr);nodes.push(throttle);this.throttles.push(throttle);
+   this.intakes.push(new Opening(path.at(-1),I.snorkel.d,sr,groups>1?(g?.45:-.45):0));
+  }
+  this.pipes=pipes;this.exhaustPipes=pipes.filter(p=>p.heat>0);
+  // The cylinders, each with its top dead centre in the firing order.
+  this.cyl=e.order.map((c,k)=>new Cylinder(c,k*720/n,runners[c],intakeRunners[c],r));
+  this.byIndex=[];for(const c of this.cyl)this.byIndex[c.index]=c;
+  this.angle=0;this.w=0;this.time=0;
+  this.rpm=e.idle;this.throttle=0;this.boost=0;this.electric=0;this.cockpit=this.target.cockpit;this.volume=0;this.manifold=.3*P_ATM;this.backPressure=P_ATM;this.burning=1;this.heat=0;
+  this.cutWas=0;this.limiter=0;this.bov=0;this.bovT=0;this.bovA=0;this.throttleDrop=0;this.overrunT=0;this.popHold=0;this.pops=0;
+  this.whistle=[0,0];this.motor=[0,0];this.wobble=0;this.level=0;this.load=0;
+  this.whistleBand=new Biquad();this.hiss=new Biquad().set('bandpass',3600,1.2,0,sr);this.blow=new Biquad();
+  this.block=[new Biquad().set('bandpass',950,1.6,0,sr),new Biquad().set('bandpass',1900,2.2,0,sr),new Biquad().set('bandpass',3300,2.8,0,sr)];
+  this.valvetrain=[new Biquad().set('bandpass',2300,1.4,0,sr),new Biquad().set('bandpass',5200,2.5,0,sr)];this.throttleHiss=new Biquad().set('bandpass',2200,1.1,0,sr);
+  this.tail1=new Biquad().set('bandpass',1100,.9,0,sr);this.tail2=new Biquad().set('bandpass',3200,1.2,0,sr);this.tailEnv=0;this.envK=pole(400,sr);
+  this.cabin=[0,1].map(()=>({lp1:new Biquad().set('lowpass',e.mix.cabinExhaust,.75,0,sr),lp2:new Biquad().set('lowpass',e.mix.cabinExhaust*1.6,.6,0,sr),boom:new Biquad().set('lowshelf',110,.7,e.mix.boom,sr),air:new Biquad().set('lowpass',2400,.6,0,sr)}));
+  this.dcL=0;this.dcR=0;this.kick=0;this.mech=0;this.attack=pole(60,sr);this.release=pole(.7,sr);this.dcK=pole(8,sr);
+  for(const c of this.cyl)this.closedCycle(c,false,P_ATM*.3);
+  this.retune();
+ }
+ // The speed of sound in each pipe from the gas temperature there (hotter
+ // nearer the engine and with the load).
+ retune(){const hot=620+560*this.heat;
+  for(const p of this.pipes){const T=p.heat>0?300+(hot-300)*p.heat:(p.heat<0?330:300);p.tune(Math.sqrt(GAMMA*R*T),this.sr);}}
+ // The cylinder's volume and valve areas at crank angle psi (degrees of its
+ // own cycle, firing top dead centre at 0).
+ vol(psi){const f=psi*2,i=f|0,t=f-i;return this.V[i]+(this.V[i+1]-this.V[i])*t;}
+ // The closed part of the cycle, from the intake valve's closing to the
+ // exhaust's opening, a degree at a time: compression, the burn (a Wiebe
+ // curve from the spark), expansion. The pressures are kept (the block
+ // hears their rise) and the state at the exhaust valve's opening is where
+ // the blowdown starts.
+ closedCycle(c,fire,manifold){
+  const e=this.e,r=this.random,start=this.IVC,end=720+this.EVO,steps=end-start;
+  const V0=this.vol(start);
+  // What the cylinder trapped (kept to a believable range of the manifold's charge).
+  const nominal=manifold*V0/(R*T_INTAKE);let m=c.m>0?c.m:nominal,T=c.T;
+  if(!(m>nominal*.45&&m<nominal*1.35)){m=Math.max(nominal*.45,Math.min(nominal*1.35,m||nominal));T=T_INTAKE+20;}
+  T=Math.max(290,Math.min(520,T));c.m=m;c.trapped=m;
+  const load=Math.min(1.3,manifold/P_ATM),rev=this.rpm/e.redline,residual=Math.max(.03,.05+.14*(1-Math.min(1,load)));
+  const afr=14.7-2.2*Math.max(0,Math.min(1,(this.throttle-.6)/.35));
+  // Cycle to cycle the burn varies, more so at light load and idle.
+  const g=()=>{let s=0;for(let k=0;k<4;k++)s+=r();return (s-2)*1.7;};
+  const cov=.018+.07*Math.max(0,1-load)+(this.rpm<e.idle*1.4?.03:0);
+  const Q=fire?m*(1-residual)/afr*LHV*.96*.76*c.burn*(1+cov*g()):0;
+  const advance=10+22*rev-7*Math.min(1,load)-(e.turbo?5*this.boost:0)+r()*1.5,duration=(40+24*rev)*(1+.25*Math.max(0,1-load))*(1+.06*g());
+  const spark=720-advance+4;let P=m*R*T/V0,V=V0,xb=0,work=0,peak=P;c.P[0]=P;
+  for(let k=1;k<=steps;k++){const psi=start+k,V1=this.vol(psi>=720?psi-720:psi);
+   let x=0;if(Q>0&&psi>spark){const z=(psi-spark)/duration;x=1-Math.exp(-5*z*z*z);}
+   const gam=1.36-.08*x;P+=-gam*P*(V1-V)/V+(gam-1)*Q*(x-xb)/V;if(P<500)P=500;work+=P*(V1-V);V=V1;xb=x;c.P[k]=P;if(P>peak)peak=P;}
+  c.n=steps;c.work=work;c.peak=peak;c.fired=Q>0;c.T=P*V/(c.m*R);c.Pevo=P;
  }
  // Parameters from the game, eased in over a few milliseconds: rpm,
  // throttle (0-1), boost (0-1), electric (0-1, the P1's motor), cut (fuel
@@ -152,99 +290,150 @@ export class EngineDSP{
  // engine: which engine (an ENGINES key, or one of its entries).
  set(p){for(const k of Object.keys(this.target))if(Number.isFinite(p[k]))this.target[k]=p[k];
   const e=typeof p.engine==='string'?(Object.hasOwn(ENGINES,p.engine)?ENGINES[p.engine]:null):p.engine;if(e&&Array.isArray(e.order)&&e!==this.e)this.setEngine(e);}
+ // Gas through a valve of open area A between the cylinder (P, T) and its
+ // port, whose pressure is base plus Z times the flow (the wave the flow
+ // itself sends down the pipe): solved together, choked at the speed of
+ // sound. Positive out of the cylinder; returns volume flow, sets this.mdot.
+ valveFlow(A,P,T,base,Z,Tport){
+  const D=P-base;
+  if(D>=0){const rho=P/(R*T),K=2*A*A/rho,b=K*Z,U=Math.min((-b+Math.sqrt(b*b+4*K*D))/2,A*PSI_MAX*Math.sqrt(R*T));this.mdot=rho*U;return U;}
+  const rho=base/(R*Tport),K=2*A*A/rho,b=K*Z,U=Math.min((-b+Math.sqrt(b*b-4*K*D))/2,A*PSI_MAX*Math.sqrt(R*Tport));this.mdot=-rho*U;return -U;
+ }
  process(left,right,n){
-  const e=this.e,sr=this.sr,dt=1/sr,T=this.target,r=this.random,turbo=e.turbo;
-  // Ease the controls once a block (rpm fastest).
+  const e=this.e,sr=this.sr,dt=1/sr,T=this.target,r=this.random,turbo=e.turbo,mix=e.mix;
+  // Ease the controls once a block.
   const ease=(v,t,k)=>v+(t-v)*(1-Math.exp(-n/sr/k));
   const throttleBefore=this.throttle;this.wobble+=((r()*2-1)*.5-this.wobble)*Math.min(1,n/sr*3);
-  this.rpm=ease(this.rpm,Math.max(300,T.rpm),.012);this.throttle=ease(this.throttle,T.throttle,.025);this.boost=ease(this.boost,T.boost,.05);
+  this.rpm=ease(this.rpm,Math.max(300,T.rpm),.012);this.throttle=ease(this.throttle,Math.max(0,Math.min(1,T.throttle)),.025);this.boost=ease(this.boost,Math.max(0,Math.min(1,T.boost)),.05);
   this.electric=ease(this.electric,T.electric,.05);this.cockpit=ease(this.cockpit,T.cockpit,.08);this.volume=ease(this.volume,T.volume,.05);
+  // The manifold fills and empties behind the throttle (and the boost on
+  // top); the exhaust's mean pressure follows the flow (and the turbine).
+  const opening=1-Math.pow(1-this.throttle,2.2),idleAir=this.rpm<e.idle*1.25?.06:0;
+  const manifoldTarget=P_ATM*(.24+.72*Math.min(1,opening+idleAir))+(turbo?this.boost*turbo.boost*1e5*opening:0);
+  this.manifold=ease(this.manifold,manifoldTarget,.05);
+  // (Cut the fuel and only cool air goes down the pipes, which they and the
+  // turbine pass far more easily: the pressure falls within a few cycles.)
+  const flow=this.manifold/P_ATM*this.rpm/e.redline;this.burning=ease(this.burning,T.cut>.5||(this.throttle<.06&&this.rpm>e.popRpm)?0:1,.04);
+  this.backPressure=P_ATM*(1.02+.28*flow*(.35+.65*this.burning))+(turbo?.85*this.boost*turbo.boost*1e5*(.3+.7*this.burning):0);
+  this.load=this.manifold/(P_ATM+(turbo?turbo.boost*1e5:0));this.weight=.5+.5*Math.min(1,this.load*1.15);this.heat=ease(this.heat,Math.min(1,flow*.9),1.6);this.retune();
+  for(const t of this.throttles){const a=.02+.98*opening;t.s.pass=t.s.back=.08+.9*a;t.s.reflect=.92-.86*a;}
   // The blow-off valve: the throttle snapping shut on boost.
   this.throttleDrop=Math.max(0,this.throttleDrop*Math.exp(-n/sr/.12)+(throttleBefore-this.throttle));
   if(turbo&&this.throttleDrop>.45&&this.boost>.35&&this.bov<.05){this.bov=1;this.bovT=0;this.bovA=this.boost;this.throttleDrop=0;}
-  // The shift cut: at full throttle the upshift cracks as the ignition cuts.
-  const cut=T.cut>.5;if(cut&&!this.cutWas&&this.throttle>.6&&this.rpm>e.redline*.5){for(const b of this.banks)b.crack(.9+r()*.3);}this.cutWas=cut;
+  // The shift cut: at full throttle the upshift cracks as the ignition cuts
+  // and unburnt fuel reaches the hot exhaust.
+  const cut=T.cut>.5;if(cut&&!this.cutWas&&this.throttle>.6&&this.rpm>e.redline*.5){for(const b of [0,1])this.popIn(b,.9+r()*.3);}this.cutWas=cut;
   // The limiter: the fuel cut bounces the revs about 150 rpm, 14 times a second.
   const limiting=this.rpm>=e.limiter-45&&this.throttle>.3;
-  const load=Math.min(1,this.throttle*(turbo?.72+.28*this.boost:1)),overrun=this.throttle<.06&&this.rpm>e.popRpm;
-  // Overrun crackle comes in a burst as the throttle shuts (the exhaust is at
-  // its hottest), then fades to the odd pop: a rate per second, the same
-  // whatever the cylinder count, as a chance per cylinder that passes.
-  this.overrunT=overrun?this.overrunT+n/sr:0;
-  const popChance=overrun?e.pops*28*Math.min(1,(this.rpm-e.popRpm)/2500+.25)*(.12+.88*Math.exp(-this.overrunT))/(this.rpm/120*this.cyl):0;
-  // The blowdown takes a set crank angle, so the pulses get shorter and
-  // sharper as the revs rise (gently: the pipes stretch them out again), and
-  // louder at the tailpipe.
-  const pace=Math.sqrt(Math.min(2.4,Math.max(.45,3500/this.rpm)));
-  const decay=e.decay*(1.25-.45*load)*pace,ka=1-Math.exp(-dt/(e.attack*(1.6-.95*load)*pace)),kf=1-Math.exp(-dt/decay),norm=decay*sr*1.1;
-  const kia=1-Math.exp(-dt/.0008),kif=1-Math.exp(-dt/.003),inorm=.003*sr*Math.min(1,3/this.cyl);   // the same intake level whatever the cylinder count
-  const lp=Math.round(e.muffler.lowpass[0]+(e.muffler.lowpass[1]-e.muffler.lowpass[0])*load*(turbo?1-turbo.muffle*this.boost:1));
-  const rasp=e.rasp*(.35+.65*load);
-  if(this.toneFor!==Math.round(this.rpm/50)){this.toneFor=Math.round(this.rpm/50);this.intakeTone.set('bandpass',e.intake.tone+this.rpm*.12,.8,0,sr);}
+  const overrun=this.throttle<.06&&this.rpm>e.popRpm;
+  // Overrun crackle comes in a burst as the throttle shuts (the exhaust is
+  // at its hottest), then fades to the odd pop: a rate per second, the same
+  // whatever the cylinder count, as a chance per exhaust stroke.
+  this.overrunT=overrun?this.overrunT+n/sr:0;this.popHold=Math.max(0,this.popHold-n/sr);
+  const popChance=overrun?e.pops*28*Math.min(1,(this.rpm-e.popRpm)/2500+.25)*(.12+.88*Math.exp(-this.overrunT))/(this.rpm/120*e.cylinders):0;
   if(turbo&&this.bov>0)this.blow.set('bandpass',600+2400*Math.exp(-this.bovT/.18),1.4,0,sr);
-  const cockpit=this.cockpit,outside=1-cockpit,rev=this.rpm/e.redline,gain=e.gain*this.volume*1.8;
+  const cockpit=this.cockpit,outside=1-cockpit,rev=this.rpm/e.redline,gain=e.gain*this.volume;
   const whistleF=turbo?turbo.whistle[0]+(turbo.whistle[1]-turbo.whistle[0])*this.boost*(.4+.6*rev):0,whistleA=turbo?turbo.gain*this.boost*this.boost*(.35+.65*this.throttle):0;
+  if(turbo)this.whistleBand.set('bandpass',whistleF*1.004,40,0,sr);
   const hissA=turbo?turbo.hiss*this.boost*this.throttle:0;
   const motorF=e.electric?this.rpm/60*e.electric.order:0,motorA=e.electric?e.electric.gain*this.electric*(.3+.7*Math.min(1,rev*2)):0;
-  const mechA=e.mech*rev*rev,intakeA=e.intake.gain*(.15+.85*this.throttle)*Math.min(1.2,rev*1.4);
+  const pipes=this.pipes,nodes=this.nodes,cyls=this.cyl,EVO=this.EVO,IVC=this.IVC,EVC=this.EVC,back=this.backPressure,manifold=this.manifold;
+  const dcK=TAU*12/sr,exGasT=650+450*this.heat,mechA=mix.mech*10*(.012+rev*rev);
+  const SX=1.6e-3,SI=7.7e-4*mix.intake,SB=3e-10*mix.block;// physical units to the mix
+  // The rush of gas: turbulence in the jet through each exhaust valve (with
+  // the flow), at the tailpipes (with the mean flow out) and through a
+  // nearly shut throttle.
+  const raspK=mix.rasp*12,tailA=mix.tail*.02*flow*flow,throttleA=mix.throttle*60*(1-opening)*rev;
   for(let i=0;i<n;i++){
-   this.time+=dt;
-   // Idle hunts a little; the limiter bounces: the ignition cuts (no firing,
-   // the revs fall, a bang in the exhaust as it starts), then fires again
-   // and the revs climb back.
+   this.time+=dt;const w=this.w;
+   for(let k=0;k<pipes.length;k++)pipes[k].read(w);
+   // Idle hunts a little; the limiter bounces (no firing while it cuts, a
+   // bang in the exhaust as it starts again).
    let rpm=this.rpm*(1+(this.rpm<e.idle*1.3?.006*Math.sin(TAU*.8*this.time)+this.wobble*.012:0));
    let firing=!cut&&!overrun;
    if(limiting){const was=this.limiter;this.limiter=(this.limiter+14*dt)%1;const ph=this.limiter;
-    if(ph<was&&r()<.8)this.banks[r()<.5?0:1].crack(.35+r()*.4);
+    if(ph<was&&r()<.8)this.popIn(r()<.5?0:1,.35+r()*.4);
     rpm-=150*(ph<.45?ph/.45:(1-ph)/.55);if(ph<.45)firing=false;}
-   // The crank: each cylinder fires as the cycle passes its angle.
-   const before=this.cycle;this.cycle+=rpm/120*dt;
-   for(let guard=0;guard<this.cyl;guard++){
-    let at=this.angles[this.slot]+this.cylDelay[this.slot];at-=Math.floor(at);
-    const crossed=this.cycle>=1?(at>before||at<=this.cycle-1):(at>before&&at<=this.cycle);if(!crossed)break;
-    const c=e.order[this.slot],bank=this.banks[e.banks[c]];
-    // More gas through the pipes at higher revs: a firing pulse grows with them.
-    let a;if(firing){a=(.2+.8*load)*(.55+.45*rev)*this.cylGain[this.slot]*(1+(r()-.5)*2*e.jitter);}
-    // No fuel: the cylinders only pump air (more with the throttle open, as
-    // in the shift cut).
-    else{a=(.12+.1*this.throttle)*(.55+.45*rev)*(1+(r()-.5)*.6);
-     // Overrun crackle: now and then the unburnt charge lights in the pipe.
-     if(overrun&&this.popHold<=0&&r()<popChance){bank.crack(.35+r()*.75);this.popHold=.012+r()*.05;}}
-    bank.fire(a);this.intakeKick+=firing?a:a*.3;
-    this.slot=(this.slot+1)%this.cyl;
+   const step=6*rpm*dt;this.angle=(this.angle+step)%720;
+   const noise=r()*2-1;let block=0;
+   for(let k=0;k<cyls.length;k++){const c=cyls[k];let psi=this.angle-c.tdc;if(psi<0)psi+=720;const prev=c.psi;c.psi=psi;const was=prev>psi?prev-720:prev;
+    // Valve events: the exhaust opens (the blowdown begins), its seat
+    // knocks shut, the intake closes (the closed cycle is worked out).
+    if(was<EVO&&psi>=EVO){c.open=true;c.m=c.m>0?c.m:1e-4;c.T=Math.max(300,c.Pevo*this.vol(EVO)/(c.m*R));c.work=c.work||0;
+     if(c.unburnt){c.unburnt=false;if(this.popHold<=0&&r()<.12){this.popAt(c,.5+r()*.6);this.popHold=.03+r()*.06;}}
+     else if(overrun&&this.popHold<=0&&r()<popChance){this.popAt(c,.35+r()*.75);this.popHold=.012+r()*.05;}}
+    if(was<EVC&&psi>=EVC)this.mech+=mechA*(.6+.4*r());
+    if(was<IVC&&psi>=IVC){c.open=false;c.lastWork=c.work;this.mech+=mechA*.7*(.6+.4*r());const fire=firing;this.closedCycle(c,fire,manifold);if(!fire&&cut&&this.throttle>.3)c.unburnt=true;}
+    const ex=c.ex,inn=c.in;
+    if(c.open){
+     // Gas exchange: the flows through both valves, the cylinder's mass and
+     // energy (the gas that leaves takes its enthalpy, the piston works).
+     const V0=this.vol(prev<psi?prev:psi),V1=this.vol(psi),P=c.m*R*c.T/V0;
+     const fi=psi*2,ii=fi|0,ft=fi-ii,Ae=(this.AE[ii]+(this.AE[ii+1]-this.AE[ii])*ft)*c.flow,Ai=(this.AI[ii]+(this.AI[ii+1]-this.AI[ii])*ft)*c.flow;
+     c.dcEx+=(ex.inA-c.dcEx)*dcK;c.dcIn+=(inn.inA-c.dcIn)*dcK;
+     let Ue=0,Ui=0,me=0,mi=0;
+     const Ze=(back/(R*exGasT))*Math.sqrt(GAMMA*R*exGasT)/ex.area,Zi=(manifold/(R*T_INTAKE))*Math.sqrt(GAMMA*R*T_INTAKE)/inn.area;
+     if(Ae>0){Ue=this.valveFlow(Ae,P,c.T,Math.max(.15e5,back+2*(ex.inA-c.dcEx)),Ze,exGasT);me=this.mdot;}
+     if(Ai>0){Ui=this.valveFlow(Ai,P,c.T,Math.max(.1e5,manifold+2*(inn.inA-c.dcIn)),Zi,T_INTAKE);mi=this.mdot;}
+     let dm=-(me+mi)*dt;if(dm<-.3*c.m)dm=-.3*c.m;
+     let dE=-P*(V1-V0);if(me>0)dE-=me*dt*(CV+R)*c.T;else dE-=me*dt*(CV+R)*exGasT;if(mi>0)dE-=mi*dt*(CV+R)*c.T;else dE-=mi*dt*(CV+R)*T_INTAKE;
+     const E=c.m*CV*c.T+dE;c.m=Math.max(1e-6,c.m+dm);c.T=Math.max(250,Math.min(2600,E/(c.m*CV)));c.work+=P*(V1-V0);
+     const jn=r()*2-1,jet=jn-c.noise*.35;c.noise=jn;
+     ex.outA=ex.inA+Ze*Ue*(1+raspK*Math.min(3,Math.abs(Ue)*4)*jet);inn.outA=inn.inA+Zi*Ui;
+    }else{
+     ex.outA=ex.inA*.96;inn.outA=inn.inA*.96;
+     // The burn's pressure rise rings the block.
+     let k2=psi-IVC;if(k2<0)k2+=720;if(k2<c.n){const j=k2|0;block+=(c.P[j+1]-c.P[j])*rpm;}
+    }
+    if(c.pop>0){c.popT+=dt;const a=c.pop*Math.exp(-c.popT/c.popTau)*(.55+.45*noise+.25*Math.sin(TAU*700*c.popT));ex.outA+=a;if(c.popT>c.popTau*6)c.pop=0;}
    }
-   if(this.cycle>=1)this.cycle-=1;
-   this.popHold-=dt;
-   const noise=r()*2-1;
-   let L=0,R=0;
-   for(let b=0;b<2;b++){const y=this.banks[b].run(e,ka,kf,norm,lp,rasp,b?r()*2-1:noise,dt);
-    const s=this.cabin[b];const inside=s.boom.run(s.lp.run(y));const out=y*outside+inside*cockpit*1.3;
-    if(b===0){L+=out*.82;R+=out*.48;}else{R+=out*.82;L+=out*.48;}}
-   // The intake: air through the throttle (noise on each intake stroke) and
-   // the airbox's honk.
-   this.intakeRise+=(this.intakeKick-this.intakeRise)*kia;this.intakeKick=0;this.intakeEnv+=(this.intakeRise-this.intakeEnv)*kif;
-   const env=this.intakeEnv*inorm,air=this.intakeTone.run(noise)*env*intakeA+this.intakeRes.run(env)*intakeA*.8*this.throttle;
-   // The valvetrain: a fine tick, faster with the revs.
-   const mech=this.mech.run(r()*2-1)*mechA*(.6+.4*Math.sin(TAU*this.cycle*this.cyl));
-   let extra=(air+mech)*(outside+cockpit*e.cabin.intake);
-   // Tones that carry into the cabin as they are: the turbos' whistle, the motor.
-   let tones=0;
-   if(turbo){
-    this.whistle[0]=(this.whistle[0]+whistleF*dt)%1;this.whistle[1]=(this.whistle[1]+whistleF*1.013*dt)%1;
-    tones+=(Math.sin(TAU*this.whistle[0])+Math.sin(TAU*this.whistle[1]))*whistleA;extra+=this.hiss.run(r()*2-1)*hissA;
-    if(this.bov>0){
-     this.bovT+=dt;const env=Math.exp(-this.bovT/.22)*this.bovA;
+   for(let k=0;k<nodes.length;k++)nodes[k].run();
+   if(throttleA>0){const h=this.throttleHiss.run(r()*2-1)*throttleA;for(const t of this.throttles){t.down.outA+=h;t.up.outB+=h*.5;}}
+   let exL=0,exR=0,ex=0;for(const t of this.tips){t.run();const v=t.out;ex+=v;exL+=v*(.62-.38*t.pan);exR+=v*(.62+.38*t.pan);}
+   // The jet out of the tailpipes roars with the flow, louder on each pulse.
+   this.tailEnv+=(Math.abs(ex)-this.tailEnv)*this.envK;const roar=(this.tail1.run(r()*2-1)+.6*this.tail2.run(r()*2-1))*tailA*(.35+Math.min(1.6,this.tailEnv*SX*mix.exhaust*6))/SX/mix.exhaust;exL+=roar;exR+=roar;
+   let inL=0,inR=0,inM=0;for(const t of this.intakes){t.run();const v=t.out;inM+=v;inL+=v*(.62-.38*t.pan);inR+=v*(.62+.38*t.pan);}
+   for(let k=0;k<pipes.length;k++)pipes[k].write(w);this.w=w+1;
+   // The block and the valvetrain.
+   const knock=(this.block[0].run(block)+.7*this.block[1].run(block)+.45*this.block[2].run(block))*SB;
+   const tick=this.mech*(noise+.5),mech=this.valvetrain[0].run(tick)+.5*this.valvetrain[1].run(tick);this.mech*=.9;
+   // The turbos' whistle and hiss, the blow-off valve, the P1's motor.
+   let air=0,tones=0;
+   if(turbo){this.whistle[0]=(this.whistle[0]+whistleF*dt)%1;this.whistle[1]=(this.whistle[1]+whistleF*1.013*dt)%1;
+    tones+=(Math.sin(TAU*this.whistle[0])+Math.sin(TAU*this.whistle[1]))*whistleA*.7+this.whistleBand.run(noise)*whistleA*5;air+=this.hiss.run(r()*2-1)*hissA;
+    if(this.bov>0){this.bovT+=dt;const env=Math.exp(-this.bovT/.22)*this.bovA;
      // The P1's flutter: the compressor surging, about 20 times a second.
      const flutter=turbo.flutter?1-turbo.flutter+turbo.flutter*Math.pow(Math.max(0,Math.sin(TAU*(16+8*Math.exp(-this.bovT/.2))*this.bovT)),2):1;
-     extra+=this.blow.run(r()*2-1)*env*turbo.bov*2.5*flutter;if(env<.002)this.bov=0;}
-   }
+     air+=this.blow.run(r()*2-1)*env*turbo.bov*2.5*flutter;if(env<.002)this.bov=0;}}
    if(motorA>0){this.motor[0]=(this.motor[0]+motorF*dt)%1;this.motor[1]=(this.motor[1]+6200*dt)%1;
     tones+=(Math.sin(TAU*this.motor[0])+.35*Math.sin(TAU*2*this.motor[0]))*motorA+Math.sin(TAU*this.motor[1])*motorA*.12;}
-   L+=extra;R+=extra;
-   // In the cabin the rest loses its top end (the cabin and the glass).
-   const cl=this.cabin[0].tone.run(L),cr=this.cabin[1].tone.run(R),k=cockpit*.75;tones*=1-cockpit*.35;L+=(cl-L)*k+tones;R+=(cr-R)*k+tones;
-   // A loud exhaust distorts a little; then the level.
-   left[i]=Math.tanh(L*gain)*.85;right[i]=Math.tanh(R*gain)*.85;
+   // Outside: the tailpipes, the intake, the block. Inside: the exhaust
+   // through the body (the boom kept), the intake and the block through
+   // the bulkhead.
+   // (The exhaust weighed by the load: on a shut throttle the pulses are
+   // short gulps of gas back into the cylinders, not a blowdown.)
+   const xk=SX*mix.exhaust*this.weight,xL=exL*xk,xR=exR*xk,iL=inL*SI,iR=inR*SI;
+   if(this.meter){const M=this.meter;M.ex+=xL*xL;M.in+=iL*iL;M.block+=knock*knock;M.mech+=mech*mech;M.air+=(air+tones)*(air+tones);M.n++;}
+   let L=(xL+iL+knock+mech*.35+air)*outside,Rr=(xR+iR+knock+mech*.35+air)*outside;
+   if(cockpit>.001){const c0=this.cabin[0],c1=this.cabin[1];
+    const bodyL=c0.boom.run(c0.lp2.run(c0.lp1.run(xL))),bodyR=c1.boom.run(c1.lp2.run(c1.lp1.run(xR)));
+    const front=c0.air.run((iL+iR)*.5*mix.cabinIntake+knock*mix.cabinBlock+mech*.6+air*.5);
+    L+=(bodyL*1.6+front)*cockpit;Rr+=(bodyR*1.6+front)*cockpit;}
+   L+=tones*(1-cockpit*.35);Rr+=tones*(1-cockpit*.35);
+   // A real engine is some 25 dB louder flat out than at idle: squeezed
+   // (about 2.6:1, quick to catch a bang, slow to let go) so both carry,
+   // then a touch of saturation.
+   const a=Math.abs(L)+Math.abs(Rr);this.level+=(a-this.level)*(a>this.level?this.attack:this.release);
+   const squeeze=gain*Math.min(COMP.most,Math.pow(Math.max(this.level,1e-7)/COMP.ref,-COMP.slope));
+   this.dcL+=(L-this.dcL)*this.dcK;this.dcR+=(Rr-this.dcR)*this.dcK;
+   left[i]=Math.tanh((L-this.dcL)*squeeze)*.85;right[i]=Math.tanh((Rr-this.dcR)*squeeze)*.85;
   }
  }
+ // A pop: unburnt fuel lighting in the exhaust, in one of a bank's
+ // primaries (a sharp pressure rise and its rattle through the system).
+ popIn(bank,a){const list=this.cyl.filter(c=>this.e.banks[c.index]===bank);this.popAt(list[(this.random()*list.length)|0],a);}
+ popAt(c,a){c.pop=Math.max(c.pop,a*.9e5);c.popT=0;c.popTau=.0025+this.random()*.006;this.pops++;}
+ // The engine's indicated power from the last cycle of each cylinder (the
+ // work round its pressure-volume loop), kW.
+ indicatedPower(){let w=0;for(const c of this.cyl)w+=c.lastWork;return w*this.rpm/120/1000;}
 }

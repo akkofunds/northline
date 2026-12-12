@@ -29,6 +29,13 @@ c=createCar();c.u=30;c.gear=6;run(c,{},(c,t)=>t>5,(s,o)=>{o.k=0;o.g=.06;o.b=0;o.
 c=createCar();run(c,{brake:1},(c,t)=>t>1.5);assert.equal(c.gear,'R');assert(c.u<-2,'reverse');
 // Barriers and other cars push back.
 c=createCar(0,5);c.u=30;c.gear=5;c.psi=.35;let hit=null;run(c,{throttle:.3},(car,t)=>{const h=resolveBarriers(car,-6.9,8.4);if(h.length&&!hit)hit=h[0];return t>2;});assert(hit&&hit.impact>3,'wall strike');assert(c.x<=8.4-CAR.width/2+.05,'kept inside the barrier');assert(Math.abs(c.psi)<.2,'glances off along the wall');
+// Brushing the outside wall in a bend and steering away from it, the car
+// comes off the wall: a touch at its tail does not swing the nose back into
+// it (at 120 mph in a 320 m bend against the outside barrier, the key held
+// into the bend).
+{c=createCar(0,7.4);c.u=120/2.237;c.gear=6;c.r=-c.u/320;let late=0,most=-Infinity;
+ run(c,{throttle:1,steer:-1},(car,t)=>{const h=resolveBarriers(car,-6.9,8.4);if(t>.8&&h.length)late++;if(h.length)most=Math.max(most,car.r);return t>2;},(s,o)=>{o.k=-1/320;o.g=0;o.b=0;o.vc=0;});
+ assert(late===0&&c.x<6.5,`off the wall in a bend: x ${c.x.toFixed(2)} m, ${late} touches after 0.8 s`);assert(most<0,`a touch never turns the car back into the wall (yaw ${most.toFixed(3)} rad/s)`);}
 c=createCar(0,0);c.u=35;const contact=collideCar(c,{x:0,z:4.5,heading:0,length:4.5,width:1.85,speed:25,lateral:0,mass:1350});assert(contact&&contact.impact>5&&c.u<35&&contact.impulse<0,'rear-ending a slower car slows you and pushes it on');
 // Steering. Hold speed with the throttle and steer on a flat, straight road.
 const hold=(car,v0,steer,extra={})=>({throttle:Math.max(0,Math.min(1,(v0-car.u)*.8+.35)),steer:typeof steer==='function'?steer(car):steer,...extra});
@@ -83,6 +90,23 @@ function keyDriver(spec,kmh,radius){const v0=kmh/3.6;c=createCar(0,0,spec);c.u=v
  return {worst,esc};}
 for(const [kmh,radius,most] of [[160,230,2.5],[170,230,3],[100,82,2.5]]){const {worst,esc}=keyDriver(CAR,kmh,radius);
  if(process.env.SHOW_BENDS)console.log(`  ${kmh} km/h, ${radius} m: worst ${worst.toFixed(2)} m, stability control ${esc.toFixed(2)} s`);assert(worst<most,`keys alone round a ${radius} m bend at ${kmh} km/h: worst ${worst.toFixed(2)} m off the line`);assert(esc<.05,`no stability control in the bend: ${esc.toFixed(2)} s`);}
+// The bend assist: flat out into a bend too fast for the car (the 320 m
+// end loops, eased in over 110 m), the wheel held into it by a driver who
+// looks ahead (a gamepad's stick, set each step): the car eases off and
+// brakes to what the bend allows and holds its line, where flat out it would
+// only go faster and run wide. A bend the car can make at its speed is left
+// alone.
+function flatOut(spec,mph,radius,{throttle=null}={}){const v0=mph/2.237;c=createCar(0,0,spec);c.u=v0;c.gear=6;let worst=0,slowest=v0,assist=0;const seen={};
+ const bend=(s,o)=>{o.k=s<20?0:Math.min(1,(s-20)/110)/radius;o.g=0;o.b=0;o.vc=0;};
+ run(c,car=>{const D=Math.max(15,car.u*.8);let h=0,off=0;for(let d=0;d<D;d++){bend(car.s+d,seen);h+=seen.k;off+=h;}
+   const want=2*-(car.x+(car.psi+Math.atan2(car.v,car.u))*D-off)/(D*D)*car.u,steer=Math.max(-1,Math.min(1,want/(maxCornering(car.u,spec)/car.u)));
+   return {throttle:throttle?throttle(car,v0):1,steer,analog:true};},
+  (car,t)=>{if(car.s>20){worst=Math.max(worst,Math.abs(car.x));slowest=Math.min(slowest,car.u);assist=Math.max(assist,car.under);}return car.s>130+Math.PI*radius;},bend);
+ return {worst,slowest:slowest*2.237,assist};}
+for(const [spec,mph,limit] of [[CAR,140,137],[AVENTADOR,160,148],[SPECS.p1,165,154]]){const {worst,slowest,assist}=flatOut(spec,mph,320);
+ if(process.env.SHOW_BENDS)console.log(`  flat out at ${mph} mph into the 320 m loop: worst ${worst.toFixed(2)} m, slows to ${slowest.toFixed(0)} mph, assist ${assist.toFixed(2)}`);
+ assert(worst<3&&slowest<limit&&assist>.5,`${spec.name||spec.id}: flat out at ${mph} mph into the 320 m loop it slows to ${slowest.toFixed(0)} mph and holds its line (${worst.toFixed(2)} m)`);}
+{const {worst,assist,slowest}=flatOut(CAR,105,320,{throttle:(car,v0)=>Math.max(0,Math.min(1,(v0-car.u)*.8+.35))});assert(assist<.01&&slowest>104&&worst<1,`a bend the car can make is left alone (assist ${assist.toFixed(2)})`);}
 // The Lamborghini Aventador SVJ, on its own numbers: Lamborghini's 0-100 km/h
 // in 2.8 s, 0-200 km/h in 8.6 s, over 350 km/h and 100-0 km/h in 30 m;
 // quicker, faster and stopping shorter than the M4 everywhere, with more
@@ -107,4 +131,4 @@ for(const kmh of [140,240]){const v0=kmh/3.6;c=createCar(0,0,AVENTADOR);c.u=v0;c
 for(const [kmh,radius,most] of [[170,230,2.5],[185,230,3],[110,82,2.5]]){const {worst,esc}=keyDriver(AVENTADOR,kmh,radius);
  if(process.env.SHOW_BENDS)console.log(`  SVJ ${kmh} km/h, ${radius} m: worst ${worst.toFixed(2)} m, stability control ${esc.toFixed(2)} s`);assert(worst<most&&esc<.05,`SVJ keys alone round a ${radius} m bend at ${kmh} km/h: worst ${worst.toFixed(2)} m off the line`);}
 console.log(`PASS SVJ physics: 0-100 ${sv.t100.toFixed(2)} s, 0-200 ${sv.t200.toFixed(1)} s, ${sv.top.toFixed(0)} km/h, 100-0 in ${sv.b100.toFixed(1)} m, more grip than the M4, the same steering`);
-console.log(`PASS M4 physics: 0-100 ${t100.toFixed(2)} s, 0-200 ${t200.toFixed(1)} s, 290 km/h limiter, 100-0 in ~32 m, ~1.15 g grip, steering on the edge of the grip without darting or weaving, taps that stop where they point with no swing back, no auto turn hands off, lane changes and bends on the keys alone, stability control, pitch and roll, grades, reverse, walls and contact`);
+console.log(`PASS M4 physics: 0-100 ${t100.toFixed(2)} s, 0-200 ${t200.toFixed(1)} s, 290 km/h limiter, 100-0 in ~32 m, ~1.15 g grip, steering on the edge of the grip without darting or weaving, taps that stop where they point with no swing back, no auto turn hands off, lane changes and bends on the keys alone, the bend assist flat out into the loops, off the wall in a bend, stability control, pitch and roll, grades, reverse, walls and contact`);

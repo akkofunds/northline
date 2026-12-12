@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {QUALITY,renderScale,DynamicResolution} from './performance.js';
-import {wrapS,deltaS,frame,deckPoint,basis,bounds,meetSpawn,laneOffset,LANES,EDGE,RAMP_EDGE,transfer,shading,roadAt,roadIndex,district} from './track.js';
+import {wrapS,deltaS,frame,deckPoint,basis,bounds,meetSpawn,laneOffset,LANES,EDGE,RAMP_EDGE,transfer,shading,roadAt,roadIndex,district,section,isCovered,localS} from './track.js';
 import {CAR,SPECS,createCar,swapCar,stepCar,resolveBarriers,collideCar} from './car-physics.js';
 import {buildWorld} from './world.js';
 import {buildCity,isWater} from './city.js';
 import {lighting,TIME_MODES} from './graphics.js';
 import {nightUniforms,carLighting,streetLitVehicle,MODE,LAMP_POWER} from './night-materials.js';
 import {Post} from './post.js';
-import {CarAudio} from './car-audio.js';
+import {CarAudio,acoustics} from './car-audio.js';
 import {TrafficRenderer} from './traffic-render.js';
 import {stepCircuitTraffic,nearbyTraffic,roughPosition,TOTAL_TRAFFIC} from './circuit-traffic.js';
 import {KIND,WIDTHS,MASSES} from './traffic-config.js';
@@ -494,7 +494,7 @@ function update(dt,time){
  for(const l of headlights)l.intensity=quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  if(started||convoy.code)updatePeers(dt,time*1000);
- audio.cockpit=cam===0;audio.update(car,{active:started&&!paused,dt});
+ audio.cockpit=cam===0;if(frameCount%6===0)audio.room=acoustics(section(car.s),isCovered(roadIndex(car.s),localS(car.s)));audio.update(car,{active:started&&!paused,dt});
  if(frameCount%3===0)hud();
  if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('notice').textContent='';}
  if(frameCount%2===0){const others=[];for(const t of visible){roughPosition(t.distance,t.x,POS);others.push({x:POS.x,z:POS.z,kind:t.kind});}
@@ -506,7 +506,7 @@ function update(dt,time){
 // the indicator (and its relay ticking), the dash arrows.
 function carLights(input){
  if(!started)turnSignal.side=0;else turnSignal.update({x:car.x,psi:car.psi,hand:car.hand});
- braking=started&&input.brake>.05;const side=turnSignal.side,flash=side?blink(traffic.clock,turnSignal.start).on:false;
+ braking=started&&(input.brake>.05||car.under>.5);const side=turnSignal.side,flash=side?blink(traffic.clock,turnSignal.start).on:false;
  const lamps=ride.lamps;if(lamps){lamps.geometry.attributes.aLampState.setXYZW(0,braking?1:0,side,turnSignal.start,1+(car.reverse&&started?2:0));lamps.geometry.attributes.aLampState.needsUpdate=true;
   // Never seen from the driver's seat in the Low cockpit.
   lamps.visible=!(cam===0&&quality.lowCar);}
