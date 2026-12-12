@@ -8,7 +8,7 @@ import {cleanPlate,cleanSharedPlate,cleanPlateStyle,PLATE_STYLES} from '../publi
 // texture the right way round as you look at it: u from left to right, v
 // from the top down.
 for(const [kind,mounts] of Object.entries(PLATE_MOUNTS)){
- assert.deepEqual(mounts.map(m=>m.facing),[-1,1],kind+': a front plate and a rear plate');
+ assert.deepEqual(mounts.map(m=>m.facing),kind==='p1'?[1]:[-1,1],kind+' plate positions');
  for(const m of mounts){
   const g=plateGeometry(m),p=g.attributes.position,uv=g.attributes.uv,n=g.attributes.normal,size=new THREE.Box3().setFromBufferAttribute(p).getSize(new THREE.Vector3());
   assert(Math.abs(size.x-PLATE_SIZE[0])<1e-6&&Math.abs(size.y-PLATE_SIZE[1])<1e-6,kind+': 305 x 152 mm');
@@ -19,7 +19,7 @@ for(const [kind,mounts] of Object.entries(PLATE_MOUNTS)){
   if(m.bow){const mid=at(.5,0);assert((topLeft.z-mid.z)*m.facing<0,kind+': the ends bow back towards the car');}
  }
 }
-{const meshes=plateMeshes(PLATE_MOUNTS.p1);assert.equal(meshes.length,2);assert.equal(meshes[0].material,meshes[1].material,'one material for the garage to draw on');
+{const meshes=plateMeshes(PLATE_MOUNTS.hatch);assert.equal(meshes.length,2);assert.equal(meshes[0].material,meshes[1].material,'one material for the garage to draw on');
  assert.equal(meshes[0].material.name,'Number plate');assert.deepEqual(meshes.map(m=>m.name),['Number plate (front)','Number plate (rear)']);}
 
 // Each model without plates of its own gets them on its bumpers (the semis

@@ -10,7 +10,7 @@
 export const CARS=Object.freeze({
  bmw:Object.freeze({id:'bmw',name:'BMW M4 Competition',short:'M4',make:'BMW',model:'M4',trim:'Widebody Competition',specs:Object.freeze(['RWD','8-SPEED','3.0L TWIN TURBO']),cockpit:'BMW COCKPIT',admin:false}),
  aventador:Object.freeze({id:'aventador',name:'Lamborghini Aventador SVJ',short:'SVJ',make:'Lamborghini',model:'SVJ',trim:'Aventador LP 770-4',specs:Object.freeze(['AWD','7-SPEED ISR','6.5L V12']),cockpit:'SVJ COCKPIT',admin:true}),
- p1:Object.freeze({id:'p1',name:'McLaren P1',short:'P1',make:'McLaren',model:'P1',trim:'P1 Hybrid',specs:Object.freeze(['RWD','7-SPEED SSG','3.8L V8 HYBRID']),cockpit:'P1 COCKPIT',admin:true})
+ p1:Object.freeze({id:'p1',name:'McLaren P1',short:'P1',make:'McLaren',model:'P1',trim:'P1 MSO Hybrid',specs:Object.freeze(['RWD','7-SPEED SSG','3.8L V8 HYBRID']),cockpit:'P1 COCKPIT',admin:true})
 });
 export const CAR_IDS=Object.freeze(Object.keys(CARS));
 // Fastest any driver may report to others (m/s): the SVJ's 351 km/h (the P1's 350), with a little over.

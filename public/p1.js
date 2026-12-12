@@ -1,32 +1,32 @@
 import {rigCar,carLampParts,carTrafficParts} from './car-rig.js';
 import {PLATE_MOUNTS} from './plates.js';
 
-// The McLaren P1. p1.glb is the uploaded model prepared for the game: sized
-// to the real car (4,588 mm), front to -z, x to the right, standing on y = 0,
-// one mesh per part and material, and the moving parts on nodes of their
-// own: Wheel_FL/FR/RL/RR and Caliper_FL/FR/RL/RR at their hubs, and the
-// SteeringWheel (with its paddles, as in the real car) at its hub
-// (extras.axis: the column's direction). Its lamp faces are split by what
-// they light (vehicle-lamps.js, P1_LAMPS). The model came without number
-// plates, so it gets plates of its own (plates.js).
+// The McLaren P1 MSO. Both scenes in p1.glb keep the raised rear wing.
+// They share textures and vertex data, with lighter indices for Traffic.
+// The wing hardware and calipers keep their blue accents. Only the
+// upholstery and steering wheel trim use the garage's interior colour.
+// The garage plate replaces the MSO's blank rear plate.
 export const P1_MODEL=Object.freeze({
- // The driver's eyes (left-hand drive), over the seat: the glass roof and
- // the deep windscreen give a view from 9 degrees below the horizon to 30
- // above it.
- eye:Object.freeze([-.32,.99,.12]),
+ // The driver's eyes, centred over the left-hand seat.
+ eye:Object.freeze([-.318,.98,.16]),
  bonnet:Object.freeze([0,.87,-1.28]),    // the bonnet camera, at the foot of the windscreen
  // The cabin, from the foot of the windscreen to the bulkhead behind the
  // seats, between the door cards and under the roof (for the cockpit's light).
  cabinBox:Object.freeze({center:Object.freeze([0,.65,-.4]),half:Object.freeze([.78,.5,.85])}),
- headlamps:Object.freeze([.72,.58,-1.8]),
+ headlamps:Object.freeze([.78,.57,-1.75]),
  steeringRatio:14                        // steering-wheel turns per road-wheel turn
 });
 const LAMPS=/^(HeadLamp|Eyebrow|TailLamp|StopLamp|ReverseLamp)$/;
-const RIG=Object.freeze({name:'P1',steeringRatio:P1_MODEL.steeringRatio,glass:/^(Windows_alpha|Clear_Glass|Taillights|TailLamp|StopLamp|ReverseLamp)$/,paint:/^Carpaint$/,
- plateMounts:PLATE_MOUNTS.p1,window:'Windows_alpha',tint:'#5d686d'});
+const RIG=Object.freeze({name:'P1',steeringRatio:P1_MODEL.steeringRatio,glass:/^(Windows_alpha|Clear_Glass)$/,paint:/^Carpaint$/,
+ interior:/^CabinTrim$/,plateMounts:PLATE_MOUNTS.p1,window:'Windows_alpha',tint:'#5d686d'});
 
 // Rigs the loaded model (gltf.scene): see rigCar (car-rig.js).
-export const rigP1=scene=>rigCar(scene,RIG);
+export function rigP1(scene){
+ // GLTFLoader makes node names unique across scenes. Use the original
+ // names within each scene so the two sets of hubs rig identically.
+ for(const part of scene.children)if(part.userData.name)part.name=part.userData.name;
+ return rigCar(scene,RIG);
+}
 // The lamp faces in the frame of `frame` (every lamp is lit evenly: no
 // lamp texture).
 export const p1LampParts=(root,frame)=>carLampParts(root,frame,LAMPS,null);

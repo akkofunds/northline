@@ -5,7 +5,7 @@ import * as THREE from '../public/assets/three.module.js';
 import {modelGeometry} from './model-fixture.mjs';
 import {LAMP,modelLamps,lampMaterial,flashes,P1_LAMPS} from '../public/vehicle-lamps.js';
 import {CARS,CAR_IDS,TOP_SPEED,cleanCarId,mayDrive,unlockAdmin,lockAdmin,loadCar,saveCar} from '../public/cars.js';
-import {GARAGE_DEFAULTS,loadGarage} from '../public/garage.js';
+import {GARAGE_DEFAULTS,loadGarage,saveGarage,garageRig,P1_INTERIORS} from '../public/garage.js';
 import {SPECS,P1,AVENTADOR,createCar,stepCar,maxCornering} from '../public/car-physics.js';
 import {KIND,LENGTHS,WIDTHS,MASSES} from '../public/traffic-config.js';
 import {PLATE_MOUNTS} from '../public/plates.js';
@@ -13,6 +13,19 @@ register('./three-hooks.mjs',import.meta.url);
 const {P1_MODEL,rigP1,p1LampParts,p1TrafficParts}=await import('../public/p1.js');
 
 const url=new URL('../public/assets/p1.glb',import.meta.url);
+
+// Both the driver and other players see the raised MSO wing, including
+// the carbon airfoil and the struts attaching it to the rear deck.
+function checkWing(model){
+ const wing=model.getObjectByName('RearWing');
+ assert(wing,'the raised MSO wing');
+ const foil=wing.children.find(o=>o.material?.name==='Carbon');
+ assert(foil,'carbon airfoil');
+ const {min,max}=new THREE.Box3().setFromObject(foil,true);
+ assert(max.x-min.x>1.3&&min.y>.85&&max.y>1&&min.z>1.8&&max.z>2.2,'full width wing above the rear deck');
+ const supports=wing.children.find(o=>o.material?.name==='Glossy');
+ assert(supports&&new THREE.Box3().setFromObject(supports,true).min.y<.65,'wing supports');
+}
 
 // The model as prepared for the game: the real car's size (4,588 mm long,
 // 2,144 mm across the mirrors, 1,188 mm tall), nose to -z, on the ground,
@@ -22,6 +35,7 @@ const url=new URL('../public/assets/p1.glb',import.meta.url);
  assert(Math.abs(size.z-4.588)<.01,`length ${size.z.toFixed(3)} m`);assert(Math.abs(size.x-2.144)<.02,`width ${size.x.toFixed(3)} m`);assert(Math.abs(size.y-1.188)<.02,`height ${size.y.toFixed(3)} m`);
  assert(Math.abs(box.min.y)<.005&&Math.abs(box.min.z+box.max.z)<.01&&Math.abs(box.min.x+box.max.x)<.01,'on the ground, centred');
  for(const corner of ['FL','FR','RL','RR']){assert(model.getObjectByName('Wheel_'+corner),'wheel '+corner);assert(model.getObjectByName('Caliper_'+corner),'caliper '+corner);}
+ checkWing(model);
  const steering=model.getObjectByName('SteeringWheel');assert(steering,'the steering wheel');
  const axis=new THREE.Vector3().fromArray(steering.userData.axis);assert(Math.abs(axis.length()-1)<.01&&axis.z>.9&&axis.y>.15,'the column points back at the driver, rising');
  assert(Math.abs(steering.position.x-P1_MODEL.eye[0])<.01&&steering.position.z<P1_MODEL.eye[2]-.4,'the wheel is in front of the driver\'s eyes (left-hand drive)');
@@ -33,7 +47,7 @@ const url=new URL('../public/assets/p1.glb',import.meta.url);
 // (245/35 R19 front, 315/30 R20 rear), the front wheels steer with the
 // inside one turning more, every wheel rolls with the distance; the
 // calipers steer and do not spin; the steering wheel turns about its column,
-// clockwise to the right; the glazing seen from inside; a plate front and back.
+// clockwise to the right; the glazing seen from inside; a rear plate only.
 const rig=rigP1(modelGeometry(url));
 {const hubs=Object.fromEntries(rig.hubs.children.map(h=>[h.name.slice(-2),h.userData.wheelHub]));
  assert.deepEqual(Object.keys(hubs).sort(),['FL','FR','RL','RR']);
@@ -56,7 +70,23 @@ const rig=rigP1(modelGeometry(url));
  assert(rig.cabin.glazing.length);rig.cabin.setView(true);assert(rig.cabin.glazing.every(g=>g.mesh.material===g.inside));rig.cabin.setView(true,true);assert(rig.cabin.glazing.every(g=>g.mesh.material===g.plain));rig.cabin.setView(false);assert(rig.cabin.glazing.every(g=>g.mesh.material===g.outside));
  assert.equal(rig.paints.length,1);assert.equal(rig.plates.length,1,'one plate material for the garage');
  const plates=[];rig.model.traverse(o=>{if(o.isMesh&&o.material.name==='Number plate')plates.push(o);});
- assert.deepEqual(plates.map(p=>p.name).sort(),['Number plate (front)','Number plate (rear)']);assert.equal(plates.length,PLATE_MOUNTS.p1.length);}
+ assert.deepEqual(plates.map(p=>p.name),['Number plate (rear)']);assert.equal(plates.length,PLATE_MOUNTS.p1.length);}
+
+// Recolour the wheel and upholstery without touching the body, carbon or blue hardware.
+{const apply=garageRig({paints:rig.paints,interior:rig.interior,plates:[],defaults:GARAGE_DEFAULTS.p1});
+ const trim=[],other=[];
+ rig.frame.traverse(o=>{
+  if(!o.isMesh)return;
+  if(o.material.name==='CabinTrim')trim.push(o);
+  else if(!rig.paints.includes(o.material))other.push([o.material,o.material.color.getHexString()]);
+ });
+ assert.deepEqual(trim.map(o=>o.parent.name).sort(),['Body','SteeringWheel']);
+ for(const hex of [...P1_INTERIORS.map(([hex])=>hex),'#7821da']){
+  apply({paint:'#aabbcc',interior:hex});
+  assert(trim.every(o=>o.material.color.getHexString()===hex.slice(1)));
+  assert.equal(rig.paints[0].color.getHexString(),'aabbcc');
+  assert(other.every(([m,initial])=>m.color.getHexString()===initial));
+ }}
 
 // Its own lamps (the US car): the C-shaped LED strips are the tail lamps,
 // brake lamps and indicators; the centre brake lamp on the roof scoop; the
@@ -94,17 +124,23 @@ const layout=geometry=>{const p=geometry.attributes.position,part=geometry.attri
 // Other drivers' P1s: one part per material and wheel (the wheels' parts
 // about their hubs), the paint white (tinted per car), and the traffic
 // tables know it.
-{const parts=p1TrafficParts(rig.frame);
+{const scene=modelGeometry(url,'Traffic');
+ checkWing(scene);
+ const remote=rigP1(scene),parts=p1TrafficParts(remote.frame);
+ assert.equal(remote.wheels.wheels.length,4);
+ assert.equal(remote.cabin.glazing.length,rig.cabin.glazing.length);
+ const {geometry}=modelLamps(p1LampParts(remote.model,remote.model).parts,P1_LAMPS);
+ assert.deepEqual(layout(geometry),layout(modelLamps(p1LampParts(rig.model,rig.model).parts,P1_LAMPS).geometry),'both scenes use the same lamps');
  assert(parts.every(p=>p.kind===KIND.p1));
  const wheels=parts.filter(p=>p.wheelCenter),centres=new Set(wheels.map(p=>p.wheelCenter.toArray().map(v=>v.toFixed(3)).join()));
  assert.equal(centres.size,4,'four wheels');assert.equal(wheels.filter(p=>p.front).length,wheels.length/2);
  for(const w of wheels){w.geometry.computeBoundingSphere();const s=w.geometry.boundingSphere;assert(s.center.length()+s.radius<.38,'a wheel part sits about its hub: '+w.material.name);
-  if(/^(Tyre|material)$/.test(w.material.name))assert(s.center.length()<.01,'the tyre and the rim centred');}
+  if(/^(tires|Rims)$/.test(w.material.name))assert(s.center.length()<.01,'the tyre and the rim centred');}
  const paint=parts.filter(p=>p.body);assert.equal(paint.length,1);assert.equal(paint[0].material.color.getHexString(),'ffffff');
- const plate=parts.filter(p=>p.plate);assert.equal(plate.length,1,'its two mounted plates, drawn from the atlas');assert.deepEqual(plate[0].plate,{band:[0,0,1,1],wide:false});
- {const box=new THREE.Box3().setFromBufferAttribute(plate[0].geometry.attributes.position);assert(box.min.z<-2.2&&box.max.z>2.2,'front and back');}
+ const plate=parts.filter(p=>p.plate);assert.equal(plate.length,1,'the rear plate, drawn from the atlas');assert.deepEqual(plate[0].plate,{band:[0,0,1,1],wide:false});
+ {const box=new THREE.Box3().setFromBufferAttribute(plate[0].geometry.attributes.position);assert(box.min.z>2.2,'only a rear plate on other drivers’ P1s');}
  assert(Math.abs(LENGTHS[KIND.p1]-4.59)<.01&&Math.abs(WIDTHS[KIND.p1]-1.95)<.01&&MASSES[KIND.p1]===P1.mass);
- const triangles=parts.reduce((n,p)=>n+p.geometry.attributes.position.count/3,0);assert(triangles<60000,`${triangles} triangles for each other P1`);}
+ const triangles=parts.reduce((n,p)=>n+(p.geometry.index?.count??p.geometry.attributes.position.count)/3,0);assert(triangles<60000,`${triangles} triangles for each other P1`);}
 
 // In the garage: for admins (the same lock as the SVJ), its own paint.
 assert(CAR_IDS.includes('p1'));assert.equal(CARS.p1.admin,true);assert.equal(CARS.p1.name,'McLaren P1');assert.equal(cleanCarId('p1'),'p1');
@@ -114,7 +150,14 @@ assert.deepEqual(GARAGE_DEFAULTS.p1,{...GARAGE_DEFAULTS.p1,paint:'#ff6a13',finis
  const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
  saveCar('p1',storage);assert.equal(loadCar(storage),'bmw','locked: the P1 is not driven');
  assert(unlockAdmin(password,storage));assert.equal(loadCar(storage),'p1');lockAdmin(storage);assert.equal(loadCar(storage),'bmw');
- assert.deepEqual(loadGarage(storage,'p1'),{...GARAGE_DEFAULTS.p1},'its own garage');}
+ assert.deepEqual(loadGarage(storage,'p1'),{...GARAGE_DEFAULTS.p1},'its own garage');
+ const existing={plate:'MSO',paint:'#a8121a',finish:'matte',plateStyle:'black'};
+ store.set('northline-garage-p1',JSON.stringify(existing));
+ assert.deepEqual(loadGarage(storage,'p1'),{...existing,interior:'#202124'},'older P1 saves get graphite trim');
+ saveGarage({...existing,interior:'19AB6E'},storage,'p1');
+ assert.deepEqual(loadGarage(storage,'p1'),{...existing,interior:'#19ab6e'});
+ assert.equal(saveGarage({interior:'invalid'},storage,'p1').interior,'#202124');
+ for(const id of ['bmw','aventador'])assert(!('interior' in saveGarage({interior:'#123456'},storage,id)));}
 
 // On the road, McLaren's own numbers: 0-100 km/h in 2.8 s, 0-200 km/h in
 // 6.8 s, 0-300 km/h in 16.5 s, 350 km/h (limited), 100-0 km/h in 30 m.
@@ -139,4 +182,4 @@ assert.deepEqual(GARAGE_DEFAULTS.p1,{...GARAGE_DEFAULTS.p1,paint:'#ff6a13',finis
  const hybrid=pull(P1),petrol=pull({...P1,electric:null});
  assert(hybrid.electric>.9&&hybrid.boost<.2,`the motor at full push (${hybrid.electric.toFixed(2)}) before the boost (${hybrid.boost.toFixed(2)})`);assert(hybrid.ax>petrol.ax*1.25,`it pulls ${hybrid.ax.toFixed(2)} m/s2, ${petrol.ax.toFixed(2)} without the motor`);}
 
-console.log('PASS McLaren P1: real size and wheels, rig (steering, rolling, calipers, steering wheel, glazing, plates), its own lamps (C-strips, roof brake lamp, eyebrow blades), the cockpit\'s cabin light, other drivers\' copies, admin lock, its garage, McLaren\'s performance figures and the electric motor');
+console.log('PASS McLaren P1 MSO: raised rear wing, real size and wheels, rig (steering, rolling, calipers, steering wheel, glazing, plates), its own lamps (C-strips, roof brake lamp, eyebrow blades), the cockpit\'s cabin light, other drivers\' copies, admin lock, its garage, McLaren\'s performance figures and the electric motor');
