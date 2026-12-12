@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {QUALITY,renderScale,DynamicResolution} from './performance.js';
 import {wrapS,deltaS,frame,deckPoint,basis,bounds,meetSpawn,laneOffset,LANES,EDGE,RAMP_EDGE,transfer,shading,roadAt,roadIndex,district,section,isCovered,localS} from './track.js';
-import {CAR,SPECS,createCar,swapCar,stepCar,resolveBarriers,collideCar} from './car-physics.js';
+import {CAR,SPECS,createCar,swapCar,indicatedRpm,stepCar,resolveBarriers,collideCar} from './car-physics.js';
 import {buildWorld} from './world.js';
 import {buildCity,isWater} from './city.js';
 import {lighting,TIME_MODES} from './graphics.js';
@@ -519,7 +519,7 @@ function hud(){
  // Dynamic resolution's current scale: in the FPS tooltip and the pause menu.
  const scaled=quality.dynamic&&!quality.post&&dynamicResolution.scale<1?Math.round(dynamicResolution.scale*100):100;
  if(hudCache.get('resolution')!==scaled){hudCache.set('resolution',scaled);$('performance').title=`Resolution ${scaled}%`;const o=$('pause-quality').querySelector('option[value="low"]');o.textContent=scaled<100?`Low · ${scaled}% resolution`:'Low';}hudText('speed',mph);if(dash.dataset.gear!==gear)dash.dataset.gear=gear;hudText('gear',gear==='D'?car.gear:'');
- $('rpm').style.transform=`scaleX(${(1-clamp((car.rpm-car.spec.idle)/(car.spec.redline-car.spec.idle),0,1)).toFixed(3)})`;
+ $('rpm').style.transform=`scaleX(${(1-clamp((indicatedRpm(car)-car.spec.idle)/(car.spec.redline-car.spec.idle),0,1)).toFixed(3)})`;
  hudText('score',Math.floor(score).toLocaleString());hudText('distance',(travelled/MILE).toFixed(2));hudText('combo',combo>1?`${combo.toFixed(1)}×`:'');hudText('camera-label',cam===0?CARS[ride.id].cockpit:cam===1?'BONNET CAMERA':'CHASE CAMERA');
  // The dash clock tells the time in the scene: Chicago's clock when the sky is
  // live, the fixed sky's own hour for Day, Sunset and Night.

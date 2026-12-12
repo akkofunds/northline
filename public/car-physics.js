@@ -164,6 +164,23 @@ export function createCar(s=0,x=0,spec=CAR){
 }
 // What the car's speed would be at a given rpm in a gear.
 const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*Math.PI);
+
+// Revs for the sound and tachometer. The torque calculation holds a
+// fixed stall speed at launch and freezes rpm until the shift ends.
+// Let the note rise as the clutch takes up and follow the new gear
+// during the cut, without changing the torque delivered to the wheels.
+export function indicatedRpm(car){
+ const {spec,gear,rpm,shift,shiftTo,throttle=0,u}=car;
+ if(!spec?.gears?.[gear-1]||!u||car.reverse)return rpm;
+ const coupled=g=>clamp(wheelRpm(u,spec.gears[g-1],spec),spec.idle,spec.limiter);
+ const wheel=coupled(gear);
+ const slip=gear===1 ? throttle*(spec.converter ? .62 : .66) : 0;
+ const from=wheel+(rpm-wheel)*slip;
+ if(!(shift>0)||shiftTo===gear||!spec.gears[shiftTo-1])return from;
+ const up=shiftTo>gear,t=clamp(1-shift/spec.shiftTime[up?0:1],0,1);
+ return from+(coupled(shiftTo)-from)*t*t*(3-2*t);
+}
+
 // The same motion in another car (the garage swaps cars on the road): where
 // it is, its heading and velocity, in the gear that suits the speed.
 export function swapCar(car,spec){

@@ -1,3 +1,4 @@
+import {indicatedRpm} from './car-physics.js';
 import {EngineDSP,ENGINES} from './engine-dsp.js';
 
 // The car's sound. The engine is simulated from the real engine
@@ -17,7 +18,18 @@ export class CarAudio {
   if(this.ctx){this.ctx.resume();return;}
   let ctx;try{ctx=new (window.AudioContext||window.webkitAudioContext)();}catch{return;}
   this.ctx=ctx;const now=ctx.currentTime;
-  const master=ctx.createGain();master.gain.value=0;const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;master.connect(comp).connect(ctx.destination);this.master=master;
+  const master=ctx.createGain();master.gain.value=0;this.master=master;
+  const comp=ctx.createDynamicsCompressor();
+  comp.threshold.value=-14;comp.ratio.value=4;comp.attack.value=.002;comp.release.value=.14;
+  // Give the shaper room for peaks above unity. Pass ordinary levels
+  // unchanged and round off the loudest exhaust and tunnel transients.
+  const trim=ctx.createGain(),limit=ctx.createWaveShaper();
+  trim.gain.value=.5;
+  limit.curve=Float32Array.from({length:2049},(_,i)=>{
+   const x=(i-1024)/512,a=Math.abs(x);
+   return a<.7?x:Math.sign(x)*(.7+.27*Math.tanh((a-.7)/.27));
+  });
+  master.connect(comp).connect(trim).connect(limit).connect(ctx.destination);
   // The engine, into its own level.
   const engine=ctx.createGain();engine.gain.value=ENGINE_LEVEL;engine.connect(master);this.engineOut=engine;this.startEngine(ctx);
   // White noise shared by every noisy source.
@@ -63,15 +75,15 @@ export class CarAudio {
   this.engine?.post(engineState(car,this.cockpit));
   const speed=Math.abs(car.u),inside=this.cockpit;
   set(this.tyreGain.gain,Math.min(1,car.tyreSlide)**1.5*.5,.05);set(this.squealA.frequency,1050+Math.min(1,car.tyreSlide)*250,.1);
-  const v=Math.min(1,speed/85);set(this.windGain.gain,v*v*(inside?.22:.4),.1);set(this.windFilter.frequency,500+v*1400,.1);
-  set(this.roadGain.gain,Math.min(1,speed/40)*(inside?.3:.2),.1);
+  const v=Math.min(1,speed/85);set(this.windGain.gain,v*v*(inside?.28:.48),.1);set(this.windFilter.frequency,500+v*1400,.1);
+  set(this.roadGain.gain,Math.min(1,speed/40)*(inside?.33:.28),.1);
   set(this.wet.gain,(this.room??ROOMS.open)*REVERB*(inside?.45:1),.25);
  }
 }
 // How much the surroundings ring: a tunnel most, the road under the upper
 // deck, a cutting between its walls, the open expressway hardly at all;
 // and the echo's level at its most.
-export const ROOMS=Object.freeze({tunnel:1,covered:.6,cutting:.3,open:.06}),REVERB=.55;
+export const ROOMS=Object.freeze({tunnel:1,covered:.6,cutting:.3,open:.23}),REVERB=.55;
 // Where the car is (track.js: the section, whether the road is roofed over).
 export const acoustics=(section,covered)=>section==='tunnel'?ROOMS.tunnel:covered?ROOMS.covered:section==='cutting'?ROOMS.cutting:ROOMS.open;
 // A concrete tunnel's response: the first reflections off the walls either
@@ -86,12 +98,15 @@ export function tunnelResponse(ctx,random=Math.random){
  return buf;
 }
 // The engine's level in the mix.
-export const ENGINE_LEVEL=2.4;
+export const ENGINE_LEVEL=1.6;
 // What the synth needs from the car: its engine, revs, throttle, boost, the
 // P1's motor, the fuel cut (an upshift, the limiter) and where the
 // listener is.
 export function engineState(car,cockpit=false){
- const spec=car.spec||{};
- return {engine:Object.hasOwn(ENGINES,spec.id??'')?spec.id:'bmw',rpm:car.rpm,throttle:car.throttle||0,boost:car.boost||0,electric:car.electric||0,
-  cut:car.shift>0||car.rpm>=(spec.limiter??Infinity)-20?1:0,cockpit:cockpit?1:0,volume:1};
+ const spec=car.spec||{},rpm=indicatedRpm(car);
+ // A brief rev match on a downshift. Leave the driver's pedal alone.
+ const down=car.shift>0&&car.shiftTo<car.gear&&!car.reverse&&spec.shiftTime?.[1]>0;
+ const blip=down ? .52*Math.sin(Math.PI*car.shift/spec.shiftTime[1]) : 0;
+ return {engine:Object.hasOwn(ENGINES,spec.id??'')?spec.id:'bmw',rpm,throttle:Math.max(car.throttle||0,blip),boost:car.boost||0,electric:car.electric||0,
+  cut:(car.shift>0&&!down)||rpm>=(spec.limiter??Infinity)-20?1:0,cockpit:cockpit?1:0,volume:1};
 }
