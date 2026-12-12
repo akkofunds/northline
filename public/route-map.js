@@ -1,24 +1,34 @@
-import {SAMPLES as T,TRACK_LENGTH,wrapS,frame,sOnA,sOnB,DISTRICTS,TUNNEL,BRIDGE,DOUBLE_DECK,PARTS,district} from './track.js';
+import {SAMPLES as T,ROADS,ROAD,ROAD_SAMPLES,JUNCTIONS,TRACK_LENGTH,RING_TUNNEL,wrapS,frame,sOnA,sOnB,DISTRICTS,TUNNEL,BRIDGE,DOUBLE_DECK,PARTS,district,roadAt,roadIndex,inTunnel,parkingOpenAt} from './track.js';
+import {waterField} from './terrain.js';
 
-// Dashboard map: the city drawn once (water, land, both carriageways and the
+// Dashboard map: the city drawn once (water, land, every road and the
 // district names), then turned and moved under your car every frame, with
-// the traffic, rivals and other drivers on top. M opens the whole loop.
+// the traffic, rivals and other drivers on top. M opens the whole map.
 // A quiet light grey map, like a car's navigation screen.
 const MI=1609.344,COLOR={land:[236,238,240],street:[246,247,248],water:[207,211,215],casing:'#a7abb0',road:'#ffffff',deck:'#ffffff',traffic:'#93969b',truck:'#5f6267',rival:'#1d1e21',player:'#1d1e21',other:'#55585d',white:'#ffffff',label:'#8e9196'};
 const FONT='"Barlow",system-ui,sans-serif';
 export function formatMiles(m){m=Math.max(0,m);return m/MI>=.1?(m/MI).toFixed(1)+' MI':Math.max(50,Math.round(m*3.28084/50)*50)+' FT';}
-// Landmarks along the loop, for the "next" readout.
-const MARKS=[
- {s:sOnA(DOUBLE_DECK.from),label:'LOWER DECK'},{s:sOnA(TUNNEL.from),label:'AIRPORT TUNNEL'},{s:sOnA(BRIDGE.from),label:'BAY BRIDGE'},{s:PARTS.eastLoop,label:'EAST LOOP'},
- {s:sOnB(TUNNEL.to),label:'AIRPORT TUNNEL'},{s:sOnB(BRIDGE.to),label:'BAY BRIDGE'},{s:sOnB(DOUBLE_DECK.to),label:'UPPER DECK'},{s:PARTS.westLoop,label:'WEST LOOP'}
-];
+// Landmarks along each road, for the "next" readout: the exits, the decks,
+// the tunnels, the bridge, the turnarounds and where a ramp joins.
+const MARKS=ROADS.map(()=>[]);
+{const add=(s,label)=>MARKS[roadIndex(s)].push({s:wrapS(s),label});
+ add(sOnA(DOUBLE_DECK.from),'LOWER DECK');add(sOnA(TUNNEL.from),'AIRPORT TUNNEL');add(sOnA(BRIDGE.from),'BAY BRIDGE');add(PARTS.eastLoop,'EAST LOOP');
+ add(sOnB(TUNNEL.to),'AIRPORT TUNNEL');add(sOnB(BRIDGE.to),'BAY BRIDGE');add(sOnB(DOUBLE_DECK.to),'UPPER DECK');add(PARTS.westLoop,'WEST LOOP');
+ add(ROAD.ring.start+RING_TUNNEL[0],'PARK TUNNEL');
+ for(const j of JUNCTIONS)if(j.type==='split')add(ROADS[j.road].start+j.s,'EXIT '+ROADS[j.ramp].sign);
+ for(const r of ROADS)if(!r.closed)add(r.start+r.length,'MERGE '+(r.kind==='pa'?'BAYSHORE EAST':r.name.toUpperCase()));}
 export function routeStatus(distance){
- const s=wrapS(distance),f=frame(s,{}),onMain=f.part<2,u=f.u;
- let area=district(s).name.toUpperCase();
- if(f.part===2)area='EAST LOOP';else if(f.part===3)area='WEST LOOP';
- else if(onMain&&u>=TUNNEL.from&&u<=TUNNEL.to)area='AIRPORT TUNNEL';else if(onMain&&u>=BRIDGE.from&&u<=BRIDGE.to)area='BAY BRIDGE';
- else if(u>=DOUBLE_DECK.from&&u<=DOUBLE_DECK.to)area=f.part===0?'LOWER DECK':'UPPER DECK';
- let best=null;for(const m of MARKS){const d=wrapS(m.s-s);if(d>30&&(!best||d<best.d))best={d,label:m.label};}
+ const s=wrapS(distance),road=roadAt(s),l=s-road.start,f=frame(s,{}),u=f.u;
+ let area;
+ if(road.kind==='pa')area='PARKING AREA';
+ else if(road.kind==='ramp')area='TO '+road.name.toUpperCase();
+ else if(road.index===ROAD.ring.index)area=inTunnel(road.index,l)?'PARK TUNNEL':'INNER RING';
+ else{area=district(s).name.toUpperCase();
+  if(f.part===2)area='EAST LOOP';else if(f.part===3)area='WEST LOOP';
+  else if(u>=TUNNEL.from&&u<=TUNNEL.to)area='AIRPORT TUNNEL';else if(u>=BRIDGE.from&&u<=BRIDGE.to)area='BAY BRIDGE';
+  else if(u>=DOUBLE_DECK.from&&u<=DOUBLE_DECK.to)area=f.part===0?'LOWER DECK':'UPPER DECK';}
+ // The nearest landmark ahead (round a circuit; to the end of a ramp).
+ let best=null;for(const m of MARKS[road.index]){const d=road.closed?((m.s-s)%road.length+road.length)%road.length:m.s-s;if((road.closed?d>30:d>=0)&&(!best||d<best.d))best={d,label:m.label};}
  return {area,next:best?best.label+' '+formatMiles(best.d):''};
 }
 
@@ -27,35 +37,46 @@ export class RouteMap {
   this.canvas=canvas;this.ctx=canvas.getContext('2d');this.expanded=false;this.mix=0;this.last=0;this.view=null;this.zoom=.5;
   this.panel=document.getElementById('map-panel');this.label=document.getElementById('map-label');this.next=document.getElementById('map-next');this.texts={};
   const toggle=document.getElementById('map-toggle');if(toggle)toggle.onclick=()=>this.toggle();
-  // World extent of the base map, at 6 m a pixel.
+  // World extent of the base map (every road, with a margin), at 6 m a pixel.
   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;for(let i=0;i<T.count;i++){x0=Math.min(x0,T.x[i]);x1=Math.max(x1,T.x[i]);z0=Math.min(z0,T.z[i]);z1=Math.max(z1,T.z[i]);}
-  // The loop is long and flat (about 8.7 by 1 km), so the base map reaches
-  // 2 km north and south of it: the full map then fills a wide panel.
-  this.route={x0,x1,z0,z1};this.box={x0:x0-700,x1:x1+700,z0:z0-2000,z1:z1+2000};this.scale=1/6;this.base=this.drawBase(waterAt);
-  // District names, drawn upright over the turning map (150 m north of the road).
-  this.places=DISTRICTS.map(d=>{const p=T.atA(Math.min(T.U-200,(d.from+Math.min(d.to,T.U))/2));return {name:d.name.toUpperCase(),x:p.x,z:p.z-150};});
+  this.route={x0,x1,z0,z1};this.box={x0:x0-900,x1:x1+900,z0:z0-1400,z1:z1+1400};this.scale=1/6;this.base=this.drawBase();void waterAt;
+  // District names, drawn upright over the turning map.
+  this.places=DISTRICTS.map(d=>({name:d.name.toUpperCase(),x:d.x,z:d.z}));
  }
  toggle(){this.expanded=!this.expanded;this.panel?.classList.toggle('expanded',this.expanded);document.getElementById('dash')?.classList.toggle('map-open',this.expanded);document.body.classList.toggle('map-open',this.expanded);document.getElementById('map-toggle')?.setAttribute('aria-expanded',String(this.expanded));this.last=0;}
  text(el,key,value){if(el&&this.texts[key]!==value){this.texts[key]=value;el.textContent=value;}}
- drawBase(waterAt){
+ drawBase(){
   const b=this.box,k=this.scale,w=Math.ceil((b.x1-b.x0)*k),h=Math.ceil((b.z1-b.z0)*k),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  g.fillStyle=`rgb(${COLOR.land})`;g.fillRect(0,0,w,h);
-  if(waterAt){const img=g.getImageData(0,0,w,h),d=img.data;
-   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const wx=b.x0+(x+.5)/k,wz=b.z0+(y+.5)/k,o=(y*w+x)*4;const c=waterAt(wx,wz)?COLOR.water:(Math.abs(((wx%118)+118)%118-59)<4||Math.abs(((wz%96)+96)%96-48)<4)?COLOR.street:COLOR.land;d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255;}
-   g.putImageData(img,0,0);}
-  const line=(part,width,color)=>{g.beginPath();let first=true;for(let i=0;i<=T.count;i+=4){const j=i%T.count;if(part!==null&&T.part[j]!==part&&!(part===0&&T.part[j]>=2)){first=true;continue;}const x=(T.x[j]-b.x0)*k,y=(T.z[j]-b.z0)*k;if(first){g.moveTo(x,y);first=false;}else g.lineTo(x,y);}g.lineWidth=width;g.strokeStyle=color;g.lineJoin=g.lineCap='round';g.stroke();};
-  line(null,5.4,COLOR.casing);line(null,3.4,COLOR.road);line(1,1.2,'#d4d7da');
+  // Land, streets and water: the water field every 4 pixels, filled in
+  // between (it changes smoothly).
+  const B=4,gw=Math.ceil(w/B)+2,gh=Math.ceil(h/B)+2,F=new Float32Array(gw*gh);
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++)F[j*gw+i]=waterField(b.x0+(i*B+.5)/k,b.z0+(j*B+.5)/k);
+  const img=g.createImageData(w,h),d=img.data;
+  for(let y=0;y<h;y++){const j=Math.floor(y/B),ty=y/B-j,wz=b.z0+(y+.5)/k,streetZ=Math.abs(((wz%96)+96)%96-48)<4;
+   for(let x=0;x<w;x++){const i=Math.floor(x/B),tx=x/B-i,o=(y*w+x)*4,q=j*gw+i;
+    const f=(F[q]*(1-tx)+F[q+1]*tx)*(1-ty)+(F[q+gw]*(1-tx)+F[q+gw+1]*tx)*ty,wx=b.x0+(x+.5)/k;
+    const col=f>0?COLOR.water:(streetZ||Math.abs(((wx%118)+118)%118-59)<4)?COLOR.street:COLOR.land;d[o]=col[0];d[o+1]=col[1];d[o+2]=col[2];d[o+3]=255;}}
+  g.putImageData(img,0,0);
+  // The roads: the ramps under the two expressways, casing then fill, and a
+  // fine line down the Bayshore's westbound carriageway.
+  const draw=(r,width,color,part=null)=>{const S=ROAD_SAMPLES[r.index],last=r.closed?S.count:S.count-1;g.beginPath();let first=true;
+   for(let i=0;i<=last;i=i<last?Math.min(last,i+3):last+1){const j=i%S.count;if(part!==null&&S.part[j]!==part){first=true;continue;}const x=(S.x[j]-b.x0)*k,y=(S.z[j]-b.z0)*k;if(first){g.moveTo(x,y);first=false;}else g.lineTo(x,y);}
+   g.lineWidth=width;g.strokeStyle=color;g.lineJoin=g.lineCap='round';g.stroke();};
+  const ramps=ROADS.filter(r=>!r.closed),circuits=ROADS.filter(r=>r.closed);
+  for(const r of ramps)draw(r,3.4,COLOR.casing);for(const r of ramps)draw(r,1.9,COLOR.road);
+  for(const r of circuits)draw(r,5.4,COLOR.casing);for(const r of circuits)draw(r,3.4,COLOR.road);
+  draw(ROADS[0],1.2,'#d4d7da',1);
   return c;
  }
  resize(){const r=this.canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}return dpr;}
  // car: {distance, x, heading (world), position {x,z}}; others: [{x,z,kind,rival,name,color}].
  update(car,others=[]){
   const now=performance.now();if(now-this.last<(this.expanded?66:50))return;const dt=Math.min(.2,(now-this.last)/1000||0);this.last=now;
-  const status=routeStatus(car.distance);this.text(this.label,'area',this.expanded?'NORTHLINE CITY · '+(TRACK_LENGTH/MI).toFixed(1)+' MI LOOP':status.area);this.text(this.next,'next',status.next);
+  const status=routeStatus(car.distance);this.text(this.label,'area',this.expanded?'NORTHLINE CITY · '+(TRACK_LENGTH/MI).toFixed(0)+' MI OF EXPRESSWAY':status.area);this.text(this.next,'next',status.next);
   const dpr=this.resize(),ctx=this.ctx,W=this.canvas.width,H=this.canvas.height,b=this.box;
   this.mix+=Math.sign((this.expanded?1:0)-this.mix)*Math.min(Math.abs((this.expanded?1:0)-this.mix),dt/.4);const m=this.mix*this.mix*(3-2*this.mix);
-  // Chase: heading up, about 700 m across; full map: north up, the whole loop.
-  // The whole loop with a margin, but never so far out that the edge of the base map shows.
+  // Chase: heading up, about 700 m across; full map: north up, every road.
+  // All of them with a margin, but never so far out that the edge of the base map shows.
   const r=this.route,fit=Math.max(Math.min(W/(r.x1-r.x0+900),H/(r.z1-r.z0+900)),Math.min(W/(b.x1-b.x0),H/(b.z1-b.z0))),chase=W/700,zoom=chase+(fit-chase)*m;
   const cx=car.position.x+((r.x0+r.x1)/2-car.position.x)*m,cz=car.position.z+((r.z0+r.z1)/2-car.position.z)*m,rot=-car.heading*(1-m);
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=`rgb(${COLOR.land})`;ctx.fillRect(0,0,W,H);

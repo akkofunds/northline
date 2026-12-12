@@ -1,20 +1,26 @@
 import assert from 'node:assert/strict';
 import {createCircuitTraffic,stepCircuitTraffic} from '../public/circuit-traffic.js';
-import {Race,RACE,Rival,cleanRace,rivalCornerSpeed} from '../public/race.js';
-import {sOnA,sOnB,deltaS,wrapS,frame,PARTS,EDGE,meetSpawn} from '../public/track.js';
+import {Race,RACE,Rival,cleanRace,rivalCornerSpeed,raceLength} from '../public/race.js';
+import {sOnA,sOnB,deltaS,wrapS,frame,PARTS,EDGE,meetSpawn,ROAD,BAYSHORE} from '../public/track.js';
 import {CAR} from '../public/car-physics.js';
 // Race packets from other players are checked before they are trusted.
 const good={id:'k3x9q2ab',s0:1200.5,length:RACE.length,clock:-1.5,done:0};
 assert.deepEqual(cleanRace(good),good);
-for(const bad of [null,'race',{...good,id:'X<script>'},{...good,id:'ab'},{...good,length:1e9},{...good,s0:NaN},{...good,clock:1e6},{...good,done:-1}])assert.equal(cleanRace(bad),null,JSON.stringify(bad));
-// The AI's corner speeds respect the grip in the turnarounds.
-const loop=rivalCornerSpeed((PARTS.eastLoop+PARTS.B)/2),straight=rivalCornerSpeed(sOnA(1200));assert(loop>30&&loop<45&&straight>loop*1.5,`turnaround ${loop.toFixed(1)} m/s, straight ${straight.toFixed(1)} m/s`);
+for(const bad of [null,'race',{...good,id:'X<script>'},{...good,id:'ab'},{...good,length:1e9},{...good,s0:NaN},{...good,clock:1e6},{...good,done:-1},{...good,s0:ROAD.westIn.start+100},{...good,s0:ROAD.ring.start+100,length:6000}])assert.equal(cleanRace(bad),null,JSON.stringify(bad));
+// Four miles on the Bayshore; under half a lap of the Inner Ring.
+assert.equal(raceLength(sOnA(1200)),RACE.length);assert(raceLength(ROAD.ring.start+500)<ROAD.ring.length/2&&raceLength(ROAD.ring.start+500)>4000);
+// The AI's corner speeds respect the grip in the turnarounds (radius R).
+const R=BAYSHORE.turnaround.radius,loop=rivalCornerSpeed((PARTS.eastLoop+PARTS.B)/2),straight=rivalCornerSpeed(sOnA(1200));assert(Math.abs(loop-Math.sqrt(8.2*R))<4&&straight>loop*1.5,`turnaround ${loop.toFixed(1)} m/s, straight ${straight.toFixed(1)} m/s`);
 // Starting: rolling, on the expressway, not in the car park or a turnaround.
 const notes=[],race=new Race({notice:t=>notes.push(t)});
 assert.equal(race.begin({s:sOnA(2000),x:0,u:5}),false,'too slow');
 const park=meetSpawn(0);assert.equal(race.begin({s:park.distance,x:park.x,u:20}),false,'not from the car park');
 assert.equal(race.begin({s:PARTS.eastLoop+100,x:0,u:20}),false,'not in a turnaround');
+assert.equal(race.begin({s:ROAD.eastIn.start+400,x:0,u:20}),false,'not on a ramp');
 assert.equal(race.state,'idle');
+// On the Inner Ring too; taking an exit ends it.
+const ring=new Race({notice:t=>notes.push(t)});assert(ring.begin({s:ROAD.ring.start+2500,x:0,u:30},{traffic:[],players:[]}));assert(ring.length<ROAD.ring.length/2);
+ring.update(1/60,{s:ROAD.eastOut.start+20,x:0,u:30,psi:0},[],[]);assert.equal(ring.state,'idle','off the ring: the race is over');
 // Against the AI through the traffic: the rivals hold real pace and finish
 // the four miles. The player is a bystander well behind them here.
 for(const seed of [38127,5]){

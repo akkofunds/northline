@@ -1,21 +1,25 @@
 import * as THREE from './assets/three.module.js';
-import {TRACK_LENGTH,EDGE,LANE_WIDTH,PARKING,sOnA} from './track.js';
+import {EDGE,RAMP_EDGE,LANE_WIDTH,MODE,LAMP_SPACING,DASH_PERIOD,LOT,LOT_SHIFT,LOT_LAYOUT,AUX} from './track.js';
+export {MODE};
 import {patch} from './material-patch.js';
 
-// Street lighting along the expressway. Lamps hang from poles on the median
-// barrier at a fixed spacing (a whole number per lap, so the pattern closes
-// up at the end of the loop). Tunnels and the covered deck have ceiling
-// strips; the harbour car park has its own rows of tall lamps.
+// Street lighting along the expressways. Lamps hang from poles on the
+// left-hand parapet (the median on the Bayshore) with their heads over the
+// fast lane, every LAMP_SPACING of shading distance (a whole number round
+// each circuit, so the pattern closes up). On a ramp the pole is on its
+// left parapet and the head over its lane (rampX). Tunnels and the covered
+// deck have ceiling strips; the parking area's lot has a row of tall lamps
+// along its far side (parkRow, in shading x).
 export const LAMPS=Object.freeze({
- spacing:TRACK_LENGTH/Math.round(TRACK_LENGTH/42),x:-4.4,height:10.4,pole:EDGE.left-.35,
+ spacing:LAMP_SPACING,x:-4.4,rampX:-1,height:10.4,pole:EDGE.left-.35,rampPole:RAMP_EDGE.left-.35,
  ceilingSpacing:6,ceilingHeight:5.35,
- parkSpacing:32,parkRows:Object.freeze([12.4,29]),parkHeight:12.5
+ parkSpacing:30,parkRow:RAMP_EDGE.right+LOT.width-2.4+LOT_SHIFT,parkHeight:13.5
 });
-// Road surface modes (vertex attribute aRoad.w).
-export const MODE=Object.freeze({none:0,open:1,covered:2,parking:3});
-// Lane-line dash period (3 m line, 9 m gap), whole number per lap.
-export const DASH=TRACK_LENGTH/Math.round(TRACK_LENGTH/12);
-const parkingRange=[sOnA(PARKING.from-PARKING.taper),sOnA(PARKING.to+PARKING.taper)];
+// Lane-line dash period (3 m line, 9 m gap).
+export const DASH=DASH_PERIOD;
+// Road surface modes go in aRoad.w; on open and covered road the extra
+// lane's width (0 to AUX) rides along as a fraction, aux/16.
+export const AUX_CODE=16;
 
 let noiseTexture=null;
 // Tiling value noise (several octaves) in the four channels: fine grain,
@@ -78,10 +82,11 @@ void roadLamp(vec3 dx,vec3 color,float power,inout ReflectedLight reflectedLight
 void streetLighting(inout ReflectedLight reflectedLight,const in PhysicalMaterial material,vec3 normal,vec3 geometryPosition,vec3 geometryViewDir){
  float mode=vRoad.w;if(mode<.5)return;
  float x=vRoad.x,s=vRoad.y,up=vRoad.z;
- if(mode<1.5){
+ if(mode<1.5||mode>3.5){
   if(lampPower<=0.)return;
+  float lampX=mode>3.5?${LAMPS.rampX.toFixed(3)}:${LAMPS.x.toFixed(3)};
   float n=floor(s/${LAMPS.spacing.toFixed(6)}+LAMP_PICK);
-  for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+  for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(lampX-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
  }else if(mode<2.5){
   float n=floor(s/${LAMPS.ceilingSpacing.toFixed(3)}+LAMP_PICK);
   for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.ceilingSpacing.toFixed(3)};roadLamp(vec3(.8-x,${LAMPS.ceilingHeight.toFixed(3)}-up,ds),ceilingColor,ceilingPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
@@ -90,11 +95,10 @@ void streetLighting(inout ReflectedLight reflectedLight,const in PhysicalMateria
  }else{
   if(parkPower<=0.&&lampPower<=0.)return;
   float n=floor(s/${LAMPS.parkSpacing.toFixed(3)}+LAMP_PICK);
-  if(parkPower>0.)for(int r=0;r<2;r++){float row=r==0?${LAMPS.parkRows[0].toFixed(2)}:${LAMPS.parkRows[1].toFixed(2)};
-   for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.parkSpacing.toFixed(3)};roadLamp(vec3(row-x,${LAMPS.parkHeight.toFixed(3)}-up,ds),parkColor,parkPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}}
-  // The expressway lamps still reach the near edge of the car park.
+  if(parkPower>0.)for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n+float(i))*${LAMPS.parkSpacing.toFixed(3)};roadLamp(vec3(${LAMPS.parkRow.toFixed(2)}-x,${LAMPS.parkHeight.toFixed(3)}-up,ds),parkColor,parkPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+  // The ramp's lamps light the near side of the lot.
   float n2=floor(s/${LAMPS.spacing.toFixed(6)}+LAMP_PICK);
-  if(lampPower>0.)for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n2+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${LAMPS.x.toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
+  if(lampPower>0.)for(int i=-1;i<=1;i++){if(i<0&&quality<.5)continue;float ds=s-(n2+float(i))*${LAMPS.spacing.toFixed(6)};roadLamp(vec3(${(LAMPS.rampX+LOT_SHIFT).toFixed(3)}-x,${LAMPS.height.toFixed(3)}-up,ds),lampColor,lampPower,reflectedLight,material,normal,geometryPosition,geometryViewDir);}
  }
 }`;
 
@@ -150,7 +154,16 @@ const VEHICLE_VERTEX=`{
 // out at tens to hundreds of times white, and the bloom spread each glint
 // into a haze over the whole side of the car.
 export const GLINT_CAP=1.6;
-const CABIN_FRAGMENT_HEAD='uniform vec3 cabinCenter;uniform vec3 cabinHalf;uniform float cabinFill;uniform vec3 cabinGlow;varying vec3 vCarLocal;';
+// At night nothing on a car's body (paint, chrome, glass) may come out
+// brighter than NIGHT_CAP: the lamps' reflections stay highlights. Over the
+// bloom threshold (1.05) a lamp's glint on glossy paint bloomed into a
+// white ball on a real GPU, so a parked car looked as if it had lamps on its
+// corners. The car's own lamps are separate (emissive) and keep their glow.
+export const NIGHT_CAP=.92,DAY_CAP=1.9;
+const NIGHT_CAP_FRAGMENT=`
+ {vec3 lit=outgoingLight-totalEmissiveRadiance;float peak=max(lit.r,max(lit.g,lit.b)),cap=mix(${DAY_CAP.toFixed(2)},${NIGHT_CAP.toFixed(2)},clamp(lamps,0.,1.));
+  if(peak>cap)lit*=cap/peak;outgoingLight=lit+totalEmissiveRadiance;}`;
+const CABIN_FRAGMENT_HEAD='uniform vec3 cabinCenter;uniform vec3 cabinHalf;uniform float cabinFill;uniform vec3 cabinGlow;varying vec3 vCarLocal;uniform float lamps;';
 // The darker a surface, the more it is lifted: dark trim up to (1 + fill)
 // times, bright trim and sunlit patches hardly at all, so nothing washes out.
 const CABIN_FRAGMENT=`
@@ -171,12 +184,13 @@ const GLINT_FRAGMENT=`
  #endif`;
 export function streetLitVehicle(material){
  if(!material?.isMeshStandardMaterial)return material;
- return patch(material,'street-lit-vehicle-v3',shader=>{
+ return patch(material,'street-lit-vehicle-v4',shader=>{
   Object.assign(shader.uniforms,nightUniforms,carLighting);
   shader.vertexShader=VEHICLE_VERTEX_HEAD+'\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n'+VEHICLE_VERTEX);
   shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+CABIN_FRAGMENT_HEAD+'\n'+shader.fragmentShader
    .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LIT_FRAGMENT_PARS)
-   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);'+CABIN_FRAGMENT+GLINT_FRAGMENT);
+   .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n streetLighting(reflectedLight,material,normal,geometryPosition,geometryViewDir);'+CABIN_FRAGMENT+GLINT_FRAGMENT)
+   .replace('#include <opaque_fragment>',NIGHT_CAP_FRAGMENT+'\n#include <opaque_fragment>');
  });
 }
 
@@ -201,20 +215,30 @@ const ASPHALT_FRAGMENT=`{
  float puddle=wetness*smoothstep(.52,.68,n2.g*.7+n1.a*.3);
  roughnessFactor=mix(roughnessFactor,.07,max(puddle,wetness*.45));diffuseColor.rgb*=1.-.45*max(puddle,wetness*.4);
  vec3 paint=vec3(0.);float paintMask=0.;
- if(mode<2.5){
+ float worn=.75+.25*n3.r;
+ if(mode>3.5){
+  // A ramp: its one lane between edge lines.
+  float edgeL=lineMask(x,-1.85,.15,fwx),edgeR=lineMask(x,1.85,.15,fwx);
+  paint=vec3(.78,.55,.08)*edgeL*worn+vec3(.8)*edgeR*worn;paintMask=max(edgeL,edgeR);
+ }else if(mode<2.5){
+  // Three lanes; where an extra lane runs beside them (aux, carried in the
+  // mode's fraction) the edge line breaks into the wide dashes of a lane
+  // that leaves or joins, and a new edge line runs along its far side.
+  float aux=fract(vRoad.w+.002)*${AUX_CODE.toFixed(1)};
   float edgeL=lineMask(x,-5.55,.15,fwx),edgeR=lineMask(x,5.55,.15,fwx);
-  bool gore=s>${parkingRange[0].toFixed(1)}&&s<${parkingRange[1].toFixed(1)}&&vRoad.w>0.;
-  if(gore)edgeR*=dashMask(s,4.,.5,fws);
+  if(aux>.05){edgeR=lineMask(x,5.55,.3,fwx)*dashMask(s,6.,.5,fws);edgeR=max(edgeR,lineMask(x,5.55+aux*${((EDGE.right-RAMP_EDGE.left+1.85-5.55)/AUX).toFixed(4)},.15,fwx));}
   float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
-  float worn=.75+.25*n3.r;
   paint=vec3(.78,.55,.08)*edgeL*worn+vec3(.8)*max(edgeR,lanes)*worn;paintMask=max(edgeL,max(edgeR,lanes));
  }else{
-  // Car park: rows of 2.7 m bays (one by the entry lane, a double row in
-  // the middle, one along the far wall) with aisles between.
+  // The parking area (shading x: the lot's edge at ${(RAMP_EDGE.right+LOT_SHIFT).toFixed(1)}): the ramp's lane with
+  // its edge lines, then rows of 2.7 m bays with a line along the back of
+  // each row and down the middle of the double row.
+  float edgeL=lineMask(x,${(-1.85+LOT_SHIFT).toFixed(3)},.15,fwx),edgeR=lineMask(x,${(1.85+LOT_SHIFT).toFixed(3)},.15,fwx)*dashMask(s,6.,.5,fws);
   float bay=periodicLine(s,2.7,.12,fws);
-  float inRow=step(12.,x)*step(x,17.5)+step(23.5,x)*step(x,34.5)+step(40.5,x)*step(x,46.);
-  float stripe=bay*inRow+lineMask(x,29.,.12,fwx)+lineMask(x,12.,.12,fwx);
-  paint=vec3(.82)*min(1.,stripe)*(.7+.3*n3.r);paintMask=min(1.,stripe);
+  float inRow=${LOT_LAYOUT.rows.map(([a,b])=>`step(${(a+RAMP_EDGE.right+LOT_SHIFT).toFixed(2)},x)*step(x,${(b+RAMP_EDGE.right+LOT_SHIFT).toFixed(2)})`).join('+')};
+  float backs=lineMask(x,${(LOT_LAYOUT.rows[0][0]+RAMP_EDGE.right+LOT_SHIFT).toFixed(2)},.12,fwx)+lineMask(x,${((LOT_LAYOUT.rows[1][0]+LOT_LAYOUT.rows[1][1])/2+RAMP_EDGE.right+LOT_SHIFT).toFixed(2)},.12,fwx)+lineMask(x,${(LOT_LAYOUT.rows[2][1]+RAMP_EDGE.right+LOT_SHIFT).toFixed(2)},.12,fwx);
+  float stripe=min(1.,bay*inRow+backs);
+  paint=vec3(.78,.55,.08)*edgeL*worn+vec3(.82)*max(stripe,edgeR)*(.7+.3*n3.r);paintMask=max(edgeL,max(stripe,edgeR));
  }
  diffuseColor.rgb=mix(diffuseColor.rgb,paint,paintMask);
  roughnessFactor=mix(roughnessFactor,.55,paintMask*(1.-wetness));

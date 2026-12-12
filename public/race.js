@@ -1,10 +1,12 @@
-import {TRACK_LENGTH,wrapS,deltaS,frame,laneOffset,LANES,EDGE,SAMPLES as T} from './track.js';
+import {wrapS,deltaS,frame,laneOffset,LANES,EDGE,SAMPLES as T,ROADS,roadAt,roadIndex,sampleIndex} from './track.js';
 import {CAR} from './car-physics.js';
 import {WIDTHS,LENGTHS} from './traffic-config.js';
 
 // Roll races through traffic: press T at speed on the expressway and the
 // race starts from a three-second rolling count. First to the line four
-// miles on wins. Solo, three AI drivers in BMWs line up beside you; in a room,
+// miles on wins (on the Inner Ring, a little under half a lap). Races run on
+// the Bayshore Line and the Inner Ring, never from a turnaround, a ramp or
+// the parking area; take an exit and the race is over. Solo, three AI drivers in BMWs line up beside you; in a room,
 // the other players within a few hundred metres join the same race.
 //
 // The AI drives the same road and the same traffic as you, with no lanes of
@@ -15,24 +17,29 @@ import {WIDTHS,LENGTHS} from './traffic-config.js';
 // a quick road driver does, and backs off or pushes a little to keep the
 // race close (never enough to stop you winning by driving well).
 const MI=1609.344;
-export const RACE=Object.freeze({length:4*MI,countdown:3,minSpeed:15,rivals:3,joinRange:300,lost:1500,results:9});
+export const RACE=Object.freeze({length:4*MI,share:.45,countdown:3,minSpeed:15,rivals:3,joinRange:300,lost:1500,results:9});
+// How far a race from s runs: four miles, or under half way round a shorter
+// circuit (so how far along each driver is never ambiguous).
+export const raceLength=s=>Math.min(RACE.length,roadAt(s).length*RACE.share);
 const NAMES=['KAITO','VEX','NOVA','RYU','SABLE','MIRAGE'],LIVERY=[9,10,12,14,15,8];
 const STEP=1/60,RANGE=320,HORIZON=4,SHOULDER_SPEED=40,HALF_L=CAR.length/2,HALF_W=CAR.width/2,MARGIN=.32,DRAG=.5*1.2*CAR.cda/CAR.mass;
 const LEFT=EDGE.left+HALF_W+.35,RIGHT=EDGE.right-HALF_W-.35,LANE_EDGE=(LANES/2)*3.7;
 const CANDIDATES=[];for(let x=LEFT;x<=RIGHT+1e-6;x+=.55)CANDIDATES.push(x);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-// How fast the AI takes each bend (lateral m/s2), carried back along the
+// How fast the AI takes each bend (lateral m/s2), carried back along each
 // road at its braking rate so it slows before the bend, not in it.
-const LIMIT=(()=>{const n=T.count,v=new Float32Array(n);
- for(let i=0;i<n;i++)v[i]=Math.min(90,Math.sqrt(8.2/Math.max(1e-5,Math.abs(T.k[i]))));
- for(let pass=0;pass<2;pass++)for(let i=n-1;i>=0;i--){const next=v[(i+1)%n],limit=Math.sqrt(next*next+2*8*T.step);if(v[i]>limit)v[i]=limit;}
+const LIMIT=(()=>{const v=new Float32Array(T.count);
+ for(const r of ROADS){const a=r.i0,n=r.count;
+  for(let i=0;i<n;i++)v[a+i]=Math.min(90,Math.sqrt(8.2/Math.max(1e-5,Math.abs(T.k[a+i]))));
+  for(let pass=0;pass<2;pass++)for(let i=n-1;i>=0;i--){const j=i+1<n?i+1:r.closed?0:i,limit=Math.sqrt(v[a+j]*v[a+j]+2*8*r.step);if(v[a+i]>limit)v[a+i]=limit;}}
  return v;})();
-export const rivalCornerSpeed=s=>LIMIT[Math.floor(wrapS(s)/T.step)%T.count];
+export const rivalCornerSpeed=s=>LIMIT[sampleIndex(s)];
 // A race packet from another player, checked before it is used.
 export function cleanRace(r){
  if(!r||typeof r!=='object'||typeof r.id!=='string'||!/^[a-z0-9]{4,12}$/.test(r.id))return null;
  const s0=Number(r.s0),length=Number(r.length),clock=Number(r.clock),done=Number(r.done)||0;
- if(!Number.isFinite(s0)||!Number.isFinite(length)||length<400||length>TRACK_LENGTH/2||!Number.isFinite(clock)||clock<-10||clock>3600||!Number.isFinite(done)||done<0||done>3600)return null;
+ if(!Number.isFinite(s0)||!Number.isFinite(length)||length<400||!Number.isFinite(clock)||clock<-10||clock>3600||!Number.isFinite(done)||done<0||done>3600)return null;
+ const road=roadAt(s0);if(!road.closed||length>road.length/2)return null;
  return {id:r.id,s0:wrapS(s0),length,clock,done};
 }
 
@@ -59,13 +66,13 @@ export class Race {
  begin(car,{traffic=[],players=[]}={}){
   if(this.active)return false;
   if(car.u<RACE.minSpeed){this.notice('Roll race: get above 35 mph on the expressway, then press T',2.8);return false;}
-  frame(car.s,this.F);if(this.F.part>=2||car.x>EDGE.right){this.notice('Start a race on the expressway',2);return false;}
-  this.id=Math.random().toString(36).slice(2,10).replace(/[^a-z0-9]/g,'')||'race';this.s0=wrapS(car.s);this.length=RACE.length;this.clock=-RACE.countdown;this.state='countdown';
+  frame(car.s,this.F);if(roadAt(car.s).kind!=='circuit'||this.F.part===2||this.F.part===3||car.x>EDGE.right){this.notice('Start a race on the expressway',2);return false;}
+  this.id=Math.random().toString(36).slice(2,10).replace(/[^a-z0-9]/g,'')||'race';this.s0=wrapS(car.s);this.length=raceLength(car.s);this.clock=-RACE.countdown;this.state='countdown';
   this.finishTime=0;this.place=0;this.rivals.length=0;this.resultsShown=0;this.stopped=0;
   // In a room with other players near, race them; otherwise AI rivals.
   const near=players.some(p=>Math.abs(deltaS(p.distance,car.s))<RACE.joinRange);
   if(!near)this.spawn(car,traffic);
-  this.notice(near?'Race on · the players near you are in':'Roll race · 4 miles · first to the line',2.4);return true;
+  this.notice(near?'Race on · the players near you are in':`Roll race · ${(this.length/MI).toFixed(1)} miles · first to the line`,2.4);return true;
  }
  // AI rivals take the free spots beside and just behind the player.
  spawn(car,traffic){
@@ -83,6 +90,7 @@ export class Race {
  // distance, x, speed, heading, race}).
  update(dt,car,traffic,players=[]){
   if(this.state==='idle'){this.join(car,players);return;}
+  if(roadIndex(car.s)!==roadIndex(this.s0)){this.notice('Race over · you left the '+roadAt(this.s0).name,2.4);this.cancel();return;}
   this.clock+=dt;
   if(this.state==='countdown'&&this.clock>=0){this.state='racing';this.notice('GO',1);}
   // AI drivers, in fixed steps.
@@ -90,7 +98,7 @@ export class Race {
   // Standings: finished first (by time), then by how far along.
   const me={name:'YOU',me:true,progress:this.progressOf(car.s),done:this.finishTime},entrants=[me];
   for(const r of this.rivals){r.progress=this.progressOf(r.distance);entrants.push({name:r.name,progress:r.progress,done:r.finished,rival:r});}
-  for(const p of players){const race=p.race;if(!race||race.id!==this.id)continue;entrants.push({name:p.name||'Driver',progress:this.progressOf(p.distance),done:race.done||0});}
+  for(const p of players){const race=p.race;if(!race||race.id!==this.id||roadIndex(p.distance)!==roadIndex(this.s0))continue;entrants.push({name:p.name||'Driver',progress:this.progressOf(p.distance),done:race.done||0});}
   if(this.state!=='countdown'){
    for(const r of this.rivals)if(!r.finished&&r.progress>=this.length)r.finished=this.clock;
    if(!this.finishTime&&me.progress>=this.length){this.finishTime=me.done=this.clock;}

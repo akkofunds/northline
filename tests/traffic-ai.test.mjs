@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic,advisorySpeed,TOTAL_TRAFFIC,LANES,laneX,CHANGING,SIGNALLING,KIND} from '../public/circuit-traffic.js';
 import {TRAFFIC_CONFIG,LENGTHS} from '../public/traffic-config.js';
-import {TRACK_LENGTH,wrapS,deltaS,sOnA,sOnB,SAMPLES,PARTS} from '../public/track.js';
+import {ROADS,CIRCUITS,BAYSHORE,wrapS,deltaS,sOnA,SAMPLES,PARTS,frame,roadIndex,sampleIndex} from '../public/track.js';
 const fleet=createCircuitTraffic(735),preferred=fleet.map(t=>t.cruise);
-assert.equal(TOTAL_TRAFFIC,1000);assert.equal(LANES,3);assert.equal(fleet.length,TOTAL_TRAFFIC);
+assert.equal(TOTAL_TRAFFIC,1900);assert.equal(LANES,3);assert.equal(fleet.length,TOTAL_TRAFFIC);
 
 // Three lanes, every vehicle on a lane centre or moving between two; faster
 // drivers start further left; semis never use the fast lane.
@@ -14,17 +14,20 @@ assert.deepEqual([laneX(0),laneX(1),laneX(2)],[-3.7,0,3.7]);
 const kinds=[0,1,2,3].map(k=>fleet.filter(t=>t.kind===k).length);assert(kinds[KIND.semi]>40&&kinds[KIND.pickup]>70&&kinds[KIND.hatch]>kinds[KIND.bmw],`kinds ${kinds}`);
 // Preferred speeds spread like a real expressway: some dawdlers, some quick drivers; semis slower.
 const kph=cars.map(t=>t.cruise*3.6),avg=kph.reduce((a,b)=>a+b,0)/kph.length,sd=Math.sqrt(kph.reduce((a,b)=>a+(b-avg)**2,0)/kph.length);
-assert(preferred.every(v=>v*3.6>=TRAFFIC_CONFIG.minKph&&v*3.6<=TRAFFIC_CONFIG.maxKph));assert(avg>100&&avg<120&&sd>8&&sd<16,`preferred ${avg} ± ${sd} km/h`);assert(kph.some(v=>v<95)&&kph.some(v=>v>130));assert(new Set(preferred).size>950);
+assert(preferred.every(v=>v*3.6>=TRAFFIC_CONFIG.minKph&&v*3.6<=TRAFFIC_CONFIG.maxKph));assert(avg>100&&avg<120&&sd>8&&sd<16,`preferred ${avg} ± ${sd} km/h`);assert(kph.some(v=>v<95)&&kph.some(v=>v>130));assert(new Set(preferred).size>TOTAL_TRAFFIC*.95);
 assert(fleet.filter(t=>t.kind===KIND.semi).every(t=>t.cruise*3.6<=98));
-// Drivers lift for the loops at each end, and semis more than cars.
-const loopMiddle=(PARTS.westLoop+TRACK_LENGTH)/2;assert(advisorySpeed(loopMiddle)*3.6<100&&advisorySpeed(loopMiddle,KIND.semi)<advisorySpeed(loopMiddle));assert(advisorySpeed(sOnA(7000))*3.6>140);
+// Drivers lift for the loops at each end (the quick ones, on a 320 m
+// radius), and semis more than cars.
+const loopMiddle=(PARTS.westLoop+ROADS[0].length)/2;assert(advisorySpeed(loopMiddle)*3.6<125&&advisorySpeed(loopMiddle,KIND.semi)<advisorySpeed(loopMiddle));assert(advisorySpeed(sOnA(7000))*3.6>140);
 
 // Ten minutes: no two bodies ever overlap, lane changes happen and are always
 // indicated first, semis stay out of the fast lane, and three vehicles never
 // ride abreast for long. The loops at the ends are slow zones where
 // everyone queues through at the same speed (the shoulder stays open), so
 // walls are only counted on the expressway itself.
-const open=s=>{const i=Math.floor(wrapS(s)/SAMPLES.step)%SAMPLES.count,u=SAMPLES.u[i];return SAMPLES.part[i]<2&&u>300&&u<SAMPLES.U-300;};
+const open=s=>{const i=sampleIndex(s);if(SAMPLES.road[i]!==0)return true;const u=SAMPLES.u[i];return SAMPLES.part[i]<2&&u>300&&u<BAYSHORE.U-300;};
+// How far b is ahead of a round a circuit of length L.
+const ahead=(a,b,L)=>((b-a)%L+L)%L;
 const signalOn=new Map(fleet.filter(t=>t.signal).map(t=>[t.id,-10])),walls=new Map();let changes=0,unannounced=0,longest=0,slow=0,samples=0,speedSum=0,minimum=Infinity,semiFast=0;const lanes=fleet.map(t=>t.lane),phases=fleet.map(t=>t.phase);
 const occupied=t=>(t.phase===CHANGING?[t.lane,t.toLane]:[t.lane]).filter(l=>Math.abs(t.x-laneX(l))<2.6).reduce((m,l)=>m|1<<l,0);
 for(let frame=0;frame<12000;frame++){
@@ -37,11 +40,12 @@ for(let frame=0;frame<12000;frame++){
   assert(Number.isFinite(t.speed)&&t.speed>=0&&t.acceleration>=-t.emergencyBrake-.001);
  }
  if(frame%20)continue;
- const seen=new Set(),list=fleet.map(t=>({t,p:t.distance,m:occupied(t),r:Math.max(0,(t.length-4.6)/2)})).sort((a,b)=>a.p-b.p);
+ const seen=new Set();
+ for(const road of CIRCUITS){const L=road.length,list=fleet.filter(t=>roadIndex(t.distance)===road.index).map(t=>({t,p:t.distance,m:occupied(t),r:Math.max(0,(t.length-4.6)/2)})).sort((a,b)=>a.p-b.p);
  for(let i=0;i<list.length;i++){
-  for(let j=1;j<6;j++){const o=list[(i+j)%list.length],dp=wrapS(o.p-list[i].p),need=(o.t.length+list[i].t.length)/2;if(dp>=10)break;if(dp<need&&Math.abs(o.t.x-list[i].t.x)<1.9)minimum=Math.min(minimum,dp-need);}
-  let mask=0;const ids=[];for(let j=0;j<8;j++){const c=list[(i+j)%list.length];if(j&&wrapS(c.p-list[i].p)-c.r-list[i].r>TRAFFIC_CONFIG.wallWindow)break;mask|=c.m;ids.push(c.t.id);if(mask===7&&open(list[i].p)){const key=ids.sort((a,b)=>a-b).join();seen.add(key);walls.set(key,(walls.get(key)||0)+1);longest=Math.max(longest,walls.get(key));break;}}
- }
+  for(let j=1;j<6;j++){const o=list[(i+j)%list.length],dp=ahead(list[i].p,o.p,L),need=(o.t.length+list[i].t.length)/2;if(dp>=10)break;if(dp<need&&Math.abs(o.t.x-list[i].t.x)<1.9)minimum=Math.min(minimum,dp-need);}
+  let mask=0;const ids=[];for(let j=0;j<8;j++){const c=list[(i+j)%list.length];if(j&&ahead(list[i].p,c.p,L)-c.r-list[i].r>TRAFFIC_CONFIG.wallWindow)break;mask|=c.m;ids.push(c.t.id);if(mask===7&&open(list[i].p)){const key=ids.sort((a,b)=>a-b).join();seen.add(key);walls.set(key,(walls.get(key)||0)+1);longest=Math.max(longest,walls.get(key));break;}}
+ }}
  for(const key of walls.keys())if(!seen.has(key))walls.delete(key);
  if(frame>=1200){samples++;for(const t of fleet){speedSum+=t.speed;if(t.speed<40/3.6)slow++;}}
 }
@@ -66,5 +70,5 @@ assert(brakes);assert(c[car.id].speed<d[car.id].speed||c[car.id].lane!==d[car.id
 // Drawing picks vehicles by where they are in the world: beside A the
 // westbound carriageway B is right there, though half a lap away round the loop.
 const viewer=sOnA(3800),near=nearbyTraffic(fleet,viewer,150,0);
-assert(near.length>60&&near.length<=150);assert(near.some(t=>Math.abs(t.z)>TRACK_LENGTH/4),'the other carriageway is drawn');assert(near.every(t=>Number.isFinite(t.z)&&LENGTHS[t.kind]===t.length));
+assert(near.length>60&&near.length<=150);assert(near.some(t=>frame(t.distance).part===1),'the other carriageway is drawn');assert(near.every(t=>Number.isFinite(t.z)&&LENGTHS[t.kind]===t.length));
 console.log(`PASS 3 lanes, ${TOTAL_TRAFFIC} vehicles (${kinds.join('/')} hatch/BMW/pickup/semi), 10 minutes without overlaps, ${(changes/TOTAL_TRAFFIC/10).toFixed(2)} indicated lane changes per vehicle-minute, longest wall ${longest} s, mean ${meanKph.toFixed(0)} km/h, player reaction and 30/120 Hz equivalence`);
