@@ -25,6 +25,12 @@ for(const r of CIRCUITS)assert(radius[r.key]>=200,`${r.name}: curves at speed (R
 // The turnarounds: a wide loop at the turnaround radius.
 let loopR=Infinity;for(let i=0;i<ROAD.bayshore.count;i++)if(S.part[i]>=2)loopR=Math.min(loopR,1/Math.max(1e-6,Math.abs(S.k[i])));
 assert(Math.abs(loopR-BAYSHORE.turnaround.radius)<10,'turnaround loops at R '+loopR.toFixed(0));
+// Outside its loops the Bayshore only sweeps, onto and off the double deck
+// too (no S-bend kinks), so it can be driven flat out; the ring's corners
+// are tighter but still fast.
+let sweepR=Infinity;for(let i=0;i<ROAD.bayshore.count;i++)if(S.part[i]<2)sweepR=Math.min(sweepR,1/Math.max(1e-6,Math.abs(S.k[i])));
+assert(sweepR>=900,'the Bayshore sweeps at R '+sweepR.toFixed(0)+' m or more outside its loops');
+assert(radius.ring>=350,'the ring corners at R '+radius.ring.toFixed(0)+' m or more');
 for(const r of ROADS.filter(r=>!r.closed))assert(radius[r.key]>=180,`${r.name} ramp: R ${radius[r.key].toFixed(0)} m`);
 // Heading and height are continuous where the Bayshore's parts meet.
 for(const s of Object.values(PARTS)){const a=frame(s-1),b=frame(s+1);assert(Math.abs(Math.atan2(Math.sin(b.h-a.h),Math.cos(b.h-a.h)))<.01);assert(Math.abs(b.y-a.y)<.2);}
@@ -79,4 +85,4 @@ const p=deckPoint(sOnA(3000),0),f=frame(sOnA(3000));assert(Math.hypot(p.x-f.x,p.
 const L=ROAD.bayshore.length;assert.equal(wrapS(-1),L-1);assert.equal(deltaS(1,L-1),2);
 assert(Math.abs(wrapS(ROAD.ring.start-1)-(ROAD.ring.start+ROAD.ring.length-1))<1e-6);
 assert.equal(wrapS(ROAD.westIn.start-5),ROAD.westIn.start);assert.equal(wrapS(ROAD.westIn.start+ROAD.westIn.length+5),ROAD.westIn.start+ROAD.westIn.length);
-console.log(`PASS ${(TRACK_LENGTH/1609.344).toFixed(1)} mi network (Bayshore ${(L/1609.344).toFixed(1)} mi, Inner Ring ${(ROAD.ring.length/1609.344).toFixed(1)} mi, ${ROADS.length-2} ramps): continuous, ${(maxGrade*100).toFixed(1)}% grades over ${(maxY-minY).toFixed(0)} m, turnarounds R${loopR.toFixed(0)}, ${crossings} crossing samples with ${headroom.toFixed(1)} m headroom, viaducts, bridge, tunnels and a 20-slot meet`);
+console.log(`PASS ${(TRACK_LENGTH/1609.344).toFixed(1)} mi network (Bayshore ${(L/1609.344).toFixed(1)} mi, Inner Ring ${(ROAD.ring.length/1609.344).toFixed(1)} mi, ${ROADS.length-2} ramps): continuous, ${(maxGrade*100).toFixed(1)}% grades over ${(maxY-minY).toFixed(0)} m, turnarounds R${loopR.toFixed(0)}, sweeps R${sweepR.toFixed(0)}+ elsewhere, ${crossings} crossing samples with ${headroom.toFixed(1)} m headroom, viaducts, bridge, tunnels and a 20-slot meet`);

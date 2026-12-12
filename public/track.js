@@ -45,6 +45,12 @@ export const BLOCK=100000;
 // decks meet at the median, their parapets back to back as one barrier.
 const SPACING=-2*DECK.left;
 const STACK=7.8;                // westbound above eastbound on the double deck
+// Onto the double deck the westbound carriageway first climbs (CLIMB
+// metres), then moves across over the eastbound one (SHIFT metres), and off
+// it the other way round. The shift is long so its S-bend is gentle: a
+// 15 m move over 450 m bends the road at R 2,300 m at most, which a car
+// takes flat out (over 150 m it was R 250 m, a sharp kink at speed).
+const CLIMB=450,SHIFT=450;
 // The Bayshore turnarounds: off the end of each carriageway the road swings
 // right (`neck` radius), sweeps round a wide left loop (`radius`) and swings
 // right again onto the other carriageway beside it, eased in and out
@@ -225,8 +231,8 @@ function buildBayshore(){
  const U=cum[cum.length-1],height=pchip(BAY_HEIGHT);
  const atA=u=>{u=Math.max(0,Math.min(U,u));let lo=0,hi=cum.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(cum[m]<=u)lo=m;else hi=m;}const t=(u-cum[lo])/Math.max(1e-9,cum[hi]-cum[lo]);return {x:a.X[lo]+(a.X[hi]-a.X[lo])*t,z:a.Z[lo]+(a.Z[hi]-a.Z[lo])*t,h:a.H[lo]+wrapAngle(a.H[hi]-a.H[lo])*t};};
  const DD=DOUBLE_DECK;
- const offsetB=u=>SPACING*(1-(smoother(DD.from-150,DD.from,u)-smoother(DD.to,DD.to+150,u)));
- const stackB=u=>STACK*(smoother(DD.from-600,DD.from-150,u)-smoother(DD.to+150,DD.to+600,u));
+ const offsetB=u=>SPACING*(1-(smoother(DD.from-SHIFT,DD.from,u)-smoother(DD.to,DD.to+SHIFT,u)));
+ const stackB=u=>STACK*(smoother(DD.from-SHIFT-CLIMB,DD.from-SHIFT,u)-smoother(DD.to+SHIFT,DD.to+SHIFT+CLIMB,u));
  const pts=[],push=(x,y,z,part,u)=>pts.push([x,y,z,part,u]);
  for(let u=0;u<U;u+=.5){const p=atA(u);push(p.x,height(u),p.z,0,u);}
  {const p=atA(U),loop=integrate(loopPlan(SWING),{x:p.x,z:p.z,h:p.h},.5),y=height(U);for(let i=0;i<loop.xs.length-1;i++)push(loop.xs[i],y,loop.zs[i],2,U);}

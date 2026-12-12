@@ -128,9 +128,12 @@ export class Race {
   for(let i=0;i<CANDIDATES.length;i++){const x=CANDIDATES[i];blocked[i]=0;gaps[i]=RANGE;leads[i]=r.top;if(Math.abs(x-r.x)<best){best=Math.abs(x-r.x);here=i;}
    // Alongside, or close behind (it could close the door), or so close ahead
    // that it would be reached while crossing. Tucked in behind something at
-   // its speed, the car can always pull out.
+   // its speed, the car can always pull out: moving away from it is never
+   // blocked by it, however close it is (or the car would sit on its corner,
+   // pulling out and braking back in turn).
    for(const o of obstacles){if(Math.abs(o.x-x)>=o.w+HALF_W+MARGIN)continue;const reach=o.half+HALF_L;
-    if(o.dz>-reach-1.2&&o.dz<reach+.3+Math.max(0,r.speed-o.speed)*.55)blocked[i]=1;
+    const away=o.dz>0&&r.speed-o.speed<.5&&Math.abs(o.x-x)>Math.abs(o.x-r.x);
+    if(!away&&o.dz>-reach-1.2&&o.dz<reach+.3+Math.max(0,r.speed-o.speed)*.55)blocked[i]=1;
     if(o.dz>0){const gap=o.dz-o.half-HALF_L;if(gap<gaps[i]){gaps[i]=gap;leads[i]=o.speed;}}}}
   // What each line is worth: the average speed the car would hold along it
   // over the next few seconds, closing at the speed it wants to go (or it
