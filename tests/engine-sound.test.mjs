@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {EngineDSP,ENGINES} from '../public/engine-dsp.js';
 import {engineState,acoustics,tunnelResponse,ROOMS} from '../public/car-audio.js';
-import {SPECS,createCar,stepCar} from '../public/car-physics.js';
+import {SPECS,createCar,stepCar,indicatedRpm} from '../public/car-physics.js';
 
 const SR=24000;
 // Render seconds of the engine at fixed controls, after a warm-up for the
@@ -80,6 +80,10 @@ for(const id of Object.keys(ENGINES)){
  {const rpm=3000,f=rpm/60*e.cylinders/2,gap=rpm/120/2,s=render(id,{rpm,throttle:1,boost:1,electric:id==='p1'?1:0},1),m=mono(s);
   let peak=0;for(const v of [...s.L,...s.R]){assert(Number.isFinite(v),id+': finite');peak=Math.max(peak,Math.abs(v));}
   assert(peak<.86&&rms(m)>.03,`${id}: peak ${peak.toFixed(3)}, rms ${rms(m).toFixed(3)}`);
+  // Reflections add width even on the M4's symmetric exhaust. The direct
+  // engine still dominates when listening in mono.
+  const side=rms(s.L.map((v,i)=>(v-s.R[i])/2))/rms(m);
+  assert(side>.04&&side<.45,`${id}: side/mid ${side.toFixed(2)}`);
   for(const h of [f,2*f]){const ratio=level(m,h)/level(m,h+gap);assert(ratio>25,`${id}: ${h} Hz is ${ratio.toFixed(1)}x the gap beside it`);}
   const half=level(m,f/2)/level(m,f/2+gap);assert(half>2,`${id}: ${f/2} Hz (${half.toFixed(1)}x)`);}
  // Off the throttle (the fuel cut, the odd crackle) it is quieter than on it.
@@ -144,6 +148,43 @@ for(const id of Object.keys(SPECS)){const car=createCar(0,0,SPECS[id]);assert.eq
  car.shift=.05;assert.equal(engineState(car).cut,1,'mid-shift');car.shift=0;car.rpm=SPECS.p1.limiter;assert.equal(engineState(car).cut,1,'on the limiter');
  assert.equal(engineState({rpm:900,spec:{id:'toString'}}).engine,'bmw');assert.equal(engineState({rpm:900}).engine,'bmw');}
 
+// The clutch loads progressively, upshifts finish on the note of the
+// next gear, and downshifts briefly open the throttle for sound alone.
+for(const [id,spec] of Object.entries(SPECS)){
+ const car=createCar(0,0,spec);
+ const speed=rpm=>rpm*2*Math.PI/60*spec.wheelRadius/(spec.gears[0]*spec.finalDrive);
+ const stall=spec.launch??3700;
+ Object.assign(car,{rpm:stall,throttle:1,u:speed(stall*.5)});
+ const early=engineState(car).rpm;
+ car.u=speed(stall*.95);
+ assert(early<engineState(car).rpm&&engineState(car).rpm<stall,id+': launch pitch rises');
+ const high=spec.shiftUp,low=high*spec.gears[1]/spec.gears[0];
+ Object.assign(car,{rpm:high,u:speed(high),shiftTo:2,shift:spec.shiftTime[0]/2});
+ const mid=engineState(car);
+ assert.equal(mid.rpm,indicatedRpm(car));
+ assert(mid.cut&&Math.abs(mid.rpm-(high+low)/2)<1,id+': pitch falls during the cut');
+ Object.assign(car,{gear:2,shift:0});
+ assert(Math.abs(engineState(car).rpm-low)<1,id+': in gear without a second pitch drop');
+ Object.assign(car,{rpm:low,shiftTo:1,shift:spec.shiftTime[1]/2,throttle:0});
+ const down=engineState(car);
+ assert(!down.cut&&down.throttle>.3&&Math.abs(down.rpm-mid.rpm)<1,id+': downshift blip');
+ assert.equal(car.throttle,0);assert.equal(car.rpm,low);
+ Object.assign(car,{gear:1,shift:0});
+ assert(Math.abs(engineState(car).rpm-high)<1,id+': matched first gear');
+
+ // The game sends cut=1 on the limiter. The limiter still has to fire
+ // between cuts instead of turning into a continuous fuel cut.
+ const {dsp}=render(id,{rpm:spec.limiter,throttle:1,boost:1,cut:1},.5);
+ const L=new Float32Array(128),R=new Float32Array(128);
+ let firing=false,coasting=false;
+ for(let i=0;i<20;i++){
+  dsp.process(L,R,128);
+  firing||=dsp.cyl.every(c=>c.fired);
+  coasting||=dsp.cyl.every(c=>!c.fired);
+ }
+ assert(firing&&coasting,id+': alternates firing and fuel cut at the limiter');
+}
+
 // The echo of the surroundings: most in a tunnel, then under the upper
 // deck, then in a cutting, least on the open road. The tunnel's response
 // opens with the walls' first reflections and dies away, the highs first,
@@ -185,4 +226,4 @@ for(const id of Object.keys(SPECS)){
  assert.equal(node.process([],[[]]),true,'an output with no channels');
  delete globalThis.registerProcessor;delete globalThis.AudioWorkletProcessor;delete globalThis.sampleRate;}
 
-console.log('PASS engine sound: real firing orders, banks, bore, stroke and valves; the simulated cycle\'s power, pressures, idle and overrun; firing harmonics, louder with the revs, overrun, shift cut, cabin, limiter, seeds, blow-off valve, crackle burst, turbo whistle, the P1\'s motor, real time, safe engine names, the game\'s parameters, the tunnels\' echo, physics-driven launch, the audio worklet');
+console.log('PASS engine sound: real firing orders, banks, bore, stroke and valves; the simulated cycle\'s power, pressures, idle and overrun; stereo width, launch pitch, downshift blip, firing harmonics, louder with the revs, overrun, shift cut, cabin, limiter, seeds, blow-off valve, crackle burst, turbo whistle, the P1\'s motor, real time, safe engine names, the game\'s parameters, the tunnels\' echo, physics-driven launch, the audio worklet');
