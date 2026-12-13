@@ -2,7 +2,7 @@
 
 ![Northline loading screen](docs/loading.jpg)
 
-Driving in the browser on an original network of elevated city expressways, 37 miles of road, by day or night on Chicago's clock: the supplied BMW M4 in your own paint and number plates (and, for admins, a Lamborghini Aventador SVJ and a McLaren P1), each with an engine sound simulated from a physical model of its own engine, 1,900 traffic vehicles (hatchbacks, BMWs, pickups and semis) to weave through, roll races against AI rivals or friends, and five graphics presets from Low to MAX. The game lives at `/`.
+Cruise Northline City with friends in the browser. Drive the streets, merge onto one of three expressways to weave through 2,800 vehicles, or start a rolling race. The BMW M4, Lamborghini Aventador SVJ and McLaren P1 each have their own engine simulation, paint and number plates. The SVJ and P1 are available to admins. The city follows Chicago's day and night cycle and has five graphics presets.
 
 ## Play locally
 
@@ -18,7 +18,7 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Esc: pause, change graphics or the time of day.
 - Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera, LB / RB indicators.
 
-You start at **Northline Meet**, the parking area off the Bayshore Line's eastbound carriageway at the harbour. Drive out of the lot and down its ramp onto the expressway; it never ends. At each end of the Bayshore Line a wide loop turns you onto the other carriageway, so it is one endless 21.3 mi (34.3 km) lap, and keeping right into the extra lane under an INNER RING sign takes you up a ramp onto the Inner Ring round Downtown, which has its own ramps back. Crashes affect the car but never end the session.
+You start at **Westport Meet**. Drive straight under the green **No Hesi** signs for the Skyline on-ramp. At the first intersection, turn left towards North Ridge or right towards the waterfront. Use the right-hand exit lane at a city sign to return to street level. The drive continues in the same room with the same traffic and score.
 
 ## Interface
 
@@ -27,12 +27,12 @@ The UI is an original, quiet design in greys and light greys, like a car's centr
 | Menu | Driving |
 | --- | --- |
 | ![Main menu](docs/menu.jpg) | ![Driving with the dashboard](docs/drive.jpg) |
-| **Full-loop map (M)** | **Pause** |
-| ![Full-loop map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
+| **City map (M)** | **Pause** |
+| ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
 - **Loading screen:** key art, a thin progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
 - **Main menu:** the live 3D car between a light menu panel (Drive / Session / Garage / Camera / Multiplayer, arrow keys or mouse) and a settings card for each tab, with the date and time in Chicago above it.
-- **Dashboard (top right):** one small light grey panel: MPH, P R N D with the current gear, a thin power bar, the clock and the frame rate, beside the map. The map turns with your car and shows both carriageways, the harbour and the sea, traffic (semis darker), race rivals and friends. It names where you are and what comes next (for example *Bay Bridge 0.6 mi*). M opens the whole loop across the top of the screen.
+- **Dashboard (top right):** one small light grey panel: MPH, P R N D with the current gear, a thin power bar, the clock and the frame rate, beside the map. The map turns with your car and shows both carriageways, the harbour and the sea, traffic (semis darker), race rivals and friends. It names where you are and what comes next (for example *Bay Bridge 0.6 mi*). M opens the city map across the top of the screen.
 - **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
 - **Pause:** points, miles and lap, Resume / Roll race / Settings / Restart, graphics and time of day, and a controls card.
 
@@ -54,22 +54,32 @@ The key art in `public/assets/ui/` was rendered in the game itself and graded to
 
 ## The Northline map
 
-Northline City Expressway is 36.9 mi (59.4 km) of road through an original city by the sea: two circuits that never end, joined by ramps.
+The map has about **171 miles (275 km)** of roads. About 109 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and the darker lines trace the expressways. Filled dots mark entrances and hollow dots mark exits. The small map points towards the nearest entrance and gives its straight-line distance.
 
 - **The Bayshore Line** (21.3 mi, 34.3 km round) runs along the coast from the harbour in the west to East Bay: two 3-lane carriageways side by side (eastbound and westbound) on one deck with a concrete barrier down the middle, so traffic on the far carriageway is the oncoming side. Its bends are long and fast (1,000–2,400 m radius). At each end, out over the water, a turnaround takes it onto the other carriageway: the road swings right, sweeps round a wide left loop of 320 m radius (about 2.7 km from one carriageway to the other) and swings right again, so you carry speed round instead of crawling through a hairpin.
 - **The Inner Ring** (6.0 mi, 9.7 km round) circles Downtown one way (anticlockwise on the map): three lanes 12 m up on a viaduct, tighter corners (360–600 m radius) that want a lift or a touch of the brakes at Bayshore speeds, and a 1.8 km tunnel under the park on its north side.
-- **Ramps:** four single-lane ramps, 2.6–4.5 km each, link the circuits at a west and an east junction. Eastbound you can leave for the ring at the west junction and come back at the east one; westbound it is the other way round. One ramp loops round under its own entry and the Bayshore, another runs under the bay bridge's east approach. A fifth leads to the parking area. Each split has an extra lane, signs on gantries and a striped nose: keep right into the extra lane under the sign to take the ramp.
+- **Skyline** runs for about 14.4 miles (23 km) above the central districts and around the northern ridge. The south straight passes over the Inner Ring.
+- **Connections** include six ramps between expressways and another through the original harbour parking area. From Bayshore westbound, take Skyline near the airport. From Skyline, follow Inner Ring to reconnect with Bayshore.
+- **Street access** includes five entrances and five exits. Keep right in the extra lane to take a signed exit. Surface streets and ramps are clear of AI traffic.
+
+| Expressway | Enter from | Exit to |
+| --- | --- | --- |
+| Skyline | Westport, Downtown, North Ridge | Midtown, Riverside, Uptown |
+| Bayshore Line | Harbor, Airport | Harbor, East Bay |
+| Inner Ring | Connect from either expressway | Follow a Bayshore connector |
+
+**Free roam** includes the Westport meet, four gas stations, the northern switchbacks, a lake road, waterfront bridges and an airport runway. Streets are at a common elevation with mountains along the horizon. The gas stations are scenery and places to meet. The harbour parking area remains open on Bayshore.
 
 Along the way:
 
-- **Harbor:** the meet's lot beside the parking area ramp, under rows of tall lamps, and the climb onto the viaducts.
+- **Harbor** has a waterfront street grid, a fuel stop and the original parking area under rows of tall lamps.
 - **Westport:** the docks, with slips cut into the quay; for 900 m the westbound deck runs directly above the eastbound one (the double deck, lit by ceiling strips). The westbound carriageway climbs onto it and moves across over the eastbound in long, gentle sweeps (450 m each), so you take them flat out.
 - **Downtown, Midtown, Uptown and Riverside:** in and around the ring. The towers are tallest at the heart of Downtown, past 400 m; their glass is mirror-like, and behind every pane the shader draws a room (interior mapping: ceiling lights, blinds and a back wall), so the facades have depth and light up floor by floor after dark. A river runs from the bay inlet north through Downtown, under the ring's east side and on past Uptown to a lake; the park over the ring's tunnel is kept open.
 - **The Bay Bridge:** a 1.2 km cable-stayed bridge with two pylons, climbing to 44.5 m over the bay inlet.
 - **Industrial and the Airport Tunnel:** past the bridge the Bayshore drops into an open cutting between retaining walls and through a 1.2 km tunnel 10 m down under the airport channel, the airport on its peninsula beyond.
 - **East Bay:** the city's eastern edge, where the east loop swings out over the sea.
 
-Grades reach 5.7%, the decks stay flat across through every bend (no banking), and where one road crosses another there is at least 7.8 m of headroom. Every corner is a clothoid (the curvature builds up smoothly), so the road flows like a real expressway. The city is generated with a fixed seed, so every player sees the same one: a street grid with sodium-lit streets and working traffic lights, about 11,700 skyscrapers with windows that light up at night, the harbour and the sea. Every building is one of the seven modelled tower designs, from 55 m in the harbour and the industrial districts up to the downtown giants, always with believable storeys (3.2 m or more). Near the road you see the full model with its window frames; further out its glass and core; in the distance a glass box of the same size, which hands over to the model as you approach. The land runs on past the city to the horizon with a natural coastline all round and quay walls along the water, and the roads cross water only high up on their viaducts or under it in the tunnel. The expressway itself has concrete parapets, one central barrier where the carriageways run side by side (no gap between them), box girders, portal piers where one deck crosses another, and street lamps on the median.
+Each driver sees the same layout. Buildings, lamps, signals and foliage are instanced, with distance limits tied to graphics quality. Road geometry, collision edges and the map share the same street definitions. The freeway decks use smooth transitions, concrete barriers and grade-separated crossings.
 
 ## Day and night
 
@@ -77,7 +87,7 @@ Grades reach 5.7%, the decks stay flat across through every bend (no banking), a
 
 ## Traffic
 
-1,900 persistent vehicles drive the two circuits, shared out by length (the ramps are left to the players), about 14 per km per lane: 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
+The three circuits share 2,800 persistent vehicles in proportion to road length. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
 
 - **Following:** they brake for slower vehicles and players and, after someone cuts in close, accept the short gap and let it grow back instead of stamping on the brakes. Semis are slow to pick up speed and slow to stop.
 - **Lane changes:** they overtake when the next lane is clearly better, move back right afterwards, and let faster cars through. Before a change the driver waits, checks the gap again and eases across over a few seconds. They never pull out in front of a closing player or someone they would make brake hard. Semis keep out of the fast lane.
@@ -105,7 +115,7 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Lights:** your car's brake lights come on as you brake (or the bend assist does). The M4's reverse lamps light when you back up. Z / X (or LB / RB) work the indicators: they tick on the dash and sweep outwards along the lamps as the M4's sequential indicators do. The SVJ lights its Y-shaped tail lamps and headlights, the brake strip under its wing and its amber indicators front and rear. The P1, as the US car does, lights the C-shaped LED strips round its tail for its tail lamps, brake lamps and indicators, the brake lamp on its roof scoop, its headlamps and the eyebrow blades above them, white running lights that flash amber as its front indicators. Friends in your room see your brake lights and indicators.
 
-**Roll races:** press T above 35 mph on the Bayshore Line or the Inner Ring (not on a turnaround, a ramp or in the parking area). With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race (2.7 miles on the Inner Ring, under half a lap); take an exit and the race is over. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
+**Roll races:** press T above 35 mph on Skyline, the Bayshore Line or the Inner Ring (not on a turnaround, a ramp or in the parking area). With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race (2.7 miles on the Inner Ring, under half a lap); take an exit and the race is over. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
 
 ## Graphics
 
@@ -121,9 +131,9 @@ Traffic count, simulation and physics are identical on every preset; presets cha
 
 ## Multiplayer
 
-**Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers share the complete 1,900-vehicle fleet in small WebRTC packets, and race each other. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
+**Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers share the complete 2,800-vehicle fleet in small WebRTC packets, and race each other. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
 
-**Public rooms:** Quick Join and the optional server list support three rooms with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns traffic and sends each driver the vehicles around them; drivers are non-colliding ghosts. New sessions get their own spot in the meet car park. Race packets from other players are checked before they are trusted. Room state is in memory and resets on server restart.
+**Public rooms:** Quick Join and the optional server list support three rooms with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns traffic and sends each driver the vehicles around them; drivers are non-colliding ghosts. New sessions get their own spot at Westport Meet. Race packets from other players are checked before they are trusted. Room state is in memory and resets on server restart.
 
 **The existing static Vercel deployment has no room backend.** It can run solo and private rooms but cannot provide public Quick Join. The UI disables public joining when the API is unavailable.
 
@@ -137,9 +147,9 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-`npm test` runs 28 test files: the network (every road continuous, the circuits across their seams too, without kinks; grades and heights, the turnaround loops' radius, the Bayshore sweeping at 1,000 m or more everywhere else (no kinks onto or off the double deck), the ring's corners and the ramps' curves, headroom wherever roads cross, viaducts, the bridge and the tunnels, every split and merge moving a car between roads with no jump across the nose, and the parking area's 20-slot meet), the car (acceleration, top speed, braking, grip, steering that answers at once, stops where it points without swinging back and never turns by itself, lane changes and bends on the keys, the bend assist taking each car flat out into a loop without running wide and leaving it alone when the bend is within grip, steering off the outside wall in a bend, stability control, pitch and roll, grades, reverse, walls and contact), races (packet checks, start rules, the AI's pace and clean driving through traffic, joining a player's race), the traffic (1,900 vehicles on both circuits, traffic round every point, lane changes and walls), the lamps (each model's own lenses, the blink and the sequential sweep, the indicator stalk), the dashboard readout, the sun and moon over Chicago (sunrise and sunset times, the CST/CDT switch, the moon's phase, window lighting by the hour), the map (a continuous coastline, no ground over the water, land past the city edge, roads over the water only up on viaducts or under it in a tunnel, the cuttings open from wall to wall), the towers (the model file, cores kept behind the glass, fitting towers to city lots with believable storeys, every building a modelled tower on land and clear of the road, and every tower in view drawn as its model or its box on every preset), the graphics presets and dynamic resolution, the Low cockpit's lighter materials, the garage (paint and plate checks, saving, the plate textures and where they sit on the model), the Aventador SVJ (its size, wheelbase, tracks and tyres, the rig's steering, rolling wheels, calipers, steering wheel and cockpit glass, its own lamps, other drivers' copies, its physics against Lamborghini's figures, the admin lock and its base64 password, a garage for each car, changing cars on the road), the McLaren P1 (its size, wheelbase and tyres, the rig, its own lamps, the cockpit's light box, other drivers' copies, its physics against McLaren's figures and the electric motor, the admin lock), the number plates (each plate facing the right way, sitting on the bumpers of every model that came without, the atlas and its driver slots, the traffic's plates, plates from the network cleaned), the engine sound (each engine's real firing order and banks, its displacement from bore and stroke, compression, con rods and valve timing; the power and peak pressure of its simulated cycle at the rated revs, every cylinder firing, idle, a fuel cut that burns nothing; stereo width, launch pitch, downshift blips, the firing harmonics, overrun, the shift cut, the cabin, the limiter, the blow-off valve, the pops fading after a lift, loudness rising with the revs, the turbo whistle, the P1's motor and inverter, a second of sound rendered well inside a second, the tunnels' echo, a launch driven by the physics, the audio worklet), BMW wheel geometry, traffic level-of-detail budgets, public rooms with 20 concurrent HTTP clients, private packet reassembly and the car, paint and plates other drivers see. `npm run build` copies `public/` into ignored `dist/`; edit `public/`, not generated files.
+Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check connectivity, drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. Public rooms require the Node server.
 
-Browser-checked in a software renderer: the menu, the meet, chase, cockpit and bonnet cameras, the chase camera's framing through a tap and its speed blur on Balanced, the stacked deck, the bridge, the tunnel and its open cuttings, the canal and coast from the air, the all-skyscraper city on Low and High by day and on Balanced at night, the turnaround loops, carriageway B and a race start on Low, the 37-mile network (the Bayshore's loops, the Inner Ring and its park tunnel, the ramps, their signs and noses, the parking area meet), the road at night without streaks, the Garage panel, the plates front and rear and a repainted Low cockpit, plus MAX with bloom, ambient occlusion and shadows, the day, sunset and night skies and the downtown towers on High. The SVJ: the garage unlock (a wrong password refused, the right one switching cars), its chase, cockpit and bonnet views by day, its lamps at night, a friend's SVJ, and the cockpit camera held to the car within 3 mm a frame at 134 mph on Ultra and MAX. Both cockpits with and without the cabin light, by day and at night on Balanced and by day on Low. The P1 MSO has been checked for garage unlock, interior colour preview and saving, chase, cockpit and bonnet views, a rear plate and a clear nose, its lamps at night (the C-strips, the roof brake lamp, the eyebrows flashing amber) and the plates on the traffic at night. The engine sound in the game for each car, served by the Node server: the audio worklet running, the engine's level following the revs and dropping on the overrun; the script processor where there is no worklet. The engine sound has been judged from rendered recordings, spectrograms and A-weighted level measurements, not yet by ear on speakers. Frame rates on real hardware, 20 rendered browser clients and public cross-network deployment remain unverified.
+To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Drive through Westport onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your own spot at the meet.
 
 ## Scope and assets
 
@@ -157,3 +167,15 @@ This is an independent browser prototype: an original city and road network in t
 - Barlow font: SIL Open Font License 1.1, The Barlow Project Authors, https://github.com/jpt/barlow (`public/assets/fonts/OFL.txt`).
 - UI key art and README screenshots: rendered from this game.
 - The expressway network, the city, the street lighting, the sky, the engine models behind the car sounds and the tunnels' echo are procedural and were created for this project. Cockpits and steering wheels: the supplied BMW geometry and the SVJ and P1 models' own. The number plates added to the P1 and the traffic are this project's own.
+
+### Street scenery
+
+The seven supplied assets below are credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The versions in `public/assets/city/` use selected meshes, baked transforms, material batching, simplified geometry and compressed WebP textures. The oak includes a lower detail version for the surrounding woodland.
+
+- [CCity Building Set 1](https://sketchfab.com/3d-models/ccity-building-set-1-a2d5c7bfcc2148fb8994864c43dfcc97) by Neberkenezer (https://sketchfab.com/neberkenezer) in `blocks.glb`
+- [Gas station](https://sketchfab.com/3d-models/gas-station-eeb913b90b4344ddbd7852f82a7ef160) by Elbolillo (https://sketchfab.com/Elbolilloduro) in `fuel.glb`
+- [Hero Mountain](https://sketchfab.com/3d-models/hero-mountain-83b3fd690ea44e988d086d5165a5f2ca) by solararchitect (https://sketchfab.com/solararchitect) in `mountain.glb`
+- [Low Poly Tree Scene Free](https://sketchfab.com/3d-models/low-poly-tree-scene-free-89daa5e21f0d4f08a59dba0d566e88bd) by Nicholas-3D (https://sketchfab.com/Nicholas01) in `oak.glb`
+- [Maple tree](https://sketchfab.com/3d-models/maple-tree-4b27adcf92f644bdabf8ecc6c5bef399) by atrodler (https://sketchfab.com/atrodler) in `maple.glb`
+- [Photorealistic Bush](https://sketchfab.com/3d-models/photorealistic-bush-8db54bf299954daa9ee29b233e923672) by Adrian Sheremet (https://sketchfab.com/adriansheremet) in `bush.glb`
+- [Road Traffic Sign](https://sketchfab.com/3d-models/road-traffic-sign-13eeb2da01c046a1a0fc8ce8a7e262ab) by Solarliu (https://sketchfab.com/jacky15621419) in `signals.glb`

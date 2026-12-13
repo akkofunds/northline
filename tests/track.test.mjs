@@ -4,8 +4,8 @@ import {TRACK_LENGTH,ROADS,ROAD,CIRCUITS,JUNCTIONS,SAMPLES as S,PARTS,PARKING,BA
 // A, round the east turnaround onto B, back the other way, round the west
 // turnaround onto A again), the Inner Ring round downtown, and the ramps
 // between them and to the parking area.
-assert.deepEqual(ROADS.map(r=>r.key),['bayshore','ring','westIn','westOut','eastIn','eastOut','pa']);
-assert.deepEqual(CIRCUITS.map(r=>r.key),['bayshore','ring']);
+assert.deepEqual(ROADS.map(r=>r.key),['bayshore','ring','westIn','westOut','eastIn','eastOut','pa','skyline','citySouth','skyEast','westport','midtown','downtown','riverside','harbor','port','eastBay','airport','uptown','ridge']);
+assert.deepEqual(CIRCUITS.map(r=>r.key),['bayshore','ring','skyline']);
 assert(TRACK_LENGTH>50000,'a big map: '+(TRACK_LENGTH/1000).toFixed(1)+' km of road');
 assert(ROAD.bayshore.length>30000&&ROAD.ring.length>8000,'two long circuits');
 assert.deepEqual(Object.keys(PARTS),['A','eastLoop','B','westLoop']);
@@ -39,10 +39,11 @@ for(const u of [1000,4000,7000,10000,13000]){const a=frame(sOnA(u)),b=frame(sOnB
 // Each ramp leaves one road from a nose on its right and joins another on
 // its right: its ends sit RAMP_OFFSET right of that road, on its heading
 // and at its height.
-assert.equal(JUNCTIONS.length,(ROADS.length-2)*2);
+assert.equal(JUNCTIONS.length,ROADS.reduce((n,r)=>n+(r.closed?0:r.kind==='entry'||r.kind==='exit'?1:2),0));
 for(const r of ROADS.filter(r=>!r.closed)){
  const split=JUNCTIONS.find(j=>j.type==='split'&&j.ramp===r.index),merge=JUNCTIONS.find(j=>j.type==='merge'&&j.ramp===r.index);
- for(const [j,l] of [[split,0],[merge,r.length]]){const on=deckPoint(ROADS[j.road].start+j.s,RAMP_OFFSET),end=deckPoint(r.start+l,0),fa=frame(ROADS[j.road].start+j.s),fb=frame(r.start+l);
+ assert.equal(!!split,r.kind!=='entry');assert.equal(!!merge,r.kind!=='exit');
+ for(const [j,l] of [[split,0],[merge,r.length]]){if(!j)continue;const on=deckPoint(ROADS[j.road].start+j.s,RAMP_OFFSET),end=deckPoint(r.start+l,0),fa=frame(ROADS[j.road].start+j.s),fb=frame(r.start+l);
   assert(Math.hypot(on.x-end.x,on.y-end.y,on.z-end.z)<.05,`${r.key} ${j.type}: ${Math.hypot(on.x-end.x,on.y-end.y,on.z-end.z).toFixed(3)} m off`);
   assert(Math.abs(Math.atan2(Math.sin(fa.h-fb.h),Math.cos(fa.h-fb.h)))<.01,`${r.key} ${j.type}: heading`);}}
 // You can get from the Bayshore to the Inner Ring and back again.
@@ -85,4 +86,4 @@ const p=deckPoint(sOnA(3000),0),f=frame(sOnA(3000));assert(Math.hypot(p.x-f.x,p.
 const L=ROAD.bayshore.length;assert.equal(wrapS(-1),L-1);assert.equal(deltaS(1,L-1),2);
 assert(Math.abs(wrapS(ROAD.ring.start-1)-(ROAD.ring.start+ROAD.ring.length-1))<1e-6);
 assert.equal(wrapS(ROAD.westIn.start-5),ROAD.westIn.start);assert.equal(wrapS(ROAD.westIn.start+ROAD.westIn.length+5),ROAD.westIn.start+ROAD.westIn.length);
-console.log(`PASS ${(TRACK_LENGTH/1609.344).toFixed(1)} mi network (Bayshore ${(L/1609.344).toFixed(1)} mi, Inner Ring ${(ROAD.ring.length/1609.344).toFixed(1)} mi, ${ROADS.length-2} ramps): continuous, ${(maxGrade*100).toFixed(1)}% grades over ${(maxY-minY).toFixed(0)} m, turnarounds R${loopR.toFixed(0)}, sweeps R${sweepR.toFixed(0)}+ elsewhere, ${crossings} crossing samples with ${headroom.toFixed(1)} m headroom, viaducts, bridge, tunnels and a 20-slot meet`);
+console.log(`PASS ${(TRACK_LENGTH/1609.344).toFixed(1)} mi network (Bayshore ${(L/1609.344).toFixed(1)} mi, Inner Ring ${(ROAD.ring.length/1609.344).toFixed(1)} mi, ${ROADS.length-CIRCUITS.length} ramps): continuous, ${(maxGrade*100).toFixed(1)}% grades over ${(maxY-minY).toFixed(0)} m, turnarounds R${loopR.toFixed(0)}, sweeps R${sweepR.toFixed(0)}+ elsewhere, ${crossings} crossing samples with ${headroom.toFixed(1)} m headroom, viaducts, bridge, tunnels and a 20-slot meet`);

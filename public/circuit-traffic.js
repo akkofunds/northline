@@ -1,4 +1,4 @@
-import {CIRCUITS,ROADS,ROAD_SAMPLES,LANES,SAMPLES as T,frame,deckPoint,roadIndex,sampleIndex} from './track.js';
+import {inCity,CIRCUITS,ROADS,ROAD_SAMPLES,LANES,SAMPLES as T,frame,deckPoint,roadIndex,sampleIndex} from './track.js';
 import {TRAFFIC_CONFIG,KIND,LENGTHS,driverProfile,pickKind,laneX} from './traffic-config.js';
 export {laneX,LANES,KIND};
 // Traffic on each circuit, everybody driving the same way round it: on the
@@ -273,7 +273,7 @@ export function stepCircuitTraffic(fleet,players,dt){fleet.accumulator=(fleet.ac
 // Where a vehicle is in the world, roughly (nearest track sample), for
 // picking what to draw: the loop folds back on itself, so the cars beside or
 // above you can be kilometres away along it.
-export function roughPosition(distance,x,out){const i=sampleIndex(distance),h=T.h[i];out.x=T.x[i]+Math.cos(h)*x;out.y=T.y[i];out.z=T.z[i]+Math.sin(h)*x;return out;}
+export function roughPosition(distance,x,out){if(inCity(distance))return deckPoint(distance,x,0,out);const i=sampleIndex(distance),h=T.h[i];out.x=T.x[i]+Math.cos(h)*x;out.y=T.y[i];out.z=T.z[i]+Math.sin(h)*x;return out;}
 // The vehicles around a viewer (global distance and offset, on any road),
 // nearest first with the ones ahead counted closer, as light copies; z is
 // how far behind the viewer each one is (negative ahead).

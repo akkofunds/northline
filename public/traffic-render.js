@@ -227,8 +227,8 @@ export class TrafficRenderer {
  place(t,st,dt){
   const kind=t.kind|0,speed=Math.max(0,t.speed||0);frame(t.distance,K);
   const yaw=Number.isFinite(t.psi)?t.psi:Math.atan2(t.vx||0,Math.max(4,speed)),lateral=speed*speed*K.k+(dt>0?((t.vx||0)-st.vx)/dt:0);st.vx=t.vx||0;
-  const ease=1-Math.exp(-dt*5);st.pitch+=(Math.max(-.03,Math.min(.035,-(t.acceleration||0)*PITCH[kind]))-st.pitch)*ease;st.roll+=(Math.max(-.05,Math.min(.05,-lateral*ROLL[kind]))-st.roll)*ease;st.yaw+=(yaw-st.yaw)*(1-Math.exp(-dt*12));
-  st.spin=(st.spin+speed*dt/WHEEL_RADIUS[kind])%(Math.PI*2);st.steer=-(Math.atan(2.8*K.k)+st.yaw*1.6);
+  const ease=1-Math.exp(-dt*5);st.pitch+=(Math.max(-.03,Math.min(.035,-(t.acceleration||0)*PITCH[kind]))-st.pitch)*ease;st.roll+=(Math.max(-.05,Math.min(.05,-lateral*ROLL[kind]))-st.roll)*ease;st.yaw=Number.isFinite(t.steer)?yaw:st.yaw+(yaw-st.yaw)*(1-Math.exp(-dt*12));
+  st.spin=(st.spin+speed*dt/WHEEL_RADIUS[kind])%(Math.PI*2);st.steer=Number.isFinite(t.steer)?-t.steer:-(Math.atan(2.8*K.k)+st.yaw*1.6);
   basis(t.distance,B);deckPoint(t.distance,t.x,0,P);
   const f=B.f,r=B.r,u=B.u,cy=Math.cos(st.yaw),sy=Math.sin(st.yaw),cp=Math.cos(st.pitch),sp=Math.sin(st.pitch),cr=Math.cos(st.roll),sr=Math.sin(st.roll);
   const f1x=f[0]*cy+r[0]*sy,f1y=f[1]*cy+r[1]*sy,f1z=f[2]*cy+r[2]*sy,r1x=r[0]*cy-f[0]*sy,r1y=r[1]*cy-f[1]*sy,r1z=r[2]*cy-f[2]*sy;
