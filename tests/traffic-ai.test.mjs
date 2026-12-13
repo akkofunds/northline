@@ -3,7 +3,7 @@ import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic,advisorySpeed,TOTA
 import {TRAFFIC_CONFIG,LENGTHS} from '../public/traffic-config.js';
 import {ROADS,CIRCUITS,BAYSHORE,wrapS,deltaS,sOnA,SAMPLES,PARTS,frame,roadIndex,sampleIndex} from '../public/track.js';
 const fleet=createCircuitTraffic(735),preferred=fleet.map(t=>t.cruise);
-assert.equal(TOTAL_TRAFFIC,1900);assert.equal(LANES,3);assert.equal(fleet.length,TOTAL_TRAFFIC);
+assert.equal(TOTAL_TRAFFIC,2800);assert.equal(LANES,3);assert.equal(fleet.length,TOTAL_TRAFFIC);
 
 // Three lanes, every vehicle on a lane centre or moving between two; faster
 // drivers start further left; semis never use the fast lane.

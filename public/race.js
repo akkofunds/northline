@@ -5,7 +5,7 @@ import {WIDTHS,LENGTHS} from './traffic-config.js';
 // Roll races through traffic: press T at speed on the expressway and the
 // race starts from a three-second rolling count. First to the line four
 // miles on wins (on the Inner Ring, a little under half a lap). Races run on
-// the Bayshore Line and the Inner Ring, never from a turnaround, a ramp or
+// the Bayshore Line, Skyline and the Inner Ring, never from a turnaround, a ramp or
 // the parking area; take an exit and the race is over. Solo, three AI drivers in BMWs line up beside you; in a room,
 // the other players within a few hundred metres join the same race.
 //

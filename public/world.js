@@ -1,3 +1,4 @@
+import {streetDistance} from './streets.js';
 import * as THREE from 'three';
 import {ROADS,ROAD_SAMPLES,JUNCTIONS,TUNNELS,BRIDGES,BRIDGE,BAYSHORE,EDGE,DECK,RAMP_EDGE,PARKING,LOT,LOT_SHIFT,MODE,
  auxWidth,parkingOpenAt,shaderScale,isCovered,inTunnel,sOnA,sOnB,basis,roadIndex,SAMPLES as T} from './track.js';
@@ -221,7 +222,7 @@ export function buildWorld(scene){
   for(let c=0;c<count;c++){
    const a=c*CHUNK,b=d.closed?Math.min(d.N,(c+1)*CHUNK):Math.min(d.N-1,(c+1)*CHUNK),geo=fresh();list.push(geo);
    // Segments of this chunk between noses.
-   const cuts=[a,...noses.filter(n=>n>a&&n<b),b],segs=[];for(let n=0;n+1<cuts.length;n++)segs.push([cuts[n],cuts[n+1]]);
+   const cuts=[a,...noses.filter(n=>n>a&&n<b).sort((x,y)=>x-y),b],segs=[];for(let n=0;n+1<cuts.length;n++)segs.push([cuts[n],cuts[n+1]]);
    // Deck surface: the carriageway, then the extra lane or the lot beside it.
    sweep(d,geo.road,a,b,()=>[[d.left,0],[road.edge.right,0]],roadMode,lotShift);
    for(const [s0,s1] of segs)for(const [i0,i1] of clipped(d,s0,s1,k=>d.RIGHT[k]>road.edge.right+.02||d.RIGHT[d.k(k+1)]>road.edge.right+.02||d.RIGHT[d.k(k-1)]>road.edge.right+.02))
@@ -294,7 +295,8 @@ export function buildWorld(scene){
     const i=Math.round(n*PIER/d.step),k=d.k(i),flag=d.FLAG[k],y=d.S.y[k];
     if(!(flag&SECTION.elevated))continue;
     if(d.bay&&flag&SECTION.bridge){const u=d.S.u[k];if(u>BRIDGE.pylons[0]-30&&u<BRIDGE.pylons[1]+30)continue;if(BRIDGE.pylons.some(p=>Math.abs(u-p)<40))continue;}
-    const {c,f,r}=axes(d,i),ground=flag&SECTION.water?WATER_LEVEL-.4:GROUND_Y-.2,soffit=c[1]-Math.max(1.02,d.GIRDER[k])-.05,R=flat(r),F=flat(f);
+    const {c,f,r}=axes(d,i);if(streetDistance(c[0],c[2])<5)continue;
+    const ground=flag&SECTION.water?WATER_LEVEL-.4:GROUND_Y-.2,soffit=c[1]-Math.max(1.02,d.GIRDER[k])-.05,R=flat(r),F=flat(f);
     if(flag&SECTION.overDeck){
      const below=RD[0],j=below.k(Math.round(sOnA(d.S.u[k])/below.step)),off=(below.S.x[j]-c[0])*R[0]+(below.S.z[j]-c[2])*R[2];
      const x0=Math.min(off-9.9,-10.2)-1.3,x1=Math.max(off+9.9,10.2)+1.3,h=soffit-1.4-ground;
@@ -331,8 +333,8 @@ export function buildWorld(scene){
    const geo=geoAt(j.road,i),{f,r,u}=axes(d,i),leftPost=d.left-.35,rightPost=d.RIGHT[k]+.35;
    for(const x of [leftPost,rightPost])box(geo.metal,at(d,i,x,4.41),r,u,f,.2,3.34,.2);
    box(geo.metal,at(d,i,(leftPost+rightPost)/2,7.75),r,u,f,(rightPost-leftPost)/2+.3,.3,.3);
-   const ahead=d.bay?['BAYSHORE LINE',d.S.part[k]===0?'EAST':'WEST']:['INNER RING','CONTINUE'];
-   const out=[exit.sign,back>400?`EXIT ${(back/1609.344).toFixed(1)} MI`:'EXIT'];
+   const ahead=d.bay?['BAYSHORE LINE',d.S.part[k]===0?'EAST':'WEST']:[d.road.name.toUpperCase(),'NO HESI'];
+   const out=[exit.kind==='exit'?'CITY · '+exit.name.toUpperCase():exit.sign,back>400?`EXIT ${(back/1609.344).toFixed(1)} MI`:'EXIT'];
    signs.push({material:signMaterial(ahead,'up'),at:at(d,i,-.6,8.6),r,u,f,w:7.2},{material:signMaterial(out,'right'),at:at(d,i,Math.max(EDGE.right+1.4,d.RIGHT[k]-3.6),8.6),r,u,f,w:7.2});
   }}
  // The parking area's rest hall beyond the lot's far parapet: lit windows,

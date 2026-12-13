@@ -127,6 +127,11 @@ const GROUND_FRAGMENT=`{
  vec3 base=mix(lotColor,vec3(.16,.155,.15),walk);base=mix(base,vec3(.055,.056,.06),street);
  base*=.75+.4*n.r+.2*(n2.g-.5);
  diffuseColor.rgb=mix(base,vec3(.085,.085,.085),far*.7);
+ // Grass and scrub replace the city blocks along the ridge and the lake.
+ float rural=max(smoothstep(2160.,2620.,-p.y)*smoothstep(2050.,3500.,-p.x),
+                 max(smoothstep(3760.,4350.,-p.y),smoothstep(6890.,7480.,p.x)));
+ float grass=clamp(n2.g*.52+n.r*.19+texture2D(noiseMap,p*.0006).r*.5,0.,1.);
+ diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.024,.049,.016),vec3(.145,.204,.055),grass),rural);
  roughnessFactor=mix(.9,.75,street);
  // Street lamps: along both kerbs of every street, staggered.
  vec3 glow=vec3(0.);
@@ -148,7 +153,7 @@ const GROUND_FRAGMENT=`{
   cars+=(lane<0.?vec3(1.,.93,.8)*3.:vec3(1.,.08,.04)*2.2)*dot1*(1.-far);
  }
  // Lamp pools light the ground (scaled by its albedo); car lights glow.
- totalEmissiveRadiance+=(glow*diffuseColor.rgb*5.+cars)*lamps;
+ totalEmissiveRadiance+=(glow*diffuseColor.rgb*5.+cars)*lamps*(1.-rural);
 }`;
 // holes: the cuttings (groundHoles); the ground over them leaves the road
 // open between the retaining walls. Only the few cells over the cuttings use

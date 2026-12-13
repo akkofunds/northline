@@ -1,3 +1,4 @@
+import {streetDistance} from './streets.js';
 // The lie of the land: where the sea, the bay inlet, the river and the
 // airport channel are, and how far any point is from the expressways.
 // Shared by the road builder (piers stand in the water) and the city.
@@ -83,6 +84,7 @@ export const PARK=Object.freeze({x:-150,z:-3020,r:640});
 export const RUNWAY=Object.freeze({x0:5420,x1:6880,z:1820,half:120});
 const lotCentre=(()=>{const S=ROAD_SAMPLES[PARKING.road],i=Math.round((PARKING.from+PARKING.to)/2/S.step),h=S.h[i],off=RAMP_EDGE.right+LOT.width/2;return {x:S.x[i]+Math.cos(h)*off,z:S.z[i]+Math.sin(h)*off,r:(PARKING.to-PARKING.from)/2+90};})();
 export function reserved(x,z){
+ if(streetDistance(x,z)<49||z<-4350||(x<-4900&&z<-2100)||x>7300)return true;
  if(Math.hypot(x-PARK.x,z-PARK.z)<PARK.r)return true;
  if(Math.hypot(x-lotCentre.x,z-lotCentre.z)<lotCentre.r)return true;
  if(x>RUNWAY.x0-150&&x<RUNWAY.x1+150&&Math.abs(z-RUNWAY.z)<RUNWAY.half+160)return true;

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic,LANES,TOTAL_TRAFFIC,KIND} from '../public/circuit-traffic.js';
 import {CIRCUITS,roadAt,wrapS} from '../public/track.js';
 import {TRAFFIC_CONFIG} from '../public/traffic-config.js';
-// The whole population lives on the two circuits (the Bayshore Line and the
-// Inner Ring) and keeps driving: no one is lost, everyone stays in a lane on
+// The whole population lives on the three expressways
+// and keeps driving: no one is lost, everyone stays in a lane on
 // a circuit, and every kind (semis and pickups included) is out there.
 const fleet=createCircuitTraffic(42);for(let i=0;i<1800;i++)stepCircuitTraffic(fleet,[],1/30);
 assert.equal(fleet.length,TOTAL_TRAFFIC);assert(fleet.every(t=>Number.isInteger(t.lane)&&t.lane>=0&&t.lane<LANES&&Number.isFinite(t.x)&&Number.isFinite(t.distance)&&roadAt(t.distance).closed&&wrapS(t.distance)===t.distance&&t.speed>=0));
@@ -15,4 +15,4 @@ const mean=fleet.reduce((a,t)=>a+t.speed,0)/fleet.length*3.6;assert(mean>65&&mea
 // Wherever you are on either circuit there is traffic around you, ahead and behind.
 for(const c of CIRCUITS)for(let l=0;l<c.length;l+=397){const s=c.start+l,cars=nearbyTraffic(fleet,s);assert(cars.length>20&&cars.length<=TRAFFIC_CONFIG.render,'traffic near '+s+': '+cars.length);
  assert(cars.some(t=>t.z<0&&t.z>-300),'ahead at '+s);assert(cars.some(t=>t.z>0),'behind at '+s);assert.equal(new Set(cars.map(t=>t.id)).size,cars.length);}
-console.log(`PASS ${TOTAL_TRAFFIC} drivers on both circuits (${share.join(' / ')}; ${kinds[KIND.semi]} semis, ${kinds[KIND.pickup]} pickups) at ${mean.toFixed(0)} km/h, traffic around every point`);
+console.log(`PASS ${TOTAL_TRAFFIC} drivers on all three circuits (${share.join(' / ')}; ${kinds[KIND.semi]} semis, ${kinds[KIND.pickup]} pickups) at ${mean.toFixed(0)} km/h, traffic around every point`);

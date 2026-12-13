@@ -1,7 +1,9 @@
 // Northline City Expressway: a network of elevated roads through an original
 // city by the sea.
 //
-// Two circuits never end. The Bayshore Line runs east along the coast (the
+// Three circuits share traffic. Skyline crosses the city and climbs into the
+// northern hills. Surface streets and freeway ramps share the same world.
+// The Bayshore Line runs east along the coast (the
 // eastbound carriageway), crosses the bay on a cable-stayed bridge, dives
 // under the airport channel and, at the east end, a wide three-lane loop
 // turns it round onto the westbound carriageway beside it; that one runs
@@ -257,7 +259,23 @@ function buildRing(){
  const S=resample(pts,true);Object.assign(S,{height,tunnel:[(centre-half+length)%length,(centre+half)%length]});return S;
 }
 
-const bay=buildBayshore(),ring=buildRing();
+// Skyline runs east on the south side, then doubles back along the ridge.
+// Keep the two long straights level at the interchanges.
+function buildSkyline(){
+ const pi=[[-3780,-1800],[3650,-1800],[4630,-2430],[4840,-3590],[4110,-4580],[2900,-4210],[1490,-4670],[120,-3940],[-1210,-4190],[-2690,-3800],[-3810,-4390],[-4780,-4050],[-5110,-2830]];
+ const {X,Z}=alignPI(pi,pi.map((_,i)=>({R:i<2?740:460,L:130})),{closed:true});
+ return resample(X.map((x,i)=>[x,25+15*smoother(-2400,-3900,Z[i])+5*Math.sin(x/510)*smoother(-2600,-3500,Z[i]),Z[i],7,0]),true);
+}
+const bay=buildBayshore(),ring=buildRing(),skyline=buildSkyline();
+// Keep the original seven road IDs stable for peers.
+const SKY=2+RAMPS.length;
+const LINKS=[
+ {key:'citySouth',name:'Inner Ring',sign:'INNER RING',from:{road:'skyline',near:[-2420,-1800]},to:{road:'ring',near:[-1140,-665]},
+  lead:[165,450,45],via:[[-1830,-1620,325,45],[-1660,-860,280,60]],tail:[205,320,40],heights:[[.48,25]]},
+ {key:'skyEast',name:'Skyline',sign:'SKYLINE',from:{road:'bayshore',side:'west',u:14370},to:{road:'skyline',near:[4740,-3100]},
+  lead:[140,440,45],via:[[5430,880,420,100],[4970,-1180,530,100]],tail:[180,720,60],heights:[[.18,32],[.45,30],[.78,26]]}
+];
+const highway=name=>name==='skyline'?skyline:name==='ring'?ring:bay;
 // Distance on the eastbound (part 0) or westbound (part 1) carriageway where
 // the corridor distance is u.
 function partS(S,part,u){
@@ -271,8 +289,8 @@ const eastS=u=>partS(bay,0,u),westS=u=>partS(bay,1,u);
 // Where a ramp end sits: the road, its distance there and the frame of the
 // ramp's own centreline (RAMP_OFFSET to the road's right).
 function anchor(end){
- const S=end.road==='ring'?ring:bay,s=end.road==='ring'?nearestS(ring,end.near[0],end.near[1]):(end.side==='west'?westS(end.u):eastS(end.u));
- const f=sampleFrame(S,s);return {road:end.road==='ring'?1:0,s,x:f.x+Math.cos(f.h)*RAMP_OFFSET,y:f.y,z:f.z+Math.sin(f.h)*RAMP_OFFSET,h:f.h,g:f.g};
+ const S=highway(end.road),s=S!==bay?nearestS(S,end.near[0],end.near[1]):(end.side==='west'?westS(end.u):eastS(end.u));
+ const f=sampleFrame(S,s);return {road:S===skyline?SKY:S===ring?1:0,s,x:f.x+Math.cos(f.h)*RAMP_OFFSET,y:f.y,z:f.z+Math.sin(f.h)*RAMP_OFFSET,h:f.h,g:f.g};
 }
 // Distance from a world point to the nearest sample of a road, and that
 // sample's height.
@@ -283,11 +301,11 @@ function buildRamp(def){
  const specs=[null,{R:def.lead[1],L:def.lead[2]},...def.via.map(v=>({R:v[2],L:v[3]})),{R:def.tail[1],L:def.tail[2]},null];
  const al=alignPI(P,specs),pts=[];let u=0;
  for(let i=0;i<al.X.length;i++){if(i)u+=Math.hypot(al.X[i]-al.X[i-1],al.Z[i]-al.Z[i-1]);pts.push([al.X[i],0,al.Z[i],def.kind==='pa'?6:5,u]);}
- const L=u,SA=def.from.road==='ring'?ring:bay,SB=def.to.road==='ring'?ring:bay,BLEND=40;
+ const L=u,SA=highway(def.from.road),SB=highway(def.to.road),BLEND=40;
  // How far it runs beside the road it leaves, and the one it joins.
  let h0=0;for(const p of pts){if(nearest(SA,p[0],p[2])[0]>25)break;h0=p[4];}
  let h1=0;for(let i=pts.length-1;i>=0;i--){const p=pts[i];if(nearest(SB,p[0],p[2])[0]>25)break;h1=L-p[4];}
- const keys=[[0,a.y],[h0+BLEND,a.y],...def.heights.map(([f,y])=>[f*L,y]),[L-h1-BLEND,b.y],[L,b.y]].sort((p,q)=>p[0]-q[0]);
+ const keys=[[0,a.y],[h0+BLEND,a.y],...def.heights.map(([f,y])=>[f*L,y]),[L-h1-BLEND,b.y-(h1+BLEND)*b.g],[L,b.y]].sort((p,q)=>p[0]-q[0]);
  const height=pchip(keys);
  for(const p of pts){let y=height(p[4]);
   if(p[4]<h0+BLEND){const w=Math.min(1,(h0+BLEND-p[4])/BLEND);y+=(nearest(SA,p[0],p[2])[1]-y)*w;}
@@ -295,13 +313,44 @@ function buildRamp(def){
   p[1]=y;}
  const S=resample(pts,false);Object.assign(S,{from:a,to:b,beside:[h0,L-h1]});return S;
 }
-const rampSamples=RAMPS.map(buildRamp);
+// Each access road has one motorway nose and one open end at street level.
+// A smooth lateral offset peels away before the grade changes. At the
+// first metres follow the actual carriageway, including its curvature.
+const ACCESS=[
+ // Key, district, entering freeway, nose, run, lateral displacement
+ ['westport','Westport',true,{road:'skyline',near:[-3190,-1800]},720,195],
+ ['midtown','Midtown',false,{road:'skyline',near:[-970,-1800]},720,195],
+ ['downtown','Downtown',true,{road:'skyline',near:[1070,-1800]},720,195],
+ ['riverside','Riverside',false,{road:'skyline',near:[3070,-1800]},710,195],
+ ['harbor','Harbor',false,{road:'bayshore',side:'west',u:2280},720,175],
+ ['port','Harbor',true,{road:'bayshore',side:'west',u:490},710,175],
+ ['eastBay','East Bay',false,{road:'bayshore',side:'east',u:13480},720,175],
+ ['airport','Airport',true,{road:'bayshore',side:'west',u:13540},730,175],
+ ['uptown','Uptown',false,{road:'skyline',near:[900,-4380]},1410,360],
+ ['ridge','North Ridge',true,{road:'skyline',near:[-3510,-4230]},1510,390]
+];
+function slip([key,name,on,end,run,offset]){
+ const a=anchor(end),dir=on?-1:1,pts=[],base=highway(end.road);
+ for(let i=0;i<=run;i++){
+  const d=on?run-i:i,t=d/run;
+  const f=sampleFrame(base,a.s+d*dir),w=smoother(0,.45,t),r=RAMP_OFFSET+offset*t*t*(3-2*t);
+  const x=(f.x+r*Math.cos(f.h))*(1-w)+(a.x+dir*d*Math.sin(a.h)+(r-RAMP_OFFSET)*Math.cos(a.h))*w;
+  const z=(f.z+r*Math.sin(f.h))*(1-w)+(a.z-dir*d*Math.cos(a.h)+(r-RAMP_OFFSET)*Math.sin(a.h))*w;
+  pts.push([x,((1-w)*f.y+w*a.y)*(1-smoother(.15,.98,t)),z,8,i]);
+ }
+ const S=resample(pts,false);
+ S[on?'to':'from']=a;
+ return {key,name,kind:on?'entry':'exit',sign:on?'NO HESI':name.toUpperCase()+' CITY',S};
+}
+const ramps=[...RAMPS.map(def=>({...def,S:buildRamp(def)})),{key:'skyline',name:'Skyline',kind:'circuit',S:skyline},
+ ...LINKS.map(def=>({...def,S:buildRamp(def)})),...ACCESS.map(slip)];
 
 // ---------- The network in one coordinate ----------
 const LIST=[
  {key:'bayshore',name:'Bayshore Line',kind:'circuit',S:bay,edge:EDGE,deck:DECK,lanes:LANES},
  {key:'ring',name:'Inner Ring',kind:'circuit',S:ring,edge:EDGE,deck:DECK,lanes:LANES},
- ...RAMPS.map((def,i)=>({key:def.key,name:def.name,sign:def.sign,kind:def.kind||'ramp',S:rampSamples[i],edge:RAMP_EDGE,deck:RAMP_DECK,lanes:1}))
+ ...ramps.map(def=>def.S.closed?{...def,edge:EDGE,deck:DECK,lanes:LANES}:
+  {...def,kind:def.kind||'ramp',edge:RAMP_EDGE,deck:RAMP_DECK,lanes:1})
 ];
 let total=0;for(const r of LIST)total+=r.S.count;
 const T={count:total,step:STEP,x:new Float64Array(total),y:new Float64Array(total),z:new Float64Array(total),h:new Float64Array(total),k:new Float64Array(total),g:new Float64Array(total),b:new Float64Array(total),part:new Uint8Array(total),road:new Uint8Array(total),u:new Float64Array(total),local:new Float64Array(total)};
@@ -318,15 +367,22 @@ export const CIRCUITS=Object.freeze(ROADS.filter(r=>r.closed));
 export const TRACK_LENGTH=ROADS.reduce((sum,r)=>sum+r.length,0);
 export const A_LENGTH=bay.U;
 
-export const roadIndex=s=>Math.max(0,Math.min(ROADS.length-1,Math.floor((s+BLOCK*.25)/BLOCK)));
-export const roadAt=s=>ROADS[roadIndex(s)];
+// On the street grid the driver can turn freely. Reserve a separate block
+// for a north-facing Cartesian frame. x is easting and s increases north.
+// Deck and street poses can share a single packet, camera and physics model.
+export const CITY=90*BLOCK;
+export const inCity=s=>Math.abs(s-CITY)<12000;
+const STREETS=Object.freeze({kind:'street',index:90,name:'City',start:CITY-12000,length:24000,closed:false});
+export const playerX=(s,x)=>inCity(s)?Math.max(-10000,Math.min(10000,x)):Math.max(-12,Math.min(60,x));
+export const roadIndex=s=>inCity(s)?STREETS.index:Math.max(0,Math.min(ROADS.length-1,Math.floor((s+BLOCK*.25)/BLOCK)));
+export const roadAt=s=>inCity(s)?STREETS:ROADS[roadIndex(s)];
 // Global distance of a road's local distance.
 export const globalS=(road,local)=>ROADS[road].start+local;
 // Wrap round a circuit; a ramp is clamped to its ends.
-export const wrapS=s=>{const r=ROADS[roadIndex(s)],l=s-r.start;return r.closed?r.start+((l%r.length)+r.length)%r.length:r.start+Math.max(0,Math.min(r.length,l));};
+export const wrapS=s=>{if(inCity(s))return Math.max(CITY-3000,Math.min(CITY+8800,s));const r=ROADS[roadIndex(s)],l=s-r.start;return r.closed?r.start+((l%r.length)+r.length)%r.length:r.start+Math.max(0,Math.min(r.length,l));};
 // Signed distance from b to a along the road (shortest way round a circuit).
 // On different roads the plain difference, which is always a long way.
-export const deltaS=(a,b)=>{const ra=roadIndex(a);if(ra!==roadIndex(b))return a-b;const r=ROADS[ra];if(!r.closed)return a-b;const L=r.length;return ((a-b+L*1.5)%L+L)%L-L/2;};
+export const deltaS=(a,b)=>{const ra=roadIndex(a);if(inCity(a)||ra!==roadIndex(b))return a-b;const r=ROADS[ra];if(!r.closed)return a-b;const L=r.length;return ((a-b+L*1.5)%L+L)%L-L/2;};
 // Length of the circuit (or ramp) s is on.
 export const circuitLength=s=>roadAt(s).length;
 export const localS=s=>{const r=roadAt(s);return wrapS(s)-r.start;};
@@ -354,13 +410,18 @@ export const isCovered=(road,l)=>inTunnel(road,l)||lowerDeck(road,l);
 // ramp's end (local length) carries on onto `road` at local `s`, x shifted
 // by +RAMP_OFFSET. The road is AUX wider on its right before a split's nose
 // and after a merge's.
-export const JUNCTIONS=Object.freeze(RAMPS.flatMap((def,i)=>{const ramp=i+2,S=rampSamples[i];
- return [Object.freeze({type:'split',road:S.from.road,s:S.from.s,ramp,sign:def.sign,key:def.key}),Object.freeze({type:'merge',road:S.to.road,s:S.to.s,ramp,key:def.key})];}));
+export const JUNCTIONS=Object.freeze(ramps.flatMap(({S,sign,key},i)=>{
+ const ramp=i+2,out=[];
+ if(S.from)out.push(Object.freeze({type:'split',road:S.from.road,s:S.from.s,ramp,sign,key}));
+ if(S.to)out.push(Object.freeze({type:'merge',road:S.to.road,s:S.to.s,ramp,key}));
+ return out;
+}));
 const BY_ROAD=ROADS.map(r=>JUNCTIONS.filter(j=>j.road===r.index));
 // Distance from a to b going forward round road r (cyclic on a circuit).
 const ahead=(r,a,b)=>{const d=b-a;return r.closed?((d%r.length)+r.length)%r.length:d;};
 // How much wider the road is on its right at local s (the extra lanes).
 export function auxWidth(road,s){
+ if(road===STREETS.index)return 0;
  const r=ROADS[road];let w=0;
  for(const j of BY_ROAD[road]){
   if(j.type==='split'){const d=ahead(r,s,j.s);if(r.closed&&d>r.length-1)continue;// d: metres before the nose
@@ -374,12 +435,33 @@ export function auxWidth(road,s){
 const PA=ROADS.find(r=>r.kind==='pa');
 export const PARKING=Object.freeze({road:PA.index,from:PA.length*LOT.from,to:PA.length*LOT.to,taper:LOT.taper,width:LOT.width});
 export const parkingOpenAt=(road,s)=>road!==PARKING.road?0:smoother(PARKING.from-PARKING.taper,PARKING.from,s)*(1-smoother(PARKING.to,PARKING.to+PARKING.taper,s));
-export const parkingOpen=s=>{const r=roadIndex(s);return parkingOpenAt(r,wrapS(s)-ROADS[r].start);};
+export const parkingOpen=s=>{if(inCity(s))return 0;const r=roadIndex(s);return parkingOpenAt(r,wrapS(s)-ROADS[r].start);};
 
 // Move a car across a nose it has just passed (prev: its distance before
 // the step). Returns the shift applied ({ds, dx}: add to a distance and an
 // offset on the old road to get the new road's) or null.
-export function transfer(car,prev){
+// The mouth of each ramp is a finite line segment. Crossing it carries
+// the car's velocity, steering, heading and excess travel into the new frame.
+export const GATES=ROADS.filter(r=>r.kind==='entry'||r.kind==='exit').map(r=>{
+ const on=r.kind==='entry',s=r.start+(on?0:r.length),p=frame(s);
+ return Object.freeze({r,on,s,x:p.x,z:p.z,h:p.h,sin:Math.sin(p.h),cos:Math.cos(p.h)});
+});
+function shiftFrame(car,s,x,angle){
+ const shift={ds:s-car.s,dx:x-car.x,rotated:true};
+ car.s=s;car.x=x;car.psi=wrapAngle(car.psi+angle);car.heading=car.psi;return shift;
+}
+export function transfer(car,prev,prevX=car.x){
+ if(inCity(prev)){
+  for(const g of GATES){
+   if(Math.abs(g.x-car.x)>10||Math.abs(g.z+car.s-CITY)>10)continue;
+   const side=g.on?1:-1;
+   const d=(car.x-g.x)*g.sin+(car.s-CITY+g.z)*g.cos;
+   if(side*d<=0||side*((prevX-g.x)*g.sin+(prev-CITY+g.z)*g.cos)>0)continue;
+   const x=(car.x-g.x)*g.cos-(car.s-CITY+g.z)*g.sin;
+   if(x>=RAMP_EDGE.left&&x<=RAMP_EDGE.right)return shiftFrame(car,g.s+d,x,-g.h);
+  }
+  return null;
+ }
  const r=roadAt(prev),lp=prev-r.start,l=car.s-r.start;
  if(r.kind==='circuit'){
   for(const j of BY_ROAD[r.index]){
@@ -391,6 +473,10 @@ export function transfer(car,prev){
      const ns=from.start+from.length-back;const shift={ds:ns-(r.start+l),dx:-RAMP_OFFSET};car.s=ns;car.x-=RAMP_OFFSET;return shift;}}
   }
   return null;
+ }
+ if((r.kind==='entry'&&l<0)||(r.kind==='exit'&&l>=r.length)){
+  const g=GATES.find(o=>o.r===r),d=car.s-g.s;
+  return shiftFrame(car,CITY-g.z+d*g.cos-car.x*g.sin,g.x+d*g.sin+car.x*g.cos,g.h);
  }
  // On a ramp: past its end onto the road it joins, or back past its start.
  if(l>=r.length){const j=JUNCTIONS.find(q=>q.type==='merge'&&q.ramp===r.index),into=ROADS[j.road];const ns=into.start+(((j.s+l-r.length)%into.length)+into.length)%into.length;const shift={ds:ns-(r.start+l),dx:RAMP_OFFSET};car.s=ns;car.x+=RAMP_OFFSET;return shift;}
@@ -405,6 +491,10 @@ export function transfer(car,prev){
 // area's ramp), u (the corridor distance on the Bayshore, else the road's
 // own), road and local (the road's own distance).
 export function frame(s,out={}){
+ if(inCity(s)){
+  out.x=out.y=out.h=out.k=out.g=out.b=0;out.z=CITY-s;
+  out.road=STREETS.index;out.part=9;out.u=out.local=s-STREETS.start;return out;
+ }
  const ri=roadIndex(s),r=ROADS[ri],l=wrapS(s)-r.start;sampleFrame(SAMPLE_OF[ri],l,out);out.road=ri;out.local=l;return out;
 }
 // World point on the deck surface at lateral offset x (right positive) and
@@ -426,6 +516,7 @@ export function basis(s,out={f:[0,0,0],r:[0,0,0],u:[0,0,0]}){
 // Where a car may drive across the road at s: barrier faces, wider where an
 // extra lane runs beside it and across the parking area's lot.
 export function bounds(s,out={}){
+ if(inCity(s)){out.left=-10000;out.right=10000;return out;}
  const ri=roadIndex(s),r=ROADS[ri],l=wrapS(s)-r.start;
  out.left=r.edge.left;out.right=r.edge.right+auxWidth(ri,l)+(ri===PARKING.road?parkingOpenAt(ri,l)*LOT.width:0);
  return out;
@@ -457,30 +548,32 @@ export const LOT_SHIFT=EDGE.right-RAMP_EDGE.right;
 // Shading coordinates of a point at global distance s, offset x: lateral x,
 // shading distance and mode (written into out).
 export function shading(s,x,out={}){
+ if(inCity(s)){out.x=0;out.s=x+CITY-s;out.mode=MODE.open;out.road=STREETS.index;return out;}
  const ri=roadIndex(s),r=ROADS[ri],l=wrapS(s)-r.start;out.s=l*SHADER_SCALE[ri];out.x=x;out.road=ri;
  if(ri===PARKING.road&&parkingOpenAt(ri,l)>.5){out.mode=MODE.parking;out.x=x+LOT_SHIFT;}
  else if(isCovered(ri,l))out.mode=MODE.covered;
  else out.mode=r.kind==='circuit'?MODE.open:MODE.ramp;
  return out;
 }
-// Index into SAMPLES of the sample nearest global distance s.
-export function sampleIndex(s){const ri=roadIndex(s),r=ROADS[ri],l=wrapS(s)-r.start;let i=Math.round(l/r.step);if(r.closed)i%=r.count;else i=Math.min(r.count-1,i);return r.i0+i;}
+// Streets have no highway samples. Use deckPoint for their world position.
+export function sampleIndex(s){if(inCity(s))return -1;const ri=roadIndex(s),r=ROADS[ri],l=wrapS(s)-r.start;let i=Math.round(l/r.step);if(r.closed)i%=r.count;else i=Math.min(r.count-1,i);return r.i0+i;}
 
 // Districts of the city, by their middles (the scenery and the map labels).
 export const DISTRICTS=Object.freeze([
+ {name:'North Ridge',style:'riverside',x:-5100,z:-3950},
  {name:'Harbor',style:'harbor',x:-6300,z:850},
- {name:'Westport',style:'industrial',x:-3900,z:650},
- {name:'Midtown',style:'riverside',x:-1500,z:450},
+ {name:'Westport',style:'industrial',x:-4320,z:-1260},
+ {name:'Midtown',style:'riverside',x:-2230,z:-490},
  {name:'Downtown',style:'downtown',x:0,z:-1750},
  {name:'Uptown',style:'riverside',x:-600,z:-3900},
  {name:'Bay Bridge',style:'bay',x:250,z:900},
  {name:'Riverside',style:'riverside',x:2700,z:-1600},
  {name:'Industrial',style:'industrial',x:3200,z:700},
- {name:'Airport',style:'airport',x:5600,z:300},
- {name:'East Bay',style:'east',x:7300,z:600}
+ {name:'Airport',style:'airport',x:5780,z:1280},
+ {name:'East Bay',style:'east',x:6660,z:-670}
 ].map(d=>Object.freeze(d)));
 export function districtAt(x,z){let best=DISTRICTS[0],bd=Infinity;for(const d of DISTRICTS){const dd=(d.x-x)**2+(d.z-z)**2;if(dd<bd){bd=dd;best=d;}}return best;}
-export function district(s){frame(s,tmp);return districtAt(tmp.x,tmp.z);}
+export function district(s,x=0){if(inCity(s))return districtAt(x,CITY-s);frame(s,tmp);return districtAt(tmp.x,tmp.z);}
 
 // Drivers meet in the parking area's lot: eight to an aisle, facing the exit.
 export function meetSpawn(slot=0){
