@@ -10,12 +10,15 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Public rooms: each runs its own traffic round the loop; every player gets
 // the vehicles around them (packed) and the other drivers, race state included.
 export function createRooms(clock=()=>Date.now()){
- const rooms=Array.from({length:3},(_,i)=>({id:'northline-'+(i+1),name:['Northline · Downtown','Northline · Harbour','Northline · Night runners'][i],seed:38127+i*933,players:new Map(),traffic:createCircuitTraffic(38127+i*933)}));
+ const rooms=Array.from({length:3},(_,i)=>({id:'northline-'+(i+1),name:['Northline · Downtown','Northline · Harbour','Northline · Night runners'][i],seed:38127+i*933,players:new Map(),traffic:null}));
  const sessions=new Map();
  function clean(){for(const [token,s] of sessions)if(clock()-s.player.seen>10000){s.room.players.delete(token);sessions.delete(token);}}
  return {
  list(){clean();return rooms.map(r=>({id:r.id,name:r.name,players:r.players.size,capacity:20}));},
  join(id,name){clean();const room=id?rooms.find(r=>r.id===id):rooms.filter(r=>r.players.size<20).sort((a,b)=>b.players.size-a.players.size)[0];if(!room)return {error:'No room available. Refresh the server list.',status:404};if(room.players.size>=20)return {error:'Room is full. Choose another server or Quick Join.',status:409};
+  // Empty rooms do not advance their fleet. Warm each one once, on first
+  // join, so loading the city never waits for three freeway simulations.
+  room.traffic??=createCircuitTraffic(room.seed);
   const taken=new Set([...room.players.keys()].map(key=>sessions.get(key).slot));
   let slot=0;while(taken.has(slot))slot++;
   const spawn=citySpawn(slot),token=randomUUID(),player={id:randomUUID(),name:String(name||'Driver').slice(0,18),car:'bmw',distance:spawn.distance,x:spawn.x,speed:0,heading:spawn.heading,steer:0,score:0,race:null,paint:null,plate:null,plateStyle:'white',signal:0,brake:false,seen:clock()};

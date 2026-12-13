@@ -1,3 +1,4 @@
+import {streetHeight,streetSlope} from './elevation.js';
 // Northline City Expressway: a network of elevated roads through an original
 // city by the sea.
 //
@@ -501,12 +502,21 @@ export function frame(s,out={}){
 // height above it (written into out).
 const tmp={};
 export function deckPoint(s,x,up=0,out={}){
+ if(inCity(s)){out.x=x;out.z=CITY-s;out.y=streetHeight(x,out.z)+up;return out;}
  frame(s,tmp);const ch=Math.cos(tmp.h),sh=Math.sin(tmp.h);
  out.x=tmp.x+ch*x;out.y=tmp.y+up;out.z=tmp.z+sh*x;return out;
 }
 // Orthonormal basis of the deck at s: forward (along travel, with grade),
 // right and up, as plain arrays.
-export function basis(s,out={f:[0,0,0],r:[0,0,0],u:[0,0,0]}){
+export function basis(s,out={f:[0,0,0],r:[0,0,0],u:[0,0,0]},x=0){
+ if(inCity(s)){
+  const {g,b}=streetSlope(x,CITY-s,tmp),{f,r,u}=out;
+  const dx=-Math.tan(b),len=Math.hypot(1,g),up=Math.hypot(len,dx);
+  f[0]=0;f[1]=g/len;f[2]=-1/len;
+  u[0]=-dx/up;u[1]=1/up;u[2]=g/up;
+  r[0]=len/up;r[1]=dx/(len*up);r[2]=r[1]*g;
+  return out;
+ }
  frame(s,tmp);const ch=Math.cos(tmp.h),sh=Math.sin(tmp.h),gl=Math.hypot(1,tmp.g);
  const f=out.f,r=out.r,u=out.u;f[0]=sh/gl;f[1]=tmp.g/gl;f[2]=-ch/gl;
  r[0]=ch;r[1]=0;r[2]=sh;
