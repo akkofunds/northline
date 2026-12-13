@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {DISTRICTS} from './track.js';
 import {cuttingHoles} from './world.js';
-import {WATER_LEVEL,GROUND_Y,REGION,waterField,isWater,roadClearance,roadDistance,reserved,RUNWAY,districtAt} from './terrain.js';
+import {WATER_LEVEL,GROUND_Y,REGION,waterField,isWater,roadClearance,roadDistance,reserved,RUNWAY,PARK,districtAt} from './terrain.js';
 import {nightUniforms,noise} from './night-materials.js';
 import {Skyscrapers,fitTower} from './skyscrapers.js';
 
@@ -113,47 +113,20 @@ const GROUND_PARS=`
 uniform float time;uniform sampler2D noiseMap;uniform float detail;uniform float lamps;varying vec3 vCity;
 float cityHash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}`;
 const GROUND_FRAGMENT=`{
- vec2 p=vCity.xz;vec2 cellSize=vec2(${GRID.x.toFixed(1)},${GRID.z.toFixed(1)});
- vec2 id=floor(p/cellSize+.5);vec2 q=p-id*cellSize;// offset from the nearest street crossing
- vec2 width=vec2(mod(id.x,${GRID.every}.)==0.?${GRID.avenue}.:${GRID.street}.,mod(id.y,${GRID.every}.)==0.?${GRID.avenue}.:${GRID.street}.);
- vec2 fw=fwidth(p);float far=smoothstep(.6,2.5,max(fw.x,fw.y));
- // Distance from each street's centre line (x: north-south streets, z: east-west).
- vec2 d=abs(q);
- float onX=1.-smoothstep(width.x*.5-fw.x,width.x*.5+fw.x,d.x),onZ=1.-smoothstep(width.y*.5-fw.y,width.y*.5+fw.y,d.y);
- float street=max(onX,onZ),walk=max(1.-smoothstep(width.x*.5+3.,width.x*.5+3.+fw.x,d.x),1.-smoothstep(width.y*.5+3.,width.y*.5+3.+fw.y,d.y))*(1.-street);
- vec2 block=floor(p/cellSize);float lot=cityHash(block*1.31+7.);
+ vec2 p=vCity.xz;
  vec4 n=texture2D(noiseMap,p*.021),n2=texture2D(noiseMap,p*.0031);
- vec3 lotColor=lot<.12?vec3(.035,.05,.03):lot<.3?vec3(.09,.09,.088):vec3(.12,.115,.105);
- vec3 base=mix(lotColor,vec3(.16,.155,.15),walk);base=mix(base,vec3(.055,.056,.06),street);
- base*=.75+.4*n.r+.2*(n2.g-.5);
- diffuseColor.rgb=mix(base,vec3(.085,.085,.085),far*.7);
+ // The former painted grid ran through buildings and looked drivable.
+ vec3 concrete=vec3(.127,.124,.11)*(.72+.43*n.r+.15*n2.g);
+ diffuseColor.rgb=concrete;
  // Grass and scrub replace the city blocks along the ridge and the lake.
  float rural=max(smoothstep(2160.,2620.,-p.y)*smoothstep(2050.,3500.,-p.x),
                  max(smoothstep(3760.,4350.,-p.y),smoothstep(6890.,7480.,p.x)));
+ float park=distance(p,vec2(${PARK.x}.,${PARK.z}.));
+ rural=max(rural,1.-smoothstep(${PARK.r-96}.,${PARK.r-42}.,park+19.*n.g));
  float grass=clamp(n2.g*.52+n.r*.19+texture2D(noiseMap,p*.0006).r*.5,0.,1.);
  diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.024,.049,.016),vec3(.145,.204,.055),grass),rural);
- roughnessFactor=mix(.9,.75,street);
- // Street lamps: along both kerbs of every street, staggered.
- vec3 glow=vec3(0.);
- float sodium=step(.45,cityHash(id*3.7+1.));vec3 lampTone=mix(vec3(1.,.86,.66),vec3(1.,.55,.2),sodium);
- for(int axis=0;axis<2;axis++){
-  float across=axis==0?q.x:q.y,along=axis==0?p.y:p.x,w=axis==0?width.x:width.y;
-  for(int side=0;side<2;side++){float kerb=(side==0?-1.:1.)*(w*.5+1.2);float a=along+float(side)*16.;
-   float k=a-floor(a/32.+.5)*32.;float dd=k*k+(across-kerb)*(across-kerb);
-   glow+=lampTone*exp(-dd/170.)*.9;}
- }
- glow*=1.-far*.6;
- vec3 cars=vec3(0.);
- // Traffic on the streets: white heads one way, red tails the other.
- if(street>.5&&far<.9){
-  float lane=onX>onZ?q.x:q.y,along=onX>onZ?p.y:p.x;float dirn=lane<0.?1.:-1.;float laneId=floor(abs(lane)/3.5);
-  float speed=11.+5.*cityHash(id+laneId);float t=along*dirn+time*speed+cityHash(id*.7+laneId)*80.;
-  float slot=fract(t/38.);float car=step(cityHash(vec2(floor(t/38.),id.x+id.y+laneId)),.55);
-  float dot1=(1.-smoothstep(.0,.03,abs(slot-.5)))*(1.-smoothstep(.6,1.5,abs(abs(lane)-1.8-laneId*3.5)))*car;
-  cars+=(lane<0.?vec3(1.,.93,.8)*3.:vec3(1.,.08,.04)*2.2)*dot1*(1.-far);
- }
- // Lamp pools light the ground (scaled by its albedo); car lights glow.
- totalEmissiveRadiance+=(glow*diffuseColor.rgb*5.+cars)*lamps*(1.-rural);
+ roughnessFactor=.93;
+ totalEmissiveRadiance+=lamps*diffuseColor.rgb*.16*(1.-rural);
 }`;
 // holes: the cuttings (groundHoles); the ground over them leaves the road
 // open between the retaining walls. Only the few cells over the cuttings use
@@ -291,7 +264,7 @@ const BUILDING_FRAGMENT=`
  totalEmissiveRadiance+=glow;`;
 // The towers' stand-in boxes: hidden closer to the camera than modelRange,
 // where the modelled tower is drawn instead.
-function buildingMaterial(modelRange={value:0}){
+export function buildingMaterial(modelRange={value:0}){
  const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.85,metalness:0,envMapIntensity:1});
  m.onBeforeCompile=shader=>{for(const k of ['time','noiseMap','windowGlow','quality','officeLights','homeLights','lamps','skyAmbient'])shader.uniforms[k]=nightUniforms[k];shader.uniforms.modelRange=modelRange;
   shader.vertexShader=BUILDING_VERTEX+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed*=aSize;vLocal=transformed-vec3(0.,0.,0.);vFace=normal;vSize=aSize;vStyle=aStyle;vView=transformed-(inverse(modelMatrix*instanceMatrix)*vec4(cameraPosition,1.)).xyz;')
@@ -352,7 +325,7 @@ export function generateBuildings(seed=20771){
  }
  return list;
 }
-function buildingMesh(list,material){
+export function buildingMesh(list,material){
  if(!list.length)list=[{x:0,z:-1e5,w:1,h:1,d:1,rot:0,style:0,seed:0,lit:0,tint:0}];
  const geometry=new THREE.BoxGeometry(1,1,1);geometry.translate(0,.5,0);geometry.deleteAttribute('uv');
  const mesh=new THREE.InstancedMesh(geometry,material,list.length),size=new Float32Array(list.length*3),style=new Float32Array(list.length*4),m=new THREE.Matrix4();
@@ -397,7 +370,7 @@ export function buildCity(scene,{seed=20771}={}){
  const boxRange={value:0},material=buildingMaterial(boxRange);
  const skyline=new Skyscrapers(group,towers,list=>buildingMesh(list.map(t=>t.box),material),boxRange);
  const ready=skyline.load().catch(e=>{console.error('Skyscrapers could not load; towers stay as boxes.',e);});
- return {group,skyline,ready,buildings:all.length,towers:towers.length,outerCount:towers.filter(t=>t.outer).length,
+ return {group,skyline,ready,towerLots:all,buildings:all.length,towers:towers.length,outerCount:towers.filter(t=>t.outer).length,
   quality(q){skyline.quality(q);},
   update(time,camera,lamps=1){nightUniforms.time.value=time;if(camera)skyline.update(camera);
    for(const [i,m] of airfield.userData.lights.entries())m.color.copy(RUNWAY_LIGHTS[i]).multiplyScalar(.08+.92*lamps);}};

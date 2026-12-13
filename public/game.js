@@ -1,3 +1,5 @@
+import {localTraffic} from './local-traffic.js';
+import {streetSlope} from './elevation.js';
 import {buildStreets} from './street-scene.js';
 import {citySpawn,streetContacts,recoverStreet,STREET_LENGTH} from './streets.js';
 import * as THREE from 'three';
@@ -57,7 +59,7 @@ const sky=lighting(scene,renderer,moon);sky.setMode(timeMode);
 const post=new Post(renderer,scene,camera);
 
 // ---------------------------------------------------------------- the city
-const city=buildCity(scene),world=buildWorld(scene),streets=buildStreets(scene);
+const city=buildCity(scene),world=buildWorld(scene),streets=buildStreets(scene,city.towerLots);
 // Lamp heads, car park lamps and the bridge's cable lights: lit from dusk to dawn.
 const lampHeads=['lamp','parkLamp','cable'].map(k=>({material:world.materials[k],on:world.materials[k].color.clone(),off:new THREE.Color(k==='cable'?'#3a3d42':'#6d6e6c')}));
 
@@ -101,7 +103,7 @@ const makeTexture=canvas=>{const t=new THREE.CanvasTexture(canvas);t.flipY=false
 // A car's own lamps: one instance, on its sprung body.
 function ownLamps(parts,spec,map,parent){const mesh=lampMesh(modelLamps(parts,spec).geometry,lampMaterial(map),1);parts.forEach(p=>p.geometry.dispose());mesh.count=1;mesh.setMatrixAt(0,new THREE.Matrix4());mesh.name='own lamps';parent.add(mesh);return mesh;}
 const streetLit=roots=>{const lit=new Set();for(const root of roots)root.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material))if(!lit.has(m)){lit.add(m);streetLitVehicle(m);}});};
-const traffic=new TrafficRenderer(scene,200);
+const traffic=new TrafficRenderer(scene,240);
 function readyToDrive(){if(!modelReady||!trafficReady)return;traffic.addBMW(player);
  // After the traffic BMWs are taken from the model, so they keep their own paint and plates.
  const m4=rides.bmw;m4.applyGarage=garageRig({paints:m4.paints,plates:m4.plates,makeCanvas,makeTexture});m4.garage=m4.applyGarage(m4.garage);
@@ -335,12 +337,12 @@ function gamepad(){
 
 // ---------------------------------------------------------------- road and car pose
 const RF={},RB={},BOUND={};
-function road(s,out){frame(s,RF);out.k=RF.k;out.g=RF.g;out.b=RF.b;frame(s+2.5,RB);const ahead=RB.g;frame(s-2.5,RB);out.vc=(ahead-RB.g)/5;return out;}
+function road(s,out){frame(s,RF);if(inCity(s)){out.k=out.vc=0;return streetSlope(car.x,RF.z,out);}out.k=RF.k;out.g=RF.g;out.b=RF.b;frame(s+2.5,RB);const ahead=RB.g;frame(s-2.5,RB);out.vc=(ahead-RB.g)/5;return out;}
 const BASIS={f:[0,0,0],r:[0,0,0],u:[0,0,0]},POS={},SHADE={},carFwd=new THREE.Vector3(0,0,-1),carUp=new THREE.Vector3(0,1,0),carPos=new THREE.Vector3();
 // The car in the world: the deck under it, turned by its heading; the body
 // on its springs.
 function placeCar(p=car){
- basis(p.s,BASIS);deckPoint(p.s,p.x,0,POS);const f=BASIS.f,r=BASIS.r,u=BASIS.u,c=Math.cos(p.psi),s=Math.sin(p.psi);
+ basis(p.s,BASIS,p.x);deckPoint(p.s,p.x,0,POS);const f=BASIS.f,r=BASIS.r,u=BASIS.u,c=Math.cos(p.psi),s=Math.sin(p.psi);
  const fx=f[0]*c+r[0]*s,fy=f[1]*c+r[1]*s,fz=f[2]*c+r[2]*s,rx=r[0]*c-f[0]*s,ry=r[1]*c-f[1]*s,rz=r[2]*c-f[2]*s;
  player.matrix.set(rx,u[0],-fx,POS.x,ry,u[1],-fy,POS.y,rz,u[2],-fz,POS.z,0,0,0,1);player.matrixWorldNeedsUpdate=true;
  carFwd.set(fx,fy,fz);carUp.set(u[0],u[1],u[2]);carPos.set(POS.x,POS.y,POS.z);
@@ -349,9 +351,15 @@ function placeCar(p=car){
 }
 
 // ---------------------------------------------------------------- traffic
+const locals=[];
+let cityTime=Date.now()/1000;
 let visible=[],pickClock=1;const passStates=new Map(),me={x:0,distance:0,speed:0,heading:0},drivers=[me];
 const sharedTraffic=()=>!!(convoy.snapshot&&!convoy.isHost);
 function updateTraffic(dt){
+ // Solo play freezes at pause. Convoys use the same world-clock phase.
+ if(convoy.code)cityTime=Date.now()/1000;
+ else if(!paused)cityTime+=dt;
+ localTraffic(locals,cityTime,car.x,car.s,quality.lowCar?220:340);
  const shared=sharedTraffic();
  me.x=car.x;me.distance=car.s;me.speed=car.u;me.heading=car.psi;drivers.length=1;for(const p of convoy.players.values())drivers.push(p);for(const r of race.rivals)drivers.push(r);
  if(!shared)stepCircuitTraffic(fleet,started?drivers:drivers.slice(1),dt);
@@ -364,6 +372,15 @@ function updateTraffic(dt){
 // Contacts with traffic and rivals, in the road frame.
 function contactsWithTraffic(){
  const contacts=[];if(recoveryGrace>0)return contacts;
+ for(const t of locals){
+  const z=t.distance-car.s;
+  if(Math.abs(z)>7||Math.abs(t.x-car.x)>7)continue;
+  const hit=collideCar(car,{x:t.x,z,heading:t.psi,length:t.length,width:WIDTHS[t.kind],
+   speed:t.speed*Math.cos(t.psi),lateral:t.speed*Math.sin(t.psi),mass:t.parked?Infinity:MASSES[t.kind]});
+  if(!hit)continue;
+  contacts.push({id:'local-'+t.id,impact:hit.impact});
+  if(hit.impact>.8)audio.impact(hit.impact);
+ }
  for(const t of visible){const z=deltaS(t.distance,car.s);if(Math.abs(z)>14||Math.abs(t.x-car.x)>4)continue;
   const kind=t.kind|0,hit=collideCar(car,{x:t.x,z,heading:Math.atan2(t.vx||0,Math.max(4,t.speed)),length:t.length,width:WIDTHS[kind],speed:t.speed,lateral:t.vx||0,mass:MASSES[kind]});
   if(!hit)continue;car.s=wrapS(car.s);contacts.push({id:'car-'+t.id,impact:hit.impact});if(hit.impact>.8)audio.impact(hit.impact);
@@ -500,6 +517,7 @@ function updatePeers(dt,now){
 const drawList=[];
 function drawables(){
  drawList.length=0;for(const t of visible)drawList.push(t);
+ for(const t of locals)drawList.push(t);
  for(const r of race.rivals)drawList.push({id:'r'+r.id,kind:KIND.bmw,color:r.color,distance:r.distance,x:r.x,psi:r.heading,speed:r.speed,acceleration:r.acceleration,braking:r.braking});
  // Other drivers' cars wear their own paint and plates.
  for(const [id,pose] of remotePoses){const p=convoy.players.get(id),model=MODELS[p?.car];if(model)remoteModel(p.car);drawList.push({id:'p'+id,kind:model?model.kind:KIND.bmw,color:10+hash(id)%6,paint:p?.paint||null,plate:p?.plate??null,plateStyle:p?.plateStyle,distance:pose.distance,x:pose.x,psi:pose.heading,steer:pose.steer,speed:p?.speed||0,acceleration:0,braking:!!p?.brake,signal:p?.signal||0});}
@@ -530,7 +548,7 @@ function update(dt,time){
  carLights(input);
  ride.wheels?.update(live?car.u*dt:0,car.steer);
  updateCamera(dt,time);
- world.cull(camera,quality.worldRange);sky.update(time,camera);const lamps=daylight();city.update(time,camera,lamps);streets.update(camera,lamps);nightUniforms.time.value=time;
+ world.cull(camera,quality.worldRange);sky.update(time,camera);const lamps=daylight();city.update(time,camera,lamps);streets.update(camera,lamps,cityTime);nightUniforms.time.value=time;
  for(const l of headlights)l.intensity=quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  if(started||convoy.code)updatePeers(dt,time*1000);
@@ -538,6 +556,7 @@ function update(dt,time){
  if(frameCount%3===0)hud();
  if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('notice').textContent='';}
  if(frameCount%2===0){const others=[];for(const t of visible){roughPosition(t.distance,t.x,POS);others.push({x:POS.x,z:POS.z,kind:t.kind});}
+  for(const t of locals)if(!t.parked){roughPosition(t.distance,t.x,POS);others.push({x:POS.x,z:POS.z,kind:t.kind});}
   for(const r of race.rivals){roughPosition(r.distance,r.x,POS);others.push({x:POS.x,z:POS.z,rival:true,name:r.name});}
   for(const [id,pose] of remotePoses){roughPosition(pose.distance,pose.x,POS);others.push({x:POS.x,z:POS.z,player:true,name:convoy.players.get(id)?.name||''});}
   routeMap.update({distance:car.s,x:car.x,heading:Math.atan2(carFwd.x,-carFwd.z),position:carPos},others);}
@@ -567,7 +586,7 @@ function hud(){
  if(live||Number.isFinite(st.hour)){const hh=Math.floor(minutes/60),h=hh%12||12;hudText('dash-clock',`${h}:${String(minutes%60).padStart(2,'0')} ${hh<12?'AM':'PM'}`);}
 }
 function frameLoop(now){
- requestAnimationFrame(frameLoop);const raw=(now-last)/1000,dt=Math.min(raw,.05);last=now;fps=THREE.MathUtils.damp(fps,1/Math.max(raw,.001),2,dt);
+ requestAnimationFrame(frameLoop);const raw=Math.max(.001,(now-last)/1000),dt=Math.min(raw,.05);last=now;fps=THREE.MathUtils.damp(fps,1/Math.max(raw,.001),2,dt);
  if(quality.dynamic&&!quality.post&&started&&!paused&&dynamicResolution.update(raw))renderer.setPixelRatio(pixelRatio());
  update(dt,now/1000);city.skyline.renderProbe(renderer,scene,camera.position);post.render(dt);
  if(frameCount%30===0){const d=renderer.domElement.dataset,info=renderer.info.render;Object.assign(d,{trafficCount:visible.length,drawCalls:info.calls,triangles:info.triangles,renderRatio:renderer.getPixelRatio(),speed:car.u.toFixed(2),distance:car.s.toFixed(1),x:car.x.toFixed(2),quality:qualityName,peers:convoy.players.size,trafficModels:[...new Set(visible.map(t=>t.kind))].join(','),brakingCars:visible.filter(t=>t.braking).length});}

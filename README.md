@@ -54,13 +54,13 @@ The key art in `public/assets/ui/` was rendered in the game itself and graded to
 
 ## The Northline map
 
-The map has about **171 miles (275 km)** of roads. About 109 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and the darker lines trace the expressways. Filled dots mark entrances and hollow dots mark exits. The small map points towards the nearest entrance and gives its straight-line distance.
+The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and the darker lines trace the expressways. Filled dots mark entrances and hollow dots mark exits. The small map points towards the nearest entrance and gives its straight-line distance.
 
 - **The Bayshore Line** (21.3 mi, 34.3 km round) runs along the coast from the harbour in the west to East Bay: two 3-lane carriageways side by side (eastbound and westbound) on one deck with a concrete barrier down the middle, so traffic on the far carriageway is the oncoming side. Its bends are long and fast (1,000–2,400 m radius). At each end, out over the water, a turnaround takes it onto the other carriageway: the road swings right, sweeps round a wide left loop of 320 m radius (about 2.7 km from one carriageway to the other) and swings right again, so you carry speed round instead of crawling through a hairpin.
 - **The Inner Ring** (6.0 mi, 9.7 km round) circles Downtown one way (anticlockwise on the map): three lanes 12 m up on a viaduct, tighter corners (360–600 m radius) that want a lift or a touch of the brakes at Bayshore speeds, and a 1.8 km tunnel under the park on its north side.
 - **Skyline** runs for about 14.4 miles (23 km) above the central districts and around the northern ridge. The south straight passes over the Inner Ring.
 - **Connections** include six ramps between expressways and another through the original harbour parking area. From Bayshore westbound, take Skyline near the airport. From Skyline, follow Inner Ring to reconnect with Bayshore.
-- **Street access** includes five entrances and five exits. Keep right in the extra lane to take a signed exit. Surface streets and ramps are clear of AI traffic.
+- **Street access** includes five entrances and five exits. Keep right in the extra lane to take a signed exit. The ramps are clear of AI traffic. Local drivers keep to the outside lanes on city blocks.
 
 | Expressway | Enter from | Exit to |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ The map has about **171 miles (275 km)** of roads. About 109 miles are surface s
 | Bayshore Line | Harbor, Airport | Harbor, East Bay |
 | Inner Ring | Connect from either expressway | Follow a Bayshore connector |
 
-**Free roam** includes the Westport meet, four gas stations, the northern switchbacks, a lake road, waterfront bridges and an airport runway. Streets are at a common elevation with mountains along the horizon. The gas stations are scenery and places to meet. The harbour parking area remains open on Bayshore.
+**Free roam** includes the Westport meet, four gas stations, the northern switchbacks, a lake road, waterfront bridges and an airport runway. The switchbacks climb more than 50 m through the wooded hills of North Ridge. The gas stations are scenery and places to meet. The harbour parking area remains open on Bayshore.
 
 Along the way:
 
@@ -78,6 +78,14 @@ Along the way:
 - **The Bay Bridge:** a 1.2 km cable-stayed bridge with two pylons, climbing to 44.5 m over the bay inlet.
 - **Industrial and the Airport Tunnel:** past the bridge the Bayshore drops into an open cutting between retaining walls and through a 1.2 km tunnel 10 m down under the airport channel, the airport on its peninsula beyond.
 - **East Bay:** the city's eastern edge, where the east loop swings out over the sea.
+
+![Westport crossing with street traffic](docs/streets.jpg)
+
+**City streets** have one to three lanes each way. The asphalt, sidewalks, paired crossings, arrows, signals, lamps, shelters and street trees come from ModelMaker's street scene. The paint follows curved streets and changes with the lane count. Along the Skyline entrance you can take Foundry Lane or Railway Terrace to explore the blocks on either side of the ramp.
+
+**Local traffic** follows 91 clockwise routes with six cars per block. Vehicles brake before the crosswalk, wait for green and indicate before turning right. Parked vehicles occupy marked bays at the meet. Local cars and signals use a shared time cycle in rooms, so clock differences between computers can affect their timing. Contact affects your car while local drivers stay on their routes. The expressway simulation and scoring are separate.
+
+![North Ridge climb](docs/ridge.jpg)
 
 Each driver sees the same layout. Buildings, lamps, signals and foliage are instanced, with distance limits tied to graphics quality. Road geometry, collision edges and the map share the same street definitions. The freeway decks use smooth transitions, concrete barriers and grade-separated crossings.
 
@@ -133,7 +141,7 @@ Traffic count, simulation and physics are identical on every preset; presets cha
 
 **Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers share the complete 2,800-vehicle fleet in small WebRTC packets, and race each other. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
 
-**Public rooms:** Quick Join and the optional server list support three rooms with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns traffic and sends each driver the vehicles around them; drivers are non-colliding ghosts. New sessions get their own spot at Westport Meet. Race packets from other players are checked before they are trusted. Room state is in memory and resets on server restart.
+**Public rooms:** Quick Join and the optional server list support three rooms with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns expressway traffic and sends each driver the vehicles around them; drivers are non-colliding ghosts. New sessions get their own spot at Westport Meet. Race packets from other players are checked before they are trusted. Room state is in memory and resets on server restart.
 
 **The existing static Vercel deployment has no room backend.** It can run solo and private rooms but cannot provide public Quick Join. The UI disables public joining when the API is unavailable.
 
@@ -147,7 +155,7 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 ## Build and validation
 
-Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check connectivity, drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. Public rooms require the Node server.
+Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. Public rooms require the Node server.
 
 To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Drive through Westport onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your own spot at the meet.
 
@@ -170,8 +178,11 @@ This is an independent browser prototype: an original city and road network in t
 
 ### Street scenery
 
-The seven supplied assets below are credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The versions in `public/assets/city/` use selected meshes, baked transforms, material batching, simplified geometry and compressed WebP textures. The oak includes a lower detail version for the surrounding woodland.
+[Game Ready City Buildings Pack](https://sketchfab.com/3d-models/game-ready-city-buildings-pack-f1cde08f5aea4b30a9c6d2cbae2ed89e) by [ModelMaker](https://sketchfab.com/mireubay1) is credited under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). **This pack is for noncommercial use.** The adapted buildings are in `metropolis.glb`. The road textures, markings, lights, street furniture and tree are in `streetkit.glb`. These versions use selected and recentered meshes, material batching, some simplified geometry and resized WebP textures. The game repeats the road materials and animates the signal lenses.
 
+The eight supplied assets below are credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The versions in `public/assets/city/` use selected meshes, baked transforms, material batching, simplified geometry and compressed WebP textures. The oak includes a lower detail version for the surrounding woodland.
+
+- [Low-poly City Buildings](https://sketchfab.com/3d-models/low-poly-city-buildings-e0209ac5bb684d2d85e5ade96c92d2ff) by [smooth998](https://sketchfab.com/smooth998) in `midrise.glb`
 - [CCity Building Set 1](https://sketchfab.com/3d-models/ccity-building-set-1-a2d5c7bfcc2148fb8994864c43dfcc97) by Neberkenezer (https://sketchfab.com/neberkenezer) in `blocks.glb`
 - [Gas station](https://sketchfab.com/3d-models/gas-station-eeb913b90b4344ddbd7852f82a7ef160) by Elbolillo (https://sketchfab.com/Elbolilloduro) in `fuel.glb`
 - [Hero Mountain](https://sketchfab.com/3d-models/hero-mountain-83b3fd690ea44e988d086d5165a5f2ca) by solararchitect (https://sketchfab.com/solararchitect) in `mountain.glb`

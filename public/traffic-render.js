@@ -229,7 +229,7 @@ export class TrafficRenderer {
   const yaw=Number.isFinite(t.psi)?t.psi:Math.atan2(t.vx||0,Math.max(4,speed)),lateral=speed*speed*K.k+(dt>0?((t.vx||0)-st.vx)/dt:0);st.vx=t.vx||0;
   const ease=1-Math.exp(-dt*5);st.pitch+=(Math.max(-.03,Math.min(.035,-(t.acceleration||0)*PITCH[kind]))-st.pitch)*ease;st.roll+=(Math.max(-.05,Math.min(.05,-lateral*ROLL[kind]))-st.roll)*ease;st.yaw=Number.isFinite(t.steer)?yaw:st.yaw+(yaw-st.yaw)*(1-Math.exp(-dt*12));
   st.spin=(st.spin+speed*dt/WHEEL_RADIUS[kind])%(Math.PI*2);st.steer=Number.isFinite(t.steer)?-t.steer:-(Math.atan(2.8*K.k)+st.yaw*1.6);
-  basis(t.distance,B);deckPoint(t.distance,t.x,0,P);
+  basis(t.distance,B,t.x);deckPoint(t.distance,t.x,0,P);
   const f=B.f,r=B.r,u=B.u,cy=Math.cos(st.yaw),sy=Math.sin(st.yaw),cp=Math.cos(st.pitch),sp=Math.sin(st.pitch),cr=Math.cos(st.roll),sr=Math.sin(st.roll);
   const f1x=f[0]*cy+r[0]*sy,f1y=f[1]*cy+r[1]*sy,f1z=f[2]*cy+r[2]*sy,r1x=r[0]*cy-f[0]*sy,r1y=r[1]*cy-f[1]*sy,r1z=r[2]*cy-f[2]*sy;
   const fx=f1x*cp-u[0]*sp,fy=f1y*cp-u[1]*sp,fz=f1z*cp-u[2]*sp,u2x=u[0]*cp+f1x*sp,u2y=u[1]*cp+f1y*sp,u2z=u[2]*cp+f1z*sp;
@@ -301,7 +301,8 @@ export class TrafficRenderer {
    this.sphere.center.copy(st.pos);this.sphere.center.y+=1.2;this.sphere.radius=(kind===KIND.semi?8.6:3.4);
    const visible=this.frustum.intersectsSphere(this.sphere);
    // Lamps and their light on the road show even when the body is off screen.
-   this.lampsFor(st,this.models[kind].lamps);if(!visible)continue;
+   if(!t.parked)this.lampsFor(st,this.models[kind].lamps);
+   if(!visible)continue;
    st.plate=this.plates.slotFor(t);
    lists[kind][d<near?0:d<mid?1:d<far?2:3].push(st);
   }
@@ -311,7 +312,7 @@ export class TrafficRenderer {
    if(!model)return;
    for(let level=0;level<4;level++){const l=lists[m][level];if(l.length)for(const entry of model.sets[lod.sets[m][level]])this.write(entry,l);}
    // The lamps themselves up to the textured range; beyond it, their glow.
-   const near=lists[m][0].concat(lists[m][1]),lamps=model.lamps;
+   const near=lists[m][0].concat(lists[m][1]).filter(st=>!st.t.parked),lamps=model.lamps;
    if(near.length){if(lamps.steady)this.writeLamps(lamps.steady,near);const indicating=near.filter(st=>st.signal!==0);if(lamps.signal&&indicating.length)this.writeLamps(lamps.signal,indicating);}
   });
   lampUniforms.lampClock.value=this.clock;lampUniforms.lampNight.value=this.night;lampUniforms.lampFog.value=fogDensity;
