@@ -2,15 +2,14 @@
 
 ![Northline loading screen](docs/loading.jpg)
 
-Choose a drive in **Game modes**, pick your car, then select **Drive**. To meet friends, select the same mode before joining the same Multiplayer room. **Esc → Change mode** returns to the launcher. Only the selected world loads. The SVJ and P1 retain the existing admin restriction.
+Choose **No Hesi** or **Racing** in Drive setup, choose a car, then select **Drive**. Use **Esc → Switch to Racing** or **Switch to No Hesi** while driving. Switching leaves the room and loads the other world. **Main menu** returns to setup. The SVJ and P1 retain their existing admin restriction.
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
-| [Free Roam](docs/free-roam.jpg) | Shibuya, Tokyo | Explore [78 km of connected streets](docs/tokyo.jpg), shopping alleys and bay crossings alone or with friends. No AI vehicles. This is an original Tokyo-inspired layout. |
-| [No Hesi](docs/no-hesi.jpg) | Westport on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. |
+| [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
 | [Racing](docs/oval.jpg) | [Your painted grid box](docs/grid.png) | Follow the cones for [one 1.95 km lap](docs/infield.jpg) through the banked turn and infield. Solo starts automatically. Online, everyone presses T to ready up. |
 
-For direct links append `?mode=roam`, `?mode=hesi` or `?mode=racing`. Free Roam opens at night unless you already saved a sky preference.
+Use `?mode=hesi` or `?mode=racing` for direct links. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
 
 In Racing the room clock starts a four-second countdown. Keep going past the first coned junction and take the diagonal into the infield at the end of the bank. Go through the dips and the eastern hairpin, then make the tight left back onto the straight. Reverse distance counts against your lap. The server or private host calculates order and crossing times from driver positions. Press T during a multiplayer lap to retire, then T on the results screen to request a rematch. A heat closes after all drivers finish or retire, or after three minutes.
 
@@ -28,11 +27,11 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Esc: pause, change graphics or the time of day.
 - Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera, LB / RB indicators.
 
-In No Hesi, follow the Westport ramp onto Skyline. Use a signed right-hand exit lane to reach street level.
+In No Hesi, follow the Downtown ramp onto Skyline. Use a signed right-hand exit lane to reach street level.
 
 ## Interface
 
-The UI is an original, quiet design in greys and light greys, like a car's centre screen: light rounded panels, upright Barlow type and nothing just for decoration.
+The menu shows the current car between the navigation and setup panels. Choose a mode, adjust the garage or camera, or open Multiplayer. The dashboard shows speed, gear, a route map and nearby drivers.
 
 | Menu | Driving |
 | --- | --- |
@@ -41,12 +40,12 @@ The UI is an original, quiet design in greys and light greys, like a car's centr
 | ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
 - **Loading screen:** key art, a thin progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
-- **Main menu:** the live 3D car between a light menu panel (Drive / Game modes / Garage / Camera / Multiplayer, arrow keys or mouse) and a settings card for each tab, with the date and time in Chicago above it.
-- **Dashboard (top right):** one small light grey panel: MPH, P R N D with the current gear, a thin power bar, the clock and the frame rate, beside the map. The map turns with your car and shows both carriageways, the harbour and the sea, traffic (semis darker), race rivals and friends. It names where you are and what comes next (for example *Bay Bridge 0.6 mi*). M opens the city map across the top of the screen.
+- Select a mode in Drive setup. The menu clock shows Central Time.
+- Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the marked line through the infield.
 - **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
-- **Pause:** points, miles and lap, Resume / Roll race / Settings / Restart, graphics and time of day, and a controls card.
+- Open Pause to change modes, adjust graphics, copy a room invite or return to the main menu.
 
-The key art in `public/assets/ui/` was rendered in the game itself and graded to neutral grey. The in-game HUD uses no blur, backdrop filters or animated shadows, writes text only when it changes, and redraws the map canvas about 20 times a second, so it adds little work on Low.
+The key art in `public/assets/ui/` was rendered in the game itself. The in-game HUD uses no blur, backdrop filters or animated shadows, writes text only when it changes, and redraws the map canvas about 20 times a second, so it adds little work on Low.
 
 ## Garage
 
@@ -117,7 +116,7 @@ Traffic slows for the turnaround loops and the ring's tighter corners. Nearby ve
 
 ## Exhaust afterfire
 
-[Compare the three bursts](docs/afterfire.png). The M4 has two pairs of outlets, the SVJ two raised pipes and the P1 a single broad outlet. In all three, sustained load followed by a rapid lift or a loaded upshift can produce a short flame. The effect runs on the same throttle and gear changes as the engine synth. Friends receive a burst event with each new ignition, independent of their render rate. It has no effect on acceleration.
+[Compare the three bursts](docs/afterfire.png). The M4 has two pairs of outlets, the SVJ two raised pipes and the P1 a single broad outlet. In all three, sustained load followed by a rapid lift or a loaded upshift can produce a short flame. The shader integrates a turbulent, tapered volume at each nozzle with a blue base and an amber tip. A burst lasts 170 to 193 milliseconds. The effect follows the throttle and gear changes that drive the engine sound. Friends receive a burst event with each new ignition, independent of their render rate. It has no effect on acceleration.
 
 This is a tuned-exhaust interpretation. [Science ABC](https://www.scienceabc.com/innovation/how-do-cars-shoot-flames-from-their-exhaust) describes residual fuel burning in a hot exhaust. Haltech explains [shift torque reduction](https://support.haltech.com/portal/en/kb/articles/torque-reduction) and [ignition cut and fuel in the exhaust](https://support.haltech.com/portal/en/kb/articles/traction-control-user-s-guide). Heat thresholds, colours and burst durations are game settings.
 
@@ -155,25 +154,19 @@ Traffic count, simulation and physics are identical on every preset; presets cha
 
 ## Multiplayer
 
-**Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers connect over WebRTC. The host shares traffic in No Hesi and manages the race clock in Racing. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
+On the hosted game, select **Multiplayer → Quick join** or choose a server. For a private drive, create a **Private room**, then open **Esc → Copy invite**. The link selects the correct mode and fills the room code. Your friend enters their name and selects **Join room**. Players only need a browser.
 
-**Public rooms:** Quick Join and the optional server list support three rooms per mode with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns expressway traffic and sends each driver the vehicles around them; drivers are non-colliding ghosts. Each new session gets a separate starting spot in the selected mode. Race packets from other players are checked before they are trusted. Room state is in memory and resets on server restart.
+The Vercel build includes a same-origin HTTPS room API in `api/game.js`. Each mode offers three public rooms. Hosted public and private rooms hold six drivers each. Sessions use [Vercel Runtime Cache](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) in a single region. They are temporary and can end on cache eviction or after 12 seconds without an update. Requests and cache operations consume hosting usage while players are connected.
 
-**The existing static Vercel deployment has no room backend.** It can run solo and private rooms but cannot provide public Quick Join. The UI disables public joining when the API is unavailable.
+The first active driver simulates the expressway fleet. Each guest receives a nearby group of cars and predicts their motion between packets. The relay advances race timing from driver positions and selects another active driver if the leader drops. Keep the game in the foreground.
 
-To host public rooms after merging this PR:
-
-1. Connect `akkofunds/northline` in Render and create a Blueprint from the included `render.yaml` (Node web service).
-2. Deploy it, then use the resulting HTTPS game link for everyone. Both the game and room API are served there; no separate URL configuration is needed.
-3. The included free plan can sleep when idle and is suitable for trying the prototype. See [Render's free-service limits](https://render.com/docs/free). The Blueprint follows [Render's specification](https://render.com/docs/blueprint-spec).
-
-A Dockerfile is also included for a Node/container host. For trusted LAN play, set `$env:HOST='0.0.0.0'` in PowerShell before `npm start`, then friends open this PC's LAN IP on port 4173. Localhost links only work on this PC. No public deployment has been performed by this PR.
+For development, `npm start` runs a standalone host with 20 seats per public room and six per private code. Set `NORTHLINE_RELAY=1` to run the hosted room logic against a local memory store. The included Dockerfile and Render blueprint support a dedicated host. If the room API is unreachable, the browser offers the older four-player WebRTC private rooms, which require a network that permits direct peer connections.
 
 ## Build and validation
 
-Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. Public rooms require the Node server.
+Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
 
-To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi and merge onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your own spot at the meet.
+To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi and merge onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your assigned ramp position.
 
 ## Scope and assets
 

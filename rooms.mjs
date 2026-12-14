@@ -15,7 +15,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function createRooms(clock=()=>Date.now()){
  const rooms=MODES.flatMap(mode=>Array.from({length:3},(_,i)=>({
   id:(mode==='hesi'?'northline':mode)+'-'+(i+1),mode,
-  name:({roam:'Tokyo',hesi:'No Hesi',racing:'Seiran Circuit'})[mode]+' · 0'+(i+1),
+  name:({hesi:'No Hesi',racing:'Seiran Circuit'})[mode]+' · 0'+(i+1),
   seed:38127+i*933,players:new Map(),traffic:null,heat:mode==='racing'?new Heat():null
  })));
  const sessions=new Map();

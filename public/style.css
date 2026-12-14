@@ -313,7 +313,7 @@ body.cockpit #dash{opacity:.92}
 .mode-picker button[aria-pressed=true]{background:var(--ink-1);color:white}
 .mode-picker button:disabled{opacity:1}
 #mode-description{font-size:14px;min-height:3.8em}
-body:not([data-mode=hesi]) .score,body[data-mode=roam] #pause-race-key,body[data-mode=roam] #race-key,body[data-mode=roam] #race-start,body[data-mode=roam] #touch-race{display:none}
+body:not([data-mode=hesi]) .score{display:none}
 body[data-mode=racing] #race-hud .race-head{font-size:16px;letter-spacing:.02em;font-weight:600;white-space:pre}
 body[data-mode=racing] #race-hud li{white-space:pre}
 @media(max-height:730px){.mode-picker button{padding:9px 12px}.mode-picker button b{font-size:18px}}

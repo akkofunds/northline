@@ -45,8 +45,8 @@ export function noise(){
 // Chicago; skyAmbient is the daylight that reaches into rooms.
 export const LAMP_POWER=Object.freeze({lamp:260,park:420,uplight:.05});
 export const nightUniforms={
- lampColor:{value:new THREE.Color(1,.86,.68)},lampPower:{value:LAMP_POWER.lamp},
- ceilingColor:{value:new THREE.Color(.92,.97,1)},ceilingPower:{value:36},ceilingFill:{value:.55},
+ lampColor:{value:new THREE.Color(.82,.9,1)},lampPower:{value:LAMP_POWER.lamp},
+ ceilingColor:{value:new THREE.Color(1,.39,.12)},ceilingPower:{value:57},ceilingFill:{value:.74},
  parkColor:{value:new THREE.Color(1,.72,.42)},parkPower:{value:LAMP_POWER.park},
  uplight:{value:new THREE.Color(1,.55,.26)},uplightPower:{value:LAMP_POWER.uplight},
  wetness:{value:0},noiseMap:{value:null},time:{value:0},quality:{value:2},
@@ -219,7 +219,9 @@ const ASPHALT_FRAGMENT=`{
  if(mode>3.5){
   // A ramp: its one lane between edge lines.
   float edgeL=lineMask(x,-1.85,.15,fwx),edgeR=lineMask(x,1.85,.15,fwx);
-  paint=vec3(.78,.55,.08)*edgeL*worn+vec3(.8)*edgeR*worn;paintMask=max(edgeL,edgeR);
+  paint=vec3(.9)*(edgeL+edgeR)*worn;paintMask=max(edgeL,edgeR);
+  float hatch=smoothstep(1.99,2.14,x)*dashMask(s+x,2.45,.24,fws+fwx);
+  paint+=vec3(.84)*hatch*worn;paintMask=max(paintMask,hatch);
  }else if(mode<2.5){
   // Three lanes; where an extra lane runs beside them (aux, carried in the
   // mode's fraction) the edge line breaks into the wide dashes of a lane
@@ -228,7 +230,15 @@ const ASPHALT_FRAGMENT=`{
   float edgeL=lineMask(x,-5.55,.15,fwx),edgeR=lineMask(x,5.55,.15,fwx);
   if(aux>.05){edgeR=lineMask(x,5.55,.3,fwx)*dashMask(s,6.,.5,fws);edgeR=max(edgeR,lineMask(x,5.55+aux*${((EDGE.right-RAMP_EDGE.left+1.85-5.55)/AUX).toFixed(4)},.15,fwx));}
   float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
-  paint=vec3(.78,.55,.08)*edgeL*worn+vec3(.8)*max(edgeR,lanes)*worn;paintMask=max(edgeL,max(edgeR,lanes));
+  // Paired short lane marks, shoulder hatching and raised reflectors.
+  float twins=lineMask(abs(abs(x)-1.85),.25,.16,fwx)*dashMask(s,2.,.35,fws);
+  float section=smoothstep(.2,.55,sin(s*.014));
+  lanes=max(lanes,twins*section);
+  float hatch=smoothstep(5.8,6.,x)*dashMask(s+x,2.65,.22,fws+fwx)*(1.-step(.02,aux))*.8;
+  float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s,10.,.019,fws);
+  totalEmissiveRadiance+=vec3(.9,.49,.14)*stud;
+  paintMask=max(hatch,max(edgeL,max(edgeR,lanes)));
+  paint=vec3(.91,.92,.89)*paintMask*worn;
  }else{
   // The parking area (shading x: the lot's edge at ${(RAMP_EDGE.right+LOT_SHIFT).toFixed(1)}): the ramp's lane with
   // its edge lines, then rows of 2.7 m bays with a line along the back of
@@ -240,11 +250,16 @@ const ASPHALT_FRAGMENT=`{
   float stripe=min(1.,bay*inRow+backs);
   paint=vec3(.78,.55,.08)*edgeL*worn+vec3(.82)*max(stripe,edgeR)*(.7+.3*n3.r);paintMask=max(edgeL,max(stripe,edgeR));
  }
+ float dusk=clamp(lampPower/230.,0.,1.);
+ float strip=pow(.5+.5*cos(.34*s),4.);
+ float shoulder=mode>3.5?smoothstep(1.,3.9,abs(x)):smoothstep(2.,8.,abs(x));
+ vec3 bounce=mode>1.5&&mode<2.5?vec3(1.,.24,.04):vec3(.45,.7,1.);
+ totalEmissiveRadiance+=dusk*(paint*.25+bounce*(.006+.057*strip*shoulder)*(.54+n2.g));
  diffuseColor.rgb=mix(diffuseColor.rgb,paint,paintMask);
  roughnessFactor=mix(roughnessFactor,.55,paintMask*(1.-wetness));
 }`;
 export function asphaltMaterial(){
- const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.105,.105,.11),roughness:.86,metalness:0});
+ const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.105,.105,.11),roughness:.68,metalness:0});
  return streetLit(m,{key:'asphalt',extraPars:ASPHALT,extraFragment:ASPHALT_FRAGMENT});
 }
 // Concrete parapets, walls and tunnel linings, lit by the same lamps.
@@ -267,6 +282,9 @@ const TILE_FRAGMENT=`{
  vec3 tile=mix(vec3(.62,.6,.55),vec3(.42,.41,.38),grout)*(.85+.25*n.r);
  vec3 paint=vec3(.06,.065,.07)*(.8+.4*n.g);
  float band=step(3.05,up);diffuseColor.rgb=mix(tile,paint,band);
+ float glow=pow(.5+.5*cos(s*.7854),2.)*max(0.,1.-abs(up-4.6)*.34);
+ totalEmissiveRadiance+=vec3(.94,.19,.024)*(.026+.34*glow);
+ diffuseColor.rgb*=.95+.08*n.g-.14*step(.97,fract(s*.25));
  // A green-white emergency stripe at 1.1 m.
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.42,.2),(1.-smoothstep(.04,.06,abs(up-1.15)))*(1.-band));
  roughnessFactor=mix(.25,.9,max(band,grout));

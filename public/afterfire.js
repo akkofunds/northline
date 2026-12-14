@@ -1,9 +1,9 @@
 // Tuned-exhaust visual model. Heat is a dimensionless recent-load proxy,
 // not a measured exhaust temperature or an OEM combustion calibration.
 export const tips={
- bmw:{x:[-.541,-.453,.453,.541],y:.32,z:2.324,radius:.04,length:.47,duration:.143,blue:.19},
- aventador:{x:[-.281,.281],y:.605,z:2.364,radius:.055,length:.81,duration:.183,blue:.27},
- p1:{x:[0],y:.58,z:2.141,radius:.092,length:.68,duration:.164,blue:.46}
+ bmw:{x:[-.541,-.453,.453,.541],y:.32,z:2.324,radius:.04,length:.76,duration:.17,blue:.25},
+ aventador:{x:[-.281,.281],y:.605,z:2.364,radius:.055,length:1.19,duration:.193,blue:.31},
+ p1:{x:[0],y:.58,z:2.141,radius:.092,length:1.04,duration:.177,blue:.4}
 };
 
 // A bounded event number + strength survives the 10 Hz snapshot interval.

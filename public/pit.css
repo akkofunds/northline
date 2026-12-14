@@ -1,0 +1,126 @@
+/* Northline night session. The two side rails keep the live vehicle clear. */
+:root{color-scheme:dark;--panel:#10141ceb;--card:#242a34;--ink-1:#f7f8fa;--ink-2:#b9c3d1;--ink-3:#8494a7;--line:#ffffff21;--accent:#ff542f;--edge:clamp(18px,3vw,54px)}
+body{background:#080b12}
+#menu{background:linear-gradient(90deg,#050812d9,transparent 44%,#080b1333),linear-gradient(0deg,#050811b3,transparent 36%)}
+.menu-side,.menu-panel,.pause-side,.pause-body,.menu-clock{border-radius:12px;box-shadow:0 12px 48px #0003;border:1px solid var(--line);backdrop-filter:blur(18px)}
+.menu-side{background:none;box-shadow:none;border:0;backdrop-filter:none;width:clamp(245px,22vw,360px);padding:8px 1px;top:5vh;max-height:90vh}
+.logo-word{font:italic 900 clamp(28px,3.2vw,56px)/1 var(--sans);letter-spacing:-.04em;white-space:nowrap}
+.logo-kicker,.section-heading,.pause-body>.kicker{color:#ff7551;font:700 11px/1.2 var(--sans);letter-spacing:.24em;text-transform:uppercase}
+.logo-kicker:before{content:"";display:inline-block;width:22px;height:10px;background:repeating-linear-gradient(90deg,var(--accent) 0 5px,transparent 5px 8px);transform:skew(-20deg);margin-right:9px}
+.logo-sub{letter-spacing:.18em;text-transform:uppercase}
+.menu-list{gap:4px}
+.menu-list button,.setup-panel button,.setup-panel select,.setup-panel input,.pause-graphics select{border-radius:6px}
+.menu-list button{font-weight:600;color:#cdd4df;border-left:3px solid transparent;padding:13px 16px}
+.menu-list button.selected:not(:disabled),.menu-list button:is(:hover,:focus-visible):not(:disabled){color:white;background:linear-gradient(90deg,#ffffff29,#ffffff0b);border-left-color:var(--accent);box-shadow:none}
+.menu-list .primary,.setup-panel button.primary,.setup-panel button#join{font-weight:700;background:#fe552e;color:white;text-align:left;letter-spacing:.09em;box-shadow:0 6px 28px #ff390d22;border:0}
+.menu-list .primary{justify-content:space-between;font-size:15px;padding:17px 18px}
+.menu-list .primary:after{display:block;width:auto;height:auto;content:"→";border:0;transform:none;font-size:20px;line-height:12px}
+.menu-list .primary:is(:hover,:focus-visible):not(:disabled),.setup-panel button.primary:hover:not(:disabled),.setup-panel button#join:hover{background:#ff7551}
+.menu-list .primary:disabled{background:#28303c;color:#9da8b8}
+.machine{border-color:var(--line)}
+.machine b{font-size:28px;font-style:italic}
+.machine>span,#load-status{color:#b4c0cf}
+.specs span,.menu-clock{background:#0c101ac9;color:#cbd4e1}
+.menu-clock{border-radius:6px;right:var(--edge);top:var(--edge)}
+.menu-panel{width:clamp(320px,28vw,420px);background:linear-gradient(160deg,#161b25f5,#090e17ed);padding:20px}
+.section-heading{margin:3px 0 14px;color:#dce6f4}
+.mode-picker{gap:9px}
+.mode-picker button[data-mode]{position:relative;isolation:isolate;overflow:hidden;display:grid;width:100%;margin:0;min-height:86px;padding:14px 17px;grid-template-columns:32px auto;border:1px solid #ffffff20;border-radius:7px;background:#0e1219;color:#fff;box-shadow:none}
+.mode-picker button:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#080d16f5 5%,#0b0f19b5 46%,#0b0e1705),var(--photo) center 56%/cover;z-index:-1;opacity:.66;transition:opacity .2s}
+.mode-picker [data-mode=hesi]{--photo:url(assets/ui/hesi.jpg)}
+.mode-picker [data-mode=racing]{--photo:url(assets/ui/racing.jpg)}
+.mode-picker button[data-mode][aria-pressed=true]{border-color:#ff6b47;box-shadow:inset 3px 0 #ff603b}
+.mode-picker button:is(:hover,[aria-pressed=true]):before{opacity:1}
+.mode-picker button span{align-self:start;font-weight:700;padding-top:5px;opacity:1;color:#fa795e}
+.mode-picker button b{font-size:25px;letter-spacing:.015em;font-style:italic;font-weight:800}
+.mode-picker button small{opacity:1;text-shadow:0 1px 3px #000}
+#mode-description{min-height:3em;margin-top:12px;font-size:14px;line-height:1.42}
+.setup-panel .help,.setup-panel label,.pause-graphics{color:#bac4d3}
+.setup-panel :is(select,input:not([type=color],[type=range])),.pause-graphics select{background-color:#222935;color:white;border:1px solid #ffffff17}
+.setup-panel button:not(.primary,[data-mode],.swatch,[role=radio],#join){color:white;background-color:#28313e}
+.setup-panel .segmented button[aria-checked=true],.setup-panel .segmented button[aria-checked=true]:hover:not(:disabled){background:#e4e9f1;color:#0e131e}
+.setup-panel button:focus-visible,.menu-list button:focus-visible{outline:2px solid #ff7450;outline-offset:-2px}
+.setup-panel summary{color:#fff}
+#room-status{color:#ffac88}
+#room-status:empty{display:none}
+#server-list button{text-align:left}
+select option{background:#222935;color:white}
+#race-hud li,#leaderboard div,#notice,#sound,#hud footer kbd,#touch button{
+ background:#141c29ed;color:white;border:1px solid #ffffff24}
+#race-hud li.me,#leaderboard div:first-child,#combo,#touch [data-key=w]{background:#c63a16;color:white}
+#race-hud :is(li i,li em,.race-head small,.race-head span){color:#c8d5e5}
+#touch button:active{background:#465773}
+body[data-mode=hesi] .pause-art{background-image:url(assets/ui/hesi.jpg)}
+body[data-mode=racing] .pause-art{background-image:url(assets/ui/racing.jpg)}
+#pause-panel{background:#04060ca6}
+#pause-panel .pause-body{max-height:calc(100% - 2 * var(--edge));overflow-y:auto;scrollbar-width:thin}
+.menu-panel{scrollbar-width:thin}
+.pause-body{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+.pause-body>:not(.pause-graphics){grid-column:1 / -1}
+.pause-body .pause-graphics,.pause-body .pause-graphics:first-of-type{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.pause-body .pause-graphics select{width:100%;font-size:13px}
+.pause-graphics{min-width:0}
+.pause-body h2{font-weight:700;font-style:italic;text-transform:uppercase}
+#change-mode{color:#ff8c68}
+body:not(.playing) #switch-hud{display:none}
+#switch-hud,body.playing #pause,body.playing #online-status,.run-info,#dash,#race-hud .race-head{
+ background:#0a101bea;color:#fff;border-radius:6px;border:1px solid #ffffff26;box-shadow:0 5px 18px #0003}
+#switch-hud,body.playing #pause,body.playing #online-status{padding:9px 12px 8px;font:600 11px/1 var(--sans);letter-spacing:.07em;text-transform:uppercase}
+#switch-hud{color:#ff916e;cursor:pointer}
+body.playing #pause:hover,#switch-hud:hover{background:#e34422;color:#fff}
+#dash{--ink-2:#c7d3df;--ink-3:#8e9aaf;overflow:hidden}
+.speed-read strong{font-style:italic;font-weight:700;color:#fff}
+.power i{background:var(--accent)}
+#map-panel{background:#141923}
+#route-map{filter:invert(1) hue-rotate(180deg) brightness(1.5)}
+#map-label,#map-next,#map-toggle{background:#1e2531;color:#e2e8f3}
+.run-info{border-left:3px solid var(--accent)}
+#score,#distance{color:#fff;font-weight:700}
+.run-info .score>span:not(#combo),.trip span{color:#a2aec1}
+body .keys kbd,.pause-keys kbd{color:#f7faff;background:#323b49}
+@media(max-height:770px){
+ .mode-picker button[data-mode]{min-height:68px;padding:10px 14px}
+ .mode-picker button b{font-size:21px}
+ .menu-panel{padding:15px}
+ .menu-list button{padding:10px 13px}
+ .menu-side{top:var(--edge);max-height:calc(100% - var(--edge) * 2)}
+ .menu-list{margin-top:15px}
+ .machine{margin-top:10px;padding-top:10px}
+ .pause-body h2{font-size:26px}
+ .pause-body{padding:17px}
+ #pause-stats{margin-top:11px;padding:9px 0}
+ .pause-body .menu-list{margin-top:11px;gap:1px}
+ .pause-body .menu-list button{padding:9px 12px}
+ #tab-convoy .panel-art:before{height:11vh}
+ #tab-convoy .panel-art{margin-bottom:8px}
+ #tab-convoy label,#tab-convoy #quick-join,#tab-convoy #room-status{margin-top:8px}
+ #tab-convoy .help{margin:7px 0}
+ #tab-convoy input,#tab-convoy button{padding-top:9px;padding-bottom:9px}
+}
+@media(max-width:960px){
+ .menu-side{width:min(31vw,245px)}.menu-panel{width:min(38vw,330px)}
+ .menu-panel,.pause-body{padding:13px}
+ .menu-clock{display:none}
+ .logo-word{font-size:26px}
+ body.playing #online-status{display:none}
+}
+@media(max-width:700px){
+ body.playing #switch-hud{display:none}
+ .menu-side{width:36vw}.menu-panel{width:53vw}
+ .mode-picker button[data-mode]{grid-template-columns:1fr}
+ .mode-picker button span{display:none}
+ .menu-side,.menu-panel,.pause-body{overflow:auto}
+ .logo-word{font-size:clamp(18px,4vw,25px)}
+ .menu-list button{font-size:13px;padding:11px 8px}
+ .machine b{font-size:18px}
+}
+@media(max-width:600px) and (orientation:portrait){
+ #menu{display:flex;flex-direction:column;padding:14px;gap:12px;overflow-y:auto}
+ #menu .menu-side,#menu .menu-panel{position:relative;inset:auto;transform:none;animation:none;width:100%;flex-shrink:0;max-height:none}
+ .menu-side .menu-list{display:grid;grid-template-columns:1fr 1fr}
+ .menu-list #start{grid-column:1/-1}
+ .machine,.logo-sub,.menu-list button:not(.primary):after{display:none}
+ .menu-side .menu-list{margin-top:12vh}
+ #pause-panel .pause-side{display:none}
+ #pause-panel .pause-body{width:calc(100% - 2 * var(--edge))}
+}

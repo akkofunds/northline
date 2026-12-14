@@ -13,8 +13,8 @@ export {TIME_MODES};
 
 // Key skies by the sun's elevation (degrees). Colours are sRGB.
 const KEYS=[
- {el:-90,zenith:'#02040b',upper:'#071230',horizon:'#25263a',glow:'#a35a34',ground:'#0b0d14',fog:'#141a26',fogDensity:.00042,hemiSky:'#24324f',hemiGround:'#3b2a1c',hemi:.55,exposure:1.05,env:.55,cloud:'#3a2a2a',cloudLit:'#c27a4c',sun:'#000000',sunLight:0,sunDisc:0,sunGlow:0,silhouette:'#06070c',haze:0},
- {el:-12,zenith:'#02050e',upper:'#081434',horizon:'#272a40',glow:'#a35a34',ground:'#0c0e16',fog:'#151b28',fogDensity:.00042,hemiSky:'#25344f',hemiGround:'#3b2a1c',hemi:.56,exposure:1.05,env:.56,cloud:'#3a2a2c',cloudLit:'#c27a4c',sun:'#000000',sunLight:0,sunDisc:0,sunGlow:0,silhouette:'#07080e',haze:0},
+ {el:-90,zenith:'#02040b',upper:'#071230',horizon:'#172637',glow:'#28536a',ground:'#0b0d14',fog:'#141a26',fogDensity:.00042,hemiSky:'#24324f',hemiGround:'#3b2a1c',hemi:.55,exposure:1.05,env:.55,cloud:'#2b3b53',cloudLit:'#42617f',sun:'#000000',sunLight:0,sunDisc:0,sunGlow:0,silhouette:'#06070c',haze:0},
+ {el:-12,zenith:'#02050e',upper:'#081434',horizon:'#182a3b',glow:'#28536a',ground:'#0c0e16',fog:'#151b28',fogDensity:.00042,hemiSky:'#25344f',hemiGround:'#3b2a1c',hemi:.56,exposure:1.05,env:.56,cloud:'#2a3a50',cloudLit:'#42617f',sun:'#000000',sunLight:0,sunDisc:0,sunGlow:0,silhouette:'#07080e',haze:0},
  {el:-7,zenith:'#050c22',upper:'#12265a',horizon:'#45456a',glow:'#a85c3c',ground:'#11131c',fog:'#202638',fogDensity:.0004,hemiSky:'#2e3f66',hemiGround:'#3a2c22',hemi:.62,exposure:1.04,env:.6,cloud:'#3c3040',cloudLit:'#b87a60',sun:'#ff6a3a',sunLight:0,sunDisc:0,sunGlow:.1,silhouette:'#0b0d16',haze:.05},
  {el:-3.5,zenith:'#0c1b44',upper:'#2a4790',horizon:'#8d7a98',glow:'#c0704c',ground:'#1a1b26',fog:'#3b3d55',fogDensity:.00038,hemiSky:'#43578c',hemiGround:'#3e3028',hemi:.72,exposure:1.02,env:.68,cloud:'#4a3c55',cloudLit:'#d88a6c',sun:'#ff7038',sunLight:0,sunDisc:0,sunGlow:.35,silhouette:'#151622',haze:.15},
  {el:-.8,zenith:'#18306a',upper:'#4466ae',horizon:'#e08c6c',glow:'#ff9a5a',ground:'#262430',fog:'#6a5866',fogDensity:.00034,hemiSky:'#5f73aa',hemiGround:'#4a3a2e',hemi:.82,exposure:1,env:.78,cloud:'#5c4660',cloudLit:'#ffa27a',sun:'#ff7a32',sunLight:.25,sunDisc:16,sunGlow:.85,silhouette:'#2a2632',haze:.35},
@@ -72,7 +72,7 @@ void main(){
  col+=sunColor*sunGlow*.22*pow(max(cs,0.),2.)*exp(-max(h,0.)*7.)*(1.-smoothstep(.05,.35,sunDir.y));
  // Stars.
  if(h>.04&&stars>0.){vec2 g=vec2(az*1800.,h*600.);vec2 id=floor(g);float r=sh(id);float twinkle=.7+.3*sin(time*2.+r*40.);
-  float star=step(.9965,r)*(1.-smoothstep(.0,.35,length(fract(g)-.5)))*twinkle*smoothstep(.04,.25,h);col+=vec3(.85,.9,1.)*star*stars*1.6;}
+  float star=step(.9965,r)*(1.-smoothstep(.0,.35,length(fract(g)-.5)))*twinkle*smoothstep(.04,.25,h);col+=vec3(.85,.9,1.)*star*stars*.68;}
  // Moon: a lit sphere whose phase comes from where the sun is, the dark
  // side faintly earthlit, and a halo.
  if(moonUp>0.){
@@ -91,8 +91,16 @@ void main(){
  float hill=sk.b*.55,tower=sk.r*1.4*towers;
  if(e<max(hill,tower)&&e>-1.){
   vec3 dark=mix(horizon*.18,horizon*.32,smoothstep(-.5,1.,e));dark=mix(dark,silhouette*mix(.92,1.06,smoothstep(-.5,1.,e)),haze);
-  if(e<tower&&windows>0.){vec2 g=vec2(az*9000.,e*90.);vec2 id=floor(g);float lit=step(sh(id),sk.g*.55)*step(.25,fract(g.x))*step(.3,fract(g.y));
-   vec3 wc=mix(vec3(1.,.75,.45),vec3(.8,.88,1.),step(.6,sh(id+3.1)));dark+=wc*lit*windows*.9*(1.-smoothstep(.0,.15,-e));}
+  if(e<tower&&windows>0.){
+   // Keep the waterfront legible in the showroom and at low render scales.
+   vec2 g=vec2(az*2180.,e*21.),id=floor(g);
+   float lit=step(sh(id),sk.g*.44)*smoothstep(.06,.32,fract(g.x))*smoothstep(.18,.53,fract(g.y));
+   vec3 wc=mix(vec3(1.,.63,.32),vec3(.46,.8,1.),step(.38,sh(floor(id/vec2(6.,2.)))));
+   dark+=wc*lit*windows*.45*(1.-smoothstep(.0,.15,-e));
+   dark+=vec3(.036,.063,.092)*windows*(.5+.5*sk.g)*(1.-smoothstep(.0,.58,e));
+   float edge=1.-smoothstep(.004,.03,tower-e);
+   dark+=vec3(1.,.028,.01)*edge*step(.5,tower)*step(.85,sh(vec2(id.x,23.)))*windows;
+  }
   col=dark+glow*.12*(1.-smoothstep(0.,.6,e));
  }
  col=mix(col,ground,smoothstep(0.,-.03,h));

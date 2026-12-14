@@ -1,3 +1,4 @@
+import {directionMap,inGallery} from './expressway.js';
 import {streetDistance} from './streets.js';
 import * as THREE from 'three';
 import {ROADS,ROAD_SAMPLES,JUNCTIONS,TUNNELS,BRIDGES,BRIDGE,BAYSHORE,EDGE,DECK,RAMP_EDGE,PARKING,LOT,LOT_SHIFT,MODE,
@@ -176,15 +177,7 @@ function signMaterial(lines,arrow){
  const key=lines.join('|')+'|'+arrow;if(SIGN_CACHE.has(key))return SIGN_CACHE.get(key);
  let map=null;
  if(typeof document!=='undefined'){
-  const c=document.createElement('canvas');c.width=512;c.height=192;const g=c.getContext('2d');
-  g.fillStyle='#0d5b37';g.fillRect(0,0,512,192);g.strokeStyle='#e8efe9';g.lineWidth=6;g.strokeRect(9,9,494,174);
-  g.fillStyle='#f2f5f2';g.textBaseline='middle';g.textAlign='left';
-  const x=arrow?150:44,fit=(t,size)=>{g.font=`700 ${size}px "Inter","Helvetica Neue",Arial,sans-serif`;while(g.measureText(t).width>512-x-30&&size>20){size-=2;g.font=`700 ${size}px "Inter","Helvetica Neue",Arial,sans-serif`;}};
-  lines.forEach((t,k)=>{fit(t,k?40:56);g.fillText(t,x,lines.length===1?98:k?132:68);});
-  g.save();g.translate(arrow?82:0,96);
-  if(arrow){g.rotate(arrow==='right'?Math.PI/4:0);g.beginPath();g.moveTo(0,-46);g.lineTo(30,-10);g.lineTo(11,-10);g.lineTo(11,44);g.lineTo(-11,44);g.lineTo(-11,-10);g.lineTo(-30,-10);g.closePath();g.fill();}
-  g.restore();
-  map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  map=directionMap(lines[0],lines[1],arrow);
  }
  const m=new THREE.MeshStandardMaterial({color:map?'#ffffff':'#0d5b37',map,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:.3,roughness:.55,metalness:0});
  SIGN_CACHE.set(key,m);return m;
@@ -195,8 +188,8 @@ const LIT_KEYS=new Set(['road','barrier','wall','tiles']);
 
 export function buildWorld(scene){
  const materials={road:asphaltMaterial(),barrier:litConcrete('#9a978f','barrier'),wall:litConcrete('#8c8a84','wall'),tiles:tunnelTiles(),
-  structure:uplitConcrete('#86837c'),pylon:uplitConcrete('#b6b2a8'),metal:metalMaterial(),lamp:glowMaterial('#fff2dc',6),tunnelLamp:glowMaterial('#eef6ff',2.4),
-  cable:glowMaterial('#c9dcff',.55),beacon:glowMaterial('#ff2a1c',9),parkLamp:glowMaterial('#ffc58a',6),
+  structure:uplitConcrete('#86837c'),pylon:uplitConcrete('#b6b2a8'),metal:metalMaterial(),lamp:glowMaterial('#cdebff',5),tunnelLamp:glowMaterial('#ffb45b',2.7),
+  cable:glowMaterial('#add7ff',.94),beacon:glowMaterial('#ff2a1c',9),parkLamp:glowMaterial('#ffc58a',6),
   cushion:new THREE.MeshStandardMaterial({color:'#e8b81c',emissive:'#e8b81c',emissiveIntensity:.14,roughness:.6}),stripe:new THREE.MeshStandardMaterial({color:'#18191b',roughness:.6}),
   hall:new THREE.MeshStandardMaterial({color:'#2c2e31',roughness:.7}),window:glowMaterial('#ffe6bf',3.2),vend:glowMaterial('#9fd8ff',4)};
  const group=new THREE.Group();group.name='expressway';
@@ -271,7 +264,7 @@ export function buildWorld(scene){
    {const pole=d.ramp?LAMPS.rampPole:LAMPS.pole,hx=d.ramp?LAMPS.rampX:LAMPS.x;
     for(let n=Math.ceil(a*d.step*d.scale/LAMPS.spacing);n*LAMPS.spacing/d.scale/d.step<b-1e-6;n++){
      const i=n*LAMPS.spacing/d.scale/d.step,k=d.k(Math.round(i));
-     if(d.FLAG[k]&(SECTION.tunnel|SECTION.covered|SECTION.underDeck)||d.WL[k]<.66)continue;
+     if(d.FLAG[k]&(SECTION.tunnel|SECTION.covered|SECTION.underDeck)||d.WL[k]<.66||inGallery(road,i*d.step))continue;
      const {f,r,u}=axes(d,i),base=at(d,i,pole,1.07),top=at(d,i,pole,LAMPS.height+.55),head=at(d,i,hx,LAMPS.height+.1);
      box(geo.metal,scale(add(base,top),.5),r,u,f,.13,(LAMPS.height-.52)/2,.13);
      beam(geo.metal,top,at(d,i,hx-.2,LAMPS.height+.42),.12,.12);
@@ -334,7 +327,7 @@ export function buildWorld(scene){
    for(const x of [leftPost,rightPost])box(geo.metal,at(d,i,x,4.41),r,u,f,.2,3.34,.2);
    box(geo.metal,at(d,i,(leftPost+rightPost)/2,7.75),r,u,f,(rightPost-leftPost)/2+.3,.3,.3);
    const ahead=d.bay?['BAYSHORE LINE',d.S.part[k]===0?'EAST':'WEST']:[d.road.name.toUpperCase(),'NO HESI'];
-   const out=[exit.kind==='exit'?'CITY · '+exit.name.toUpperCase():exit.sign,back>400?`EXIT ${(back/1609.344).toFixed(1)} MI`:'EXIT'];
+   const out=[exit.kind==='exit'?'CITY · '+exit.name.toUpperCase():exit.sign,'EXIT  '+back+' m'];
    signs.push({material:signMaterial(ahead,'up'),at:at(d,i,-.6,8.6),r,u,f,w:7.2},{material:signMaterial(out,'right'),at:at(d,i,Math.max(EDGE.right+1.4,d.RIGHT[k]-3.6),8.6),r,u,f,w:7.2});
   }}
  // The parking area's rest hall beyond the lot's far parapet: lit windows,
@@ -397,7 +390,7 @@ export function buildWorld(scene){
    for(const chunk of group.children){if(chunk===signGroup){for(const m of chunk.children)m.visible=p.distanceTo(m.position)<range;continue;}
     let near=false;for(const m of chunk.children){sphere.copy(m.geometry.boundingSphere);if(p.distanceTo(sphere.center)-sphere.radius<range){near=true;break;}}chunk.visible=near;}},
   // The signs' glow follows the street lamps (0 by day, 1 at night).
-  night(level){for(const m of SIGN_CACHE.values())m.emissiveIntensity=.08+.3*level;}};
+  night(level){for(const m of SIGN_CACHE.values())m.emissiveIntensity=.1+.78*level;}};
 }
 
 // Where the ground is cut away over the cuttings: between the middles of the

@@ -1,4 +1,4 @@
-# Hosts the game and its room API together; static Vercel hosting cannot run rooms.
+# Optional dedicated Node host with 20 seats per public room.
 services:
   - type: web
     name: northline
