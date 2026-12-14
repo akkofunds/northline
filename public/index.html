@@ -8,17 +8,17 @@
  <div class="loader-art" aria-hidden="true"></div>
  <div class="loader-brand" aria-hidden="true"><b>NORTHLINE</b><span>Midnight Run</span></div>
  <div class="loader-box"><div class="loader-bar" aria-hidden="true"><i></i></div><span id="loader-status" role="status">Preparing your BMW M4</span></div>
- <p class="loader-tip" id="loader-tip">Low keeps every traffic car and runs best on older laptops.</p>
+ <p class="loader-tip" id="loader-tip">Free Roam has no AI traffic. Explore Tokyo alone or invite friends.</p>
 </div>
 
 <header><div class="brand">NORTHLINE <span>MIDNIGHT RUN</span></div><div id="online-status">Solo drive</div><button id="pause" aria-label="Pause game">Pause</button></header>
 
 <main id="menu">
  <div class="menu-side">
-  <div class="logo"><span class="logo-kicker">Midnight Run</span><h1 class="logo-word">NORTHLINE</h1><span class="logo-sub">City streets · No Hesi</span></div>
+  <div class="logo"><span class="logo-kicker">Midnight Run</span><h1 class="logo-word">NORTHLINE</h1><span class="logo-sub">Choose your drive</span></div>
   <nav class="menu-list" aria-label="Main menu">
    <button id="start" class="primary" disabled>Loading car…</button>
-   <button class="selected" data-tab="drive">Session</button>
+   <button class="selected" data-tab="drive">Game modes</button>
    <button data-tab="garage">Garage</button>
    <button data-tab="camera">Camera</button>
    <button data-tab="convoy">Multiplayer</button>
@@ -29,13 +29,16 @@
  <div class="menu-clock" aria-hidden="true"><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
  <aside class="menu-panel">
   <section id="tab-drive" class="setup-panel">
-   <figure class="panel-art" style="--art:url(assets/ui/portal.webp)"><figcaption><small>WESTPORT MEET</small><b>City streets &amp; No Hesi</b></figcaption></figure>
-   <div class="stats"><div><b id="road-length"></b><small>MI OF ROAD</small></div><div><b id="traffic-population">2,800</b><small>TRAFFIC</small></div><div><b>3</b><small>FREEWAY LOOPS</small></div></div>
-   <p class="help">Drive straight for Skyline traffic or turn at the first intersection to explore. Press <kbd>M</kbd> for the map. Filled dots mark entrances and open dots mark exits.</p>
+   <div class="mode-picker" aria-label="Game modes">
+    <button data-mode="roam" aria-pressed="true"><span>01</span><b>Free Roam</b><small>Tokyo streets · No traffic</small></button>
+    <button data-mode="hesi" aria-pressed="false"><span>02</span><b>No Hesi</b><small>Expressways · Weave through traffic</small></button>
+    <button data-mode="racing" aria-pressed="false"><span>03</span><b>Racing</b><small>Seiran Circuit · One lap</small></button>
+   </div>
+   <p id="mode-description" class="help"></p>
    <label>Graphics<select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
    <label>Time of day<select id="time-of-day"><option value="live" selected>Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
-   <p class="help">Low runs without effects for older laptops. Balanced adds bloom and anti-aliasing, High sharper shadows, more of the city and the city reflected in the towers' glass, Ultra ambient occlusion and wet patches. MAX renders above screen resolution with rain-wet roads, for a fast desktop graphics card. Live time follows the real sun and moon over Chicago (US Central Time).</p>
-   <p class="help keys"><kbd>T</kbd> roll race <kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> handbrake</p>
+   <p class="help">Live uses Central Time. Choose Day, Sunset or Night for a fixed sky.</p>
+   <p class="help keys"><kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> handbrake</p>
   </section>
   <section id="tab-garage" class="setup-panel" hidden>
    <figure class="plate-art"><div class="plate-stage"><canvas id="plate-preview" width="512" height="256" role="img" aria-label="Your number plate"></canvas></div><figcaption><small>GARAGE</small><b id="garage-car">Your M4</b></figcaption></figure>
@@ -62,11 +65,11 @@
    <p class="help">Drag on the road to orbit around your car. Scroll to zoom. The camera keeps your chosen angle. V recenters it; C switches views.</p>
   </section>
   <section id="tab-convoy" class="setup-panel" hidden>
-   <figure class="panel-art" style="--art:url(assets/ui/meet.webp)"><figcaption><small>ONLINE</small><b>Northline Meet</b></figcaption></figure>
+   <figure class="panel-art" style="--art:url(assets/ui/meet.webp)"><figcaption><small>ONLINE</small><b><span id="room-mode">Free Roam</span></b></figcaption></figure>
    <label>Driver name<input id="driver-name" maxlength="18" value="Driver" autocomplete="off"></label>
    <button id="quick-join" class="primary" disabled>Quick Join · 20-player servers</button>
    <details><summary>Choose a server</summary><button id="refresh-servers">Refresh servers</button><div id="server-list" aria-live="polite"></div></details>
-   <p class="help">Meet at Westport. Follow a green No Hesi sign to join 2,800 traffic vehicles on Skyline, the Bayshore Line and the Inner Ring. Press T at speed to race nearby friends. Follow a city exit to get back to the streets.</p>
+   <p class="help" id="room-hint"></p>
    <div class="room-controls"><button id="host">Private room</button><button id="leave">Leave room</button></div>
    <label>Room code<input id="room-code" placeholder="Enter your friend's code" maxlength="40" autocomplete="off"></label>
    <button id="join">Join room</button>
@@ -86,7 +89,7 @@
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
   <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span></div>
  </section>
- <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span><kbd>T</kbd>Race</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
+ <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span id="race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
 </div>
 
 <div id="pause-panel" class="modal" hidden>
@@ -94,11 +97,11 @@
   <small class="kicker">Northline · Session</small>
   <h2>Paused</h2>
   <p id="pause-stats"></p>
-  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Settings</button><button id="restart">Restart</button></nav>
+  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Settings</button><button id="restart">Restart</button><button id="change-mode">Change mode</button></nav>
   <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
   <label class="pause-graphics" for="pause-time">Time of day<select id="pause-time"><option value="live">Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
  </div>
- <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Handbrake</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span><kbd>T</kbd>Roll race</span><span><kbd>R</kbd>Back to meet</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
+ <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Handbrake</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
 </div>
 
 <div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button><button id="touch-race">Race</button></div>

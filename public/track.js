@@ -1,4 +1,12 @@
-import {streetHeight,streetSlope} from './elevation.js';
+import {streetHeight} from './elevation.js';
+// A session uses one surface for the player, remote cars and tyre forces.
+let ground=streetHeight;
+export function setSurface(sample=streetHeight){ground=sample;}
+export function surfaceSlope(x,z,out){
+ out.g=ground(x,z-.5)-ground(x,z+.5);
+ out.b=Math.atan(ground(x-.5,z)-ground(x+.5,z));
+ return out;
+}
 // Northline City Expressway: a network of elevated roads through an original
 // city by the sea.
 //
@@ -502,7 +510,7 @@ export function frame(s,out={}){
 // height above it (written into out).
 const tmp={};
 export function deckPoint(s,x,up=0,out={}){
- if(inCity(s)){out.x=x;out.z=CITY-s;out.y=streetHeight(x,out.z)+up;return out;}
+ if(inCity(s)){out.x=x;out.z=CITY-s;out.y=ground(x,out.z)+up;return out;}
  frame(s,tmp);const ch=Math.cos(tmp.h),sh=Math.sin(tmp.h);
  out.x=tmp.x+ch*x;out.y=tmp.y+up;out.z=tmp.z+sh*x;return out;
 }
@@ -510,7 +518,7 @@ export function deckPoint(s,x,up=0,out={}){
 // right and up, as plain arrays.
 export function basis(s,out={f:[0,0,0],r:[0,0,0],u:[0,0,0]},x=0){
  if(inCity(s)){
-  const {g,b}=streetSlope(x,CITY-s,tmp),{f,r,u}=out;
+  const {g,b}=surfaceSlope(x,CITY-s,tmp),{f,r,u}=out;
   const dx=-Math.tan(b),len=Math.hypot(1,g),up=Math.hypot(len,dx);
   f[0]=0;f[1]=g/len;f[2]=-1/len;
   u[0]=-dx/up;u[1]=1/up;u[2]=g/up;

@@ -5,12 +5,12 @@ const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application
 http.createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost');
  if(url.pathname.startsWith('/api/')){
- if(req.method==='GET'&&url.pathname==='/api/rooms')return json(res,200,rooms.list());
+ if(req.method==='GET'&&url.pathname==='/api/rooms')return json(res,200,rooms.list(url.searchParams.get('mode')||'hesi'));
  if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
  if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return json(res,403,{error:'Origin denied'});
  let body='';for await(const chunk of req){body+=chunk;if(body.length>16384)return json(res,413,{error:'Request too large'});}let data;try{data=JSON.parse(body);}catch{return json(res,400,{error:'Invalid JSON'});}
  let result;
- if(url.pathname==='/api/join')result=rooms.join(data.room,data.name);
+ if(url.pathname==='/api/join')result=rooms.join(data.room,data.name,data.mode);
  else if(url.pathname==='/api/state')result=rooms.state(data.token,data.local||{});
  else if(url.pathname==='/api/leave'){rooms.leave(data.token);result={ok:true};}
  else return json(res,404,{error:'Not found'});
