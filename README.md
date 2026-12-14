@@ -2,23 +2,33 @@
 
 ![Northline loading screen](docs/loading.jpg)
 
-Cruise Northline City with friends in the browser. Drive the streets, merge onto one of three expressways to weave through 2,800 vehicles, or start a rolling race. The BMW M4, Lamborghini Aventador SVJ and McLaren P1 each have their own engine simulation, paint and number plates. The SVJ and P1 are available to admins. The city follows Chicago's day and night cycle and has five graphics presets.
+Choose a drive in **Game modes**, pick your car, then select **Drive**. To meet friends, select the same mode before joining the same Multiplayer room. **Esc → Change mode** returns to the launcher. Only the selected world loads. The SVJ and P1 retain the existing admin restriction.
+
+| Mode | Where you start | How it plays |
+| --- | --- | --- |
+| [Free Roam](docs/free-roam.jpg) | Shibuya, Tokyo | Explore [78 km of connected streets](docs/tokyo.jpg), shopping alleys and bay crossings alone or with friends. No AI vehicles. This is an original Tokyo-inspired layout. |
+| [No Hesi](docs/no-hesi.jpg) | Westport on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. |
+| [Racing](docs/oval.jpg) | [Your painted grid box](docs/grid.png) | Follow the cones for [one 1.95 km lap](docs/infield.jpg) through the banked turn and infield. Solo starts automatically. Online, everyone presses T to ready up. |
+
+For direct links append `?mode=roam`, `?mode=hesi` or `?mode=racing`. Free Roam opens at night unless you already saved a sky preference.
+
+In Racing the room clock starts a four-second countdown. Keep going past the first coned junction and take the diagonal into the infield at the end of the bank. Go through the dips and the eastern hairpin, then make the tight left back onto the straight. Reverse distance counts against your lap. The server or private host calculates order and crossing times from driver positions. Press T during a multiplayer lap to retire, then T on the results screen to request a rematch. A heat closes after all drivers finish or retire, or after three minutes.
 
 ## Play locally
 
 Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **Start Game.cmd** does the same. No dependency installation is required.
 
 - W / Up: accelerate. S / Down: brake. A / D or Left / Right: steer.
-- Q: reverse after stopping. Space: handbrake. B: recover. R: return your car to the meet; the map and live traffic stay unchanged.
+- Use Q for reverse after stopping, Space for the handbrake, B for recovery and R to restart a solo drive.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - C: cycle the chase camera, the cockpit and the bonnet camera.
-- T: start a roll race (above 35 mph on the expressway), or cancel one.
+- Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
 - Drag / scroll: orbit / zoom the chase camera. V: recenter it.
 - M: open the whole network on the dashboard map (and back).
 - Esc: pause, change graphics or the time of day.
 - Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera, LB / RB indicators.
 
-You start at **Westport Meet**. Drive straight under the green **No Hesi** signs for the Skyline on-ramp. At the first intersection, turn left towards North Ridge or right towards the waterfront. Use the right-hand exit lane at a city sign to return to street level. The drive continues in the same room with the same traffic and score.
+In No Hesi, follow the Westport ramp onto Skyline. Use a signed right-hand exit lane to reach street level.
 
 ## Interface
 
@@ -31,7 +41,7 @@ The UI is an original, quiet design in greys and light greys, like a car's centr
 | ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
 - **Loading screen:** key art, a thin progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
-- **Main menu:** the live 3D car between a light menu panel (Drive / Session / Garage / Camera / Multiplayer, arrow keys or mouse) and a settings card for each tab, with the date and time in Chicago above it.
+- **Main menu:** the live 3D car between a light menu panel (Drive / Game modes / Garage / Camera / Multiplayer, arrow keys or mouse) and a settings card for each tab, with the date and time in Chicago above it.
 - **Dashboard (top right):** one small light grey panel: MPH, P R N D with the current gear, a thin power bar, the clock and the frame rate, beside the map. The map turns with your car and shows both carriageways, the harbour and the sea, traffic (semis darker), race rivals and friends. It names where you are and what comes next (for example *Bay Bridge 0.6 mi*). M opens the city map across the top of the screen.
 - **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
 - **Pause:** points, miles and lap, Resume / Roll race / Settings / Restart, graphics and time of day, and a controls card.
@@ -52,7 +62,7 @@ The key art in `public/assets/ui/` was rendered in the game itself and graded to
 
 **About the admin lock:** the password is kept in the page as base64, which is an encoding, not encryption. Anyone who reads the page's source can decode it, and anyone who edits the page in their browser can unlock the car. It keeps the SVJ and the P1 out of casual hands, nothing more. The rooms server accepts either car from any driver; a real lock needs the server to check the password and to refuse the cars from players it has not unlocked.
 
-## The Northline map
+## The No Hesi network
 
 The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and the darker lines trace the expressways. Filled dots mark entrances and hollow dots mark exits. The small map points towards the nearest entrance and gives its straight-line distance.
 
@@ -68,7 +78,7 @@ The map has about **276 miles (445 km)** of roads. About 215 miles are surface s
 | Bayshore Line | Harbor, Airport | Harbor, East Bay |
 | Inner Ring | Connect from either expressway | Follow a Bayshore connector |
 
-**Free roam** includes the Westport meet, four gas stations, the northern switchbacks, a lake road, waterfront bridges and an airport runway. The switchbacks climb more than 50 m through the wooded hills of North Ridge. The gas stations are scenery and places to meet. The harbour parking area remains open on Bayshore.
+**The No Hesi street network** includes the Westport meet, four gas stations, the northern switchbacks, a lake road, waterfront bridges and an airport runway. The switchbacks climb more than 50 m through the wooded hills of North Ridge. The gas stations are scenery and places to meet. The harbour parking area remains open on Bayshore.
 
 Along the way:
 
@@ -79,11 +89,11 @@ Along the way:
 - **Industrial and the Airport Tunnel:** past the bridge the Bayshore drops into an open cutting between retaining walls and through a 1.2 km tunnel 10 m down under the airport channel, the airport on its peninsula beyond.
 - **East Bay:** the city's eastern edge, where the east loop swings out over the sea.
 
-![Westport crossing with street traffic](docs/streets.jpg)
+![No Hesi on Skyline](docs/no-hesi.jpg)
 
 **City streets** have one to three lanes each way. The asphalt, sidewalks, paired crossings, arrows, signals, lamps, shelters and street trees come from ModelMaker's street scene. The paint follows curved streets and changes with the lane count. Along the Skyline entrance you can take Foundry Lane or Railway Terrace to explore the blocks on either side of the ramp.
 
-**Local traffic** follows 91 clockwise routes with six cars per block. Vehicles brake before the crosswalk, wait for green and indicate before turning right. Parked vehicles occupy marked bays at the meet. Local cars and signals use a shared time cycle in rooms, so clock differences between computers can affect their timing. Contact affects your car while local drivers stay on their routes. The expressway simulation and scoring are separate.
+AI drivers run on the No Hesi expressways. Street traffic is disabled.
 
 ![North Ridge climb](docs/ridge.jpg)
 
@@ -91,9 +101,9 @@ Each driver sees the same layout. Buildings, lamps, signals and foliage are inst
 
 ## Day and night
 
-**Live · Central Time** (the default) puts the sun and moon where they really are over Chicago, on US Central Time (CST, or CDT in summer): sunrise and sunset come at the real times for the date, the sunlight warms towards evening, twilight glows after sunset, and the moon shows its real phase. Street lamps come on around sunset and go off around sunrise. Office windows fill through the morning and empty after six (and stay mostly dark at weekends); homes light up in the evening. **Day**, **Sunset** and **Night** fix the sky instead. Choose it in the menu or on the pause screen; the dashboard clock shows the time in the scene.
+**Live · Central Time** puts the sun and moon where they really are over Chicago, on US Central Time (CST, or CDT in summer): sunrise and sunset come at the real times for the date, the sunlight warms towards evening, twilight glows after sunset, and the moon shows its real phase. Street lamps come on around sunset and go off around sunrise. Office windows fill through the morning and empty after six (and stay mostly dark at weekends); homes light up in the evening. **Day**, **Sunset** and **Night** fix the sky instead. Choose it in the menu or on the pause screen; the dashboard clock shows the time in the scene.
 
-## Traffic
+## No Hesi traffic
 
 The three circuits share 2,800 persistent vehicles in proportion to road length. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
 
@@ -104,6 +114,12 @@ The three circuits share 2,800 persistent vehicles in proportion to road length.
 - **Number plates:** every vehicle carries plates, front and rear: the hatchbacks and pickups on their bumpers and tailgates, the BMWs where the M4 has them; the semis keep the plates painted on their own model, on the tractor's front bumper and the trailer's back. The traffic draws from twenty made-up plates (a few personalised, a fifth of them black); another driver's car shows the plate they chose in their garage.
 
 Traffic slows for the turnaround loops and the ring's tighter corners. Nearby vehicles are picked separately for each driver, so friends kilometres apart still meet the same shared population.
+
+## Exhaust afterfire
+
+[Compare the three bursts](docs/afterfire.png). The M4 has two pairs of outlets, the SVJ two raised pipes and the P1 a single broad outlet. In all three, sustained load followed by a rapid lift or a loaded upshift can produce a short flame. The effect runs on the same throttle and gear changes as the engine synth. Friends receive a burst event with each new ignition, independent of their render rate. It has no effect on acceleration.
+
+This is a tuned-exhaust interpretation. [Science ABC](https://www.scienceabc.com/innovation/how-do-cars-shoot-flames-from-their-exhaust) describes residual fuel burning in a hot exhaust. Haltech explains [shift torque reduction](https://support.haltech.com/portal/en/kb/articles/torque-reduction) and [ignition cut and fuel in the exhaust](https://support.haltech.com/portal/en/kb/articles/traction-control-user-s-guide). Heat thresholds, colours and burst durations are game settings.
 
 ## Driving and racing
 
@@ -139,9 +155,9 @@ Traffic count, simulation and physics are identical on every preset; presets cha
 
 ## Multiplayer
 
-**Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers share the complete 2,800-vehicle fleet in small WebRTC packets, and race each other. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
+**Private rooms:** choose Multiplayer → Private room, then give your friend the code. They choose Join room. Up to four drivers connect over WebRTC. The host shares traffic in No Hesi and manages the race clock in Racing. Keep the host's game open and active. Restrictive networks can still block direct WebRTC connections; no TURN relay is provisioned.
 
-**Public rooms:** Quick Join and the optional server list support three rooms with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns expressway traffic and sends each driver the vehicles around them; drivers are non-colliding ghosts. New sessions get their own spot at Westport Meet. Race packets from other players are checked before they are trusted. Room state is in memory and resets on server restart.
+**Public rooms:** Quick Join and the optional server list support three rooms per mode with up to 20 drivers each. A running Node host serves both the game and `/api` endpoints. The server owns expressway traffic and sends each driver the vehicles around them; drivers are non-colliding ghosts. Each new session gets a separate starting spot in the selected mode. Race packets from other players are checked before they are trusted. Room state is in memory and resets on server restart.
 
 **The existing static Vercel deployment has no room backend.** It can run solo and private rooms but cannot provide public Quick Join. The UI disables public joining when the API is unavailable.
 
@@ -157,9 +173,15 @@ A Dockerfile is also included for a Node/container host. For trusted LAN play, s
 
 Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. Public rooms require the Node server.
 
-To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Drive through Westport onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your own spot at the meet.
+To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi and merge onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your own spot at the meet.
 
 ## Scope and assets
+
+### Racing scene
+
+[Cartoon Race Track – Oval](https://sketchfab.com/3d-models/cartoon-race-track-oval-f88b33a3a65c4965b03578dc7f4f6eb4) by [RCC Design](https://sketchfab.com/retrovalorem), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original 320,685,440-byte GLB is stored losslessly in `public/assets/oval`. Run `node tools/pack-oval.mjs path/to/source.glb` to regenerate the chunks. The reconstruction test verifies the original SHA-256.
+
+The renderer uses the supplied geometry, trees, lights, scenery and signs. It adapts legacy specular-gloss materials for Three.js and animates the start lights. MAX with an 8192-capable GPU selects the original textures at scene load. Other presets use smaller WebP copies of eight large maps. The driving samples in `oval-path.js` trace the bank and infield meshes, with the grid taken from the painted start positions. The track mesh is unchanged.
 
 This is an independent browser prototype: an original city and road network in the spirit of night-time highway traffic-weaving, not a recreation of any existing game's map. It does not use Assetto Corsa technology, model deformation, accounts or anti-cheat.
 

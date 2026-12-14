@@ -1,3 +1,6 @@
+import {MODES,gridStart} from './public/course.js';
+import {cleanFlash} from './public/afterfire.js';
+import {Heat,cleanVote} from './public/heat.js';
 import {citySpawn} from './public/streets.js';
 import {playerX,wrapS} from './public/track.js';
 import {randomUUID} from 'node:crypto';
@@ -7,27 +10,34 @@ import {cleanRace} from './public/race.js';
 import {cleanPaint,cleanSharedPlate,cleanPlateStyle} from './public/garage.js';
 import {cleanCarId,TOP_SPEED} from './public/cars.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-// Public rooms: each runs its own traffic round the loop; every player gets
-// the vehicles around them (packed) and the other drivers, race state included.
+// Separate room pools. Only No Hesi constructs a fleet, and only Racing
+// runs a shared clock. Allow a cold client time to load its scene.
 export function createRooms(clock=()=>Date.now()){
- const rooms=Array.from({length:3},(_,i)=>({id:'northline-'+(i+1),name:['Northline · Downtown','Northline · Harbour','Northline · Night runners'][i],seed:38127+i*933,players:new Map(),traffic:null}));
+ const rooms=MODES.flatMap(mode=>Array.from({length:3},(_,i)=>({
+  id:(mode==='hesi'?'northline':mode)+'-'+(i+1),mode,
+  name:({roam:'Tokyo',hesi:'No Hesi',racing:'Seiran Circuit'})[mode]+' · 0'+(i+1),
+  seed:38127+i*933,players:new Map(),traffic:null,heat:mode==='racing'?new Heat():null
+ })));
  const sessions=new Map();
- function clean(){for(const [token,s] of sessions)if(clock()-s.player.seen>10000){s.room.players.delete(token);sessions.delete(token);}}
+ function clean(){for(const [token,s] of sessions)if(clock()-s.player.seen>(s.loading?120000:10000)){s.room.players.delete(token);sessions.delete(token);}}
  return {
- list(){clean();return rooms.map(r=>({id:r.id,name:r.name,players:r.players.size,capacity:20}));},
- join(id,name){clean();const room=id?rooms.find(r=>r.id===id):rooms.filter(r=>r.players.size<20).sort((a,b)=>b.players.size-a.players.size)[0];if(!room)return {error:'No room available. Refresh the server list.',status:404};if(room.players.size>=20)return {error:'Room is full. Choose another server or Quick Join.',status:409};
+ list(mode='hesi'){clean();return rooms.filter(r=>r.mode===mode).map(r=>({id:r.id,name:r.name,players:r.players.size,capacity:20}));},
+ join(id,name,mode){clean();const group=rooms.filter(r=>r.mode===(mode||'hesi'));
+  const room=id?group.find(r=>r.id===id):group.filter(r=>r.players.size<20).sort((a,b)=>b.players.size-a.players.size)[0];if(!room)return {error:'No room available. Refresh the server list.',status:404};if(room.players.size>=20)return {error:'Room is full. Choose another server or Quick Join.',status:409};
   // Empty rooms do not advance their fleet. Warm each one once, on first
   // join, so loading the city never waits for three freeway simulations.
-  room.traffic??=createCircuitTraffic(room.seed);
+  if(room.mode==='hesi')room.traffic??=createCircuitTraffic(room.seed);
   const taken=new Set([...room.players.keys()].map(key=>sessions.get(key).slot));
   let slot=0;while(taken.has(slot))slot++;
-  const spawn=citySpawn(slot),token=randomUUID(),player={id:randomUUID(),name:String(name||'Driver').slice(0,18),car:'bmw',distance:spawn.distance,x:spawn.x,speed:0,heading:spawn.heading,steer:0,score:0,race:null,paint:null,plate:null,plateStyle:'white',signal:0,brake:false,seen:clock()};
-  room.players.set(token,player);sessions.set(token,{room,player,slot});return {token,id:player.id,room:room.id,name:room.name,seed:room.seed,slot,distance:player.distance,x:player.x};},
+  const spawn=mode?gridStart(mode,slot):citySpawn(slot),token=randomUUID(),player={id:randomUUID(),name:String(name||'Driver').slice(0,18),car:'bmw',distance:spawn.distance,x:spawn.x,speed:0,heading:spawn.heading,steer:0,score:0,race:null,paint:null,plate:null,plateStyle:'white',signal:0,brake:false,seen:clock()};
+  room.players.set(token,player);sessions.set(token,{room,player,slot,loading:!!mode});return {token,id:player.id,room:room.id,name:room.name,seed:room.seed,slot,distance:player.distance,x:player.x};},
  leave(token){const s=sessions.get(token);if(s)s.room.players.delete(token);sessions.delete(token);},
  state(token,local){clean();const s=sessions.get(token);if(!s)return {error:'Session expired. Join a server again.',status:401};const p=s.player;
   for(const k of ['x','distance','speed','heading','steer','score'])if(!Number.isFinite(local[k]))return {error:'Invalid driving state',status:400};
-  p.x=playerX(local.distance,local.x);p.distance=wrapS(local.distance);p.speed=clamp(local.speed,-12,TOP_SPEED);p.car=cleanCarId(local.car);p.heading=clamp(local.heading,-Math.PI,Math.PI);p.steer=clamp(local.steer,-.7,.7);p.score=Math.max(0,local.score);p.race=cleanRace(local.race);p.paint=cleanPaint(local.paint);p.plate=cleanSharedPlate(local.plate);p.plateStyle=cleanPlateStyle(local.plateStyle);p.signal=Math.sign(Number(local.signal)||0);p.brake=local.brake===true||local.brake===1;p.seen=clock();
-  return {seed:s.room.seed,distance:p.distance,fleet:packFleet(nearbyTraffic(s.room.traffic,p.distance,200,p.x)),players:[...s.room.players.values()].filter(o=>o!==p).map(({seen,...o})=>o),count:s.room.players.size};},
- step(dt){clean();for(const r of rooms)if(r.players.size)stepCircuitTraffic(r.traffic,[...r.players.values()],dt);}
+  s.loading=false;p.x=playerX(local.distance,local.x);p.distance=wrapS(local.distance);p.speed=clamp(local.speed,-12,TOP_SPEED);p.car=cleanCarId(local.car);p.heading=clamp(local.heading,-Math.PI,Math.PI);p.steer=clamp(local.steer,-.7,.7);p.score=Math.max(0,local.score);p.race=cleanRace(local.race);p.paint=cleanPaint(local.paint);p.plate=cleanSharedPlate(local.plate);p.plateStyle=cleanPlateStyle(local.plateStyle);p.signal=Math.sign(Number(local.signal)||0);p.brake=local.brake===true||local.brake===1;p.seen=clock();
+  p.flash=cleanFlash(local.flash);p.ready=cleanVote(local.ready);p.retire=cleanVote(local.retire);
+  const heat=s.room.heat?.update(clock()/1000,[...s.room.players.values()]);
+  return {heat,seed:s.room.seed,distance:p.distance,fleet:s.room.traffic?packFleet(nearbyTraffic(s.room.traffic,p.distance,200,p.x)):[],players:[...s.room.players.values()].filter(o=>o!==p).map(({seen,...o})=>o),count:s.room.players.size};},
+ step(dt){clean();for(const r of rooms)if(!r.players.size&&r.heat?.start!=null)r.heat=new Heat();else if(r.players.size&&r.traffic)stepCircuitTraffic(r.traffic,[...r.players.values()],dt);}
  };
 }

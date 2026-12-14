@@ -56,7 +56,7 @@ function skylineTexture(){
 const SKY_FRAGMENT=`uniform vec3 zenith;uniform vec3 upper;uniform vec3 horizon;uniform vec3 glow;uniform vec3 ground;uniform vec3 silhouette;
 uniform vec3 sunColor;uniform vec3 sunDir;uniform float sunDisc;uniform float sunGlow;uniform vec3 moonColor;uniform vec3 moonDir;uniform float moonUp;
 uniform vec3 cloudColor;uniform vec3 cloudLit;uniform float sunLit;uniform float haze;
-uniform sampler2D clouds;uniform sampler2D skyline;uniform float stars;uniform float windows;uniform float time;varying vec3 vDir;
+uniform sampler2D clouds;uniform sampler2D skyline;uniform float towers;uniform float stars;uniform float windows;uniform float time;varying vec3 vDir;
 float sh(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
 void main(){
  // Straight up, atan(0,0) and asin(>1) are undefined (NaN on some GPUs);
@@ -88,7 +88,7 @@ void main(){
   float k=mix(exp(-h*4.)*.9,.4+.6*pow(max(cs,0.),5.),sunLit);vec3 cc=mix(cloudColor,cloudLit,k);col=mix(col,cc,c*mix(.85,.78,sunLit));}
  // Far skyline: towers in front of hills; windows lit at night, hazy by day.
  vec4 sk=texture2D(skyline,vec2(az,.5));float e=h*12.;
- float hill=sk.b*.55,tower=sk.r*1.4;
+ float hill=sk.b*.55,tower=sk.r*1.4*towers;
  if(e<max(hill,tower)&&e>-1.){
   vec3 dark=mix(horizon*.18,horizon*.32,smoothstep(-.5,1.,e));dark=mix(dark,silhouette*mix(.92,1.06,smoothstep(-.5,1.,e)),haze);
   if(e<tower&&windows>0.){vec2 g=vec2(az*9000.,e*90.);vec2 id=floor(g);float lit=step(sh(id),sk.g*.55)*step(.25,fract(g.x))*step(.3,fract(g.y));
@@ -108,7 +108,7 @@ export function lighting(scene,renderer,light){
  const color=()=>({value:new THREE.Color()});
  const uniforms={zenith:color(),upper:color(),horizon:color(),glow:color(),ground:color(),silhouette:color(),sunColor:color(),sunDir:{value:new THREE.Vector3(0,1,0)},sunDisc:{value:0},sunGlow:{value:0},
   moonColor:{value:new THREE.Color('#d8e2ff')},moonDir:{value:new THREE.Vector3(0,.5,-1).normalize()},moonUp:{value:1},cloudColor:color(),cloudLit:color(),sunLit:{value:0},haze:{value:0},
-  clouds:{value:cloudTexture()},skyline:{value:skylineTexture()},stars:{value:1},windows:{value:1},time:{value:0}};
+  clouds:{value:cloudTexture()},skyline:{value:skylineTexture()},towers:{value:0},stars:{value:1},windows:{value:1},time:{value:0}};
  const material=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms,
   vertexShader:'varying vec3 vDir;void main(){vDir=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:SKY_FRAGMENT});
  const sky=new THREE.Mesh(new THREE.SphereGeometry(5000,48,24),material);
@@ -157,6 +157,7 @@ export function lighting(scene,renderer,light){
  }
  return {
   state,
+  setCity(enabled){uniforms.towers.value=enabled?1:0;baked=null;lastSky=-1e9;},
   setMode(next){mode=TIME_MODES.includes(next)?next:'live';lastSky=-1e9;baked=null;refresh(Date.now());},
   // The sky follows the clock about once a second.
   update(time,camera,now=Date.now()){uniforms.time.value=time;sky.position.copy(camera.position);if(now-lastSky>1000){lastSky=now;refresh(now);}},
