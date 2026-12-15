@@ -1,6 +1,6 @@
 # Northline — Midnight Run
 
-![Northline loading screen](docs/loading.jpg)
+![Drive setup during a car download](docs/loading.jpg)
 
 Choose **No Hesi** or **Racing** in Drive setup. Racing opens on **Kaze GP** by default. Select **Seiran** under Race circuit for the original track. Choose a car, then select **Drive**. Use **Esc** to switch modes or circuits while driving. Switching leaves the room and opens the selected world. **Main menu** returns to setup. The SVJ and P1 retain their existing admin restriction.
 
@@ -21,9 +21,9 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
 - For a [handbrake drift](docs/drift.jpg), steer and hold Space above 11 mph (18 km/h). Feed in throttle to sustain the slide. Release Space and ease off the steering to regain grip. B recovers the car and R restarts a solo drive.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
-- C: cycle the chase camera, the cockpit and the bonnet camera.
+- Press C to move smoothly between chase, cockpit and bonnet views.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
-- Drag / scroll: orbit / zoom the chase camera. V: recenter it.
+- Drag to orbit and scroll to zoom. V glides back to the centered chase view from any camera.
 - M: open the whole network on the dashboard map (and back).
 - Esc: pause, change graphics or the time of day.
 - Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera, LB / RB indicators.
@@ -40,7 +40,8 @@ The menu shows the current car between the navigation and setup panels. Choose a
 | **City map (M)** | **Pause** |
 | ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
-- The garage, [No Hesi](docs/expressway-loading.jpg) and each [racing circuit](docs/gp-loading.jpg) have their own loading screens. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
+- Drive setup opens immediately with a preview of the selected car in its default finish. The Drive button shows loading progress. Choose the mode, circuit or graphics while the live model and your saved paint load. Switching cars keeps the garage visible.
+- [No Hesi](docs/expressway-loading.jpg) and each [racing circuit](docs/gp-loading.jpg) have their own loading screens. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
 - On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
 - Select a mode in Drive setup. The menu clock shows Central Time.
 - Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
@@ -134,7 +135,7 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Steering** responds progressively. Tap for a lane correction or hold the key to turn in harder. With assists enabled, the steering rack moves faster on committed turns and has about 6.6° of extra lock at low speed. Cornering grip increases with steering effort. Bend assist can ease the throttle and brake when approaching a tight corner. Brake before fast entries to leave grip for the turn.
 
-**Drifting** starts with a rear brake pulse. Holding Space through the turn modulates rear grip and countersteer. Smoke follows the rear tires and the dashboard shows the slide angle. With the wheel straight, Space applies the rear brake.
+**Drifting** starts with a rear brake pulse. A short tap lets the rear step out. Steering and throttle control the slide while you hold Space. After release, rear grip returns progressively. Ease off the gas or countersteer to catch it sooner, then unwind the steering. Smoke builds with rear tire slip and drifts behind each wheel. The dashboard shows the slide angle. With the wheel straight, Space applies the rear brake.
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
 

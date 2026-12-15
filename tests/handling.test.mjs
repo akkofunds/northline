@@ -37,6 +37,35 @@ for(const spec of Object.values(SPECS)){
    assert.ok(c.drift<.01&&!c.reverse);
   }
  });
+ test(spec.id+' carries rear slip through release and settles without snapping',()=>{
+  for(const side of [-1,1]){
+   const c=rolling(spec,30);
+   drive(c,.18,{steer:side,throttle:1});
+   drive(c,1.3,{handbrake:true,steer:side,throttle:1});
+   const entry=side*angle(c),power={...c},counter={...c};
+   drive(c,.1,{});
+   assert.ok(side*angle(c)>.9*entry&&side*c.r>0,'no immediate reversal');
+   assert.ok(c.rearLoss>0&&c.rearLoss<power.rearLoss);
+   drive(c,.45,{});
+   drive(power,.55,{throttle:1});
+   drive(counter,.55,{steer:-side});
+   assert.ok(side*angle(counter)<side*angle(c)&&side*angle(c)<side*angle(power));
+   drive(c,.95,{});
+   assert.ok(Math.abs(c.slipRear)<.01&&Math.abs(c.r)<.02&&c.rearLoss===0);
+  }
+ });
+ test(spec.id+' a brief tap of Space produces less slip than a sustained slide',()=>{
+  for(const speed of [15,30,50]){
+   const c=rolling(spec,speed);
+   drive(c,.18,{steer:1,throttle:1});
+   drive(c,.15,{steer:1,throttle:1,handbrake:true});
+   for(let i=0;i<36;i++){
+    drive(c,1/24,{});
+    assert.ok(Math.abs(angle(c))<15);
+   }
+   assert.ok(Math.abs(c.slipRear)<.01&&c.drift<.01);
+  }
+ });
  test(spec.id+' straight handbrake does not kick the tail out and S never shifts to reverse',()=>{
   const c=rolling(spec,24);
   drive(c,.75,{handbrake:true});

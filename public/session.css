@@ -1,7 +1,7 @@
 /* Session transitions and drive setup */
-#loader{--photo:url(assets/ui/night.jpg);--pad:clamp(23px,5.4vw,106px);position:fixed;inset:0;isolation:isolate;z-index:80;color:#f8f9fb;background:#080c14;overflow:hidden;transition:opacity .36s ease,visibility .36s}
+#loader{--photo:none;--pad:clamp(23px,5.4vw,106px);position:fixed;inset:0;isolation:isolate;z-index:80;color:#f8f9fb;background:#080c14;overflow:hidden;transition:opacity .36s ease,visibility .36s}
 body.ready #loader{opacity:0;pointer-events:none;visibility:hidden}
-#loader[hidden]{display:none}
+#loader[hidden]{display:none!important}
 .session-photo,#loader:after{position:absolute;inset:0;z-index:-1}
 .session-photo{background:var(--photo) center 54%/cover;animation:coast 20s ease-out both}
 @keyframes coast{from{transform:scale(1.06)}to{transform:scale(1.125)}}
@@ -80,3 +80,17 @@ body[data-mode=racing][data-layout=gp] .pause-art{background-image:url(assets/ui
  .drive-options{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){.session-photo{animation:none}}
+
+
+/* Open directly in Drive setup. A small still of the selected car
+   covers the empty turntable only while the 3D model is being decoded. */
+#world:after{content:"";position:absolute;inset:0;background:var(--poster,none) center/cover no-repeat;pointer-events:none;opacity:0;transition:opacity .35s}
+body.opening #world:after{opacity:1}
+#start[data-progress]{
+ position:relative;overflow:hidden;color:#fff;background:#182030e6;
+ box-shadow:inset 0 0 0 1px #acbfd62b;letter-spacing:.035em
+}
+#start[data-progress]:after{content:attr(data-progress);font:700 14px/1 var(--sans);font-variant-numeric:tabular-nums;color:#ff936f}
+#start[data-progress]:before{content:"";position:absolute;bottom:0;left:0;width:var(--loaded,0%);height:3px;background:#ff6137;transition:width .18s}
+body.preparing-car #load-status:before{background:#ff714c}
+@media(prefers-reduced-motion:reduce){#world:after,#start[data-progress]:before{transition:none}}
