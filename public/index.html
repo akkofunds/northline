@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1011"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff552a' d='M8 5h6L6 27H0zm9 0h6l-8 22H9zm9 0h6l-8 22h-6z'/%3E%3C/svg%3E"><title>Northline — Midnight Run</title>
-<link rel="preload" href="assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="assets/ui/night.jpg" as="image">
+<link rel="preload" href="assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="session.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="load-screen.js"></script><script type="module" src="ui.js"></script></head>
-<body><div id="world"></div><div class="vignette"></div>
+<body class="opening"><div id="world"></div><div class="vignette"></div>
 
-<section id="loader" aria-label="Loading Northline">
+<section id="loader" aria-label="Loading Northline" hidden>
  <div class="session-photo"></div>
  <div class="load-brand"><i class="speed-mark"></i> NORTHLINE</div>
  <div class="load-tag" id="load-tag">東京 &nbsp; / &nbsp; JAPAN</div>
@@ -14,7 +14,7 @@
   <p id="loader-tip">Choose a car and set up your drive.</p>
  </div>
  <div class="load-foot">
-  <div class="load-meter"><div><span id="loader-status" role="status">Starting Northline</span><strong id="load-value">0%</strong></div>
+  <div class="load-meter"><div><span id="loader-status" role="status">Opening garage</span><strong id="load-value">0%</strong></div>
    <progress id="load-progress" aria-label="Loading progress" max="100" value="0"></progress>
    <div class="load-meta"><small id="load-detail">Preparing the garage</small><button id="retry" hidden>Retry</button></div>
   </div>
@@ -24,17 +24,17 @@
 
 <header><div class="brand">NORTHLINE <span>MIDNIGHT RUN</span></div><div id="online-status">Solo drive</div><button id="switch-hud">No Hesi</button><button id="pause" aria-label="Pause game">Pause</button></header>
 
-<main id="menu">
+<main id="menu" inert>
  <div class="menu-side">
   <div class="logo"><span class="logo-kicker">Midnight Run</span><h1 class="logo-word">NORTHLINE</h1><span class="logo-sub">Tokyo   /   東京</span></div>
   <nav class="menu-list" aria-label="Main menu">
-   <button id="start" class="primary" disabled>Loading car…</button>
+   <button id="start" class="primary" data-progress="0%" disabled>Drive · No Hesi</button>
    <button class="selected" data-tab="drive">Drive setup</button>
    <button data-tab="garage">Garage</button>
    <button data-tab="camera">Camera</button>
    <button data-tab="convoy">Multiplayer</button>
   </nav>
-  <div id="load-status" role="status">Preparing your BMW M4</div>
+  <div id="load-status" role="status">Loading BMW M4</div>
   <div class="machine"><small>Selected car</small><b id="machine-name">BMW <em>M4</em></b><span id="machine-trim">Widebody Competition</span><div class="specs" id="machine-specs"><span>RWD</span><span>8-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
  </div>
  <div class="menu-clock" aria-hidden="true"><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
@@ -74,7 +74,7 @@
    <label>View<select id="view"><option value="0">Cockpit</option><option value="1">Bonnet</option><option value="2" selected>Chase · free orbit</option></select></label>
    <label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
    <label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label>
-   <p class="help">Drag on the road to orbit around your car. Scroll to zoom. The camera keeps your chosen angle. V recenters it; C switches views.</p>
+   <p class="help">Drag on the road to orbit around your car. Scroll to zoom. C cycles through the views. V returns to the centered chase camera.</p>
   </section>
   <section id="tab-convoy" class="setup-panel" hidden>
    <figure class="panel-art" style="--art:url(assets/ui/meet.webp)"><figcaption><small>ONLINE</small><b><span id="room-mode">No Hesi</span></b></figcaption></figure>

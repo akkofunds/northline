@@ -1,3 +1,4 @@
+import {CameraMotion} from './camera-motion.js';
 import {tyreSmoke} from './drift.js';
 import * as screen from './load-screen.js';
 import {buildGP} from './grand-prix.js';
@@ -116,7 +117,7 @@ function selectMode(id){
   'Climb the ridge, attack the esses and sprint past the pits. One timed lap solo or with friends.':modes[id][1];
  $('room-mode').textContent=id==='racing'?(gp?'Kaze GP':'Seiran'):modes[id][0];
  $('room-hint').textContent=id==='racing'?'Press T on the grid when everyone is ready.':'Join the same server or share a private invite.';
- $('start').textContent='Drive · '+modes[id][0];
+ if(!$('start').dataset.retry)$('start').textContent='Drive · '+modes[id][0];
  $('race-start').textContent=id==='racing'?'Ready up':'Roll race';
  $('race-key').innerHTML='<kbd>T</kbd>'+(id==='racing'?'Ready':'Race');
  $('touch-race').textContent=id==='racing'?'Ready':'Race';
@@ -229,10 +230,10 @@ async function readyToDrive(){if(!modelReady)return;
  bmwDone();
  if(wanted!=='bmw'&&mayDrive(wanted,admin)){
   screen.progress(64,'Loading '+CARS[wanted].short,'Restoring your garage');
-  try{await loadModel(wanted);}catch(e){console.error(e);wanted='bmw';$('car-status').textContent='Saved car unavailable. Using the BMW M4.';}
+  try{await loadModel(wanted,true);}catch(e){console.error(e);wanted='bmw';$('car-status').textContent='Saved car unavailable. Using the BMW M4.';}
  }
  useRide(wanted);
- $('start').textContent='Drive · '+modes[mode][0];$('load-status').textContent='Ready to drive';refreshServers();
+ $('start').textContent='Drive · '+modes[mode][0];refreshServers();
  if(screen.automatic){
   const url=new URL(location.href);url.searchParams.delete('drive');history.replaceState(null,'',url.href);
   start();
@@ -273,9 +274,11 @@ const MODELS={
  p1:{url:'./assets/p1.glb',rig:rigP1,lampParts:p1LampParts,lamps:P1_LAMPS,kind:KIND.p1,remote:frame=>traffic.addP1(frame)}
 };
 const modelLoads={},modelSources={},remoteModels=new Set();
-function loadModel(id){
+function loadModel(id,restore=false){
  const M=MODELS[id];
- return modelLoads[id]??=bmwReady.then(()=>new GLTFLoader().loadAsync(M.url)).then(gltf=>{
+ return modelLoads[id]??=bmwReady.then(()=>new GLTFLoader().loadAsync(M.url,e=>{
+  if(wanted===id&&!rides[id].ready)screen.transfer(e,CARS[id].short,restore,M.url);
+ })).then(gltf=>{
   // A dedicated Traffic scene shares the player's textures and vertex
   // data but has fewer triangles. Isolate materials before garage edits.
   const r=rides[id],source=modelSources[id]=gltf.scenes.find(s=>s.name==='Traffic')??gltf.scene.clone(true);
@@ -297,7 +300,7 @@ function useRide(id){
  if(!mayDrive(id,admin))id='bmw';wanted=saveCar(id);const next=rides[id];
  if(!next.ready){
   $('car-status').textContent=`Loading the ${CARS[id].name}…`;
-  screen.begin('car',CARS[id].short);screen.progress(31,'Loading vehicle',CARS[id].name);
+  screen.begin('car',CARS[id].short);
   loadModel(id).then(async()=>{if(wanted===id){useRide(id);screen.progress(88,'Preparing materials','Lighting and paint');await screen.paint();screen.finish();}}).catch(e=>{console.error(e);if(wanted===id){wanted=saveCar('bmw');screen.finish();showGarage();$('car-status').textContent=`The ${CARS[id].short} could not load. Try again.`;}});
   showGarage();return;
  }
@@ -369,7 +372,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
  if(cold){screen.progress(73,mode==='hesi'?'Starting 2,800 drivers':'Preparing race clock','Positioning your car');await screen.paint();}
  useWorld(Number.isInteger(sharedSeed)?sharedSeed:(driveWorld?.seed??SEED));
  const spawn=gridStart(pool(),slot,SPECS[ride.id].length);car=createCar(spawn.distance,spawn.x,SPECS[ride.id]);car.heading=car.psi=spawn.heading;lastS=car.s;recoveryGrace=2;stuckTime=0;run.reset();race.cancel();
- orbit.yaw=0;orbit.pitch=CHASE.pitch;orbit.distance=CHASE.distance;started=true;paused=false;editing=false;score=0;combo=1;comboTimer=0;invincible=0;travelled=0;passStates.clear();chaseInit=false;
+ motionRig.reset();orbit.yaw=0;orbit.pitch=CHASE.pitch;orbit.distance=CHASE.distance;started=true;paused=false;editing=false;score=0;combo=1;comboTimer=0;invincible=0;travelled=0;passStates.clear();chaseInit=false;
  cam=Number($('view').value);document.body.classList.add('playing');$('pause-panel').hidden=true;$('start').textContent='Drive';Object.keys(keys).forEach(k=>keys[k]=false);
  if(mode==='racing'){
   lap=new LapSession(convoy,$('race-hud'));
@@ -403,7 +406,7 @@ function recover(){
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  // On a ramp, its lane; in the parking area's lot, where it is.
  const r=roadAt(car.s);if(courseScene)courseScene.course.recover(car);else if(inCity(car.s))recoverStreet(car);else if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
 function resetGrid(){
@@ -447,13 +450,14 @@ $('race-start').onclick=()=>{resume();toggleRace();};$('touch-race').onclick=tog
 // it follows the car's heading at follow (1/s) and looks at a point aimUp
 // (m) above the road and ahead (m) past the car, about 5 degrees down; the
 // field of view is the setting plus fov, widening by up to widen at speed.
+const motionRig=new CameraMotion();
 const CHASE={pitch:.24,distance:6.1,follow:16,aimUp:1.05,ahead:5,fov:2,widen:5};
 const orbit={yaw:0,pitch:CHASE.pitch,distance:CHASE.distance,dragging:false,lastX:0,lastY:0,lastLook:0};
 const canvas=renderer.domElement;canvas.style.touchAction='none';
 canvas.addEventListener('pointerdown',e=>{if(!started||paused||editing)return;if(cam!==2){cam=2;$('view').value='2';}orbit.dragging=true;orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();canvas.setPointerCapture(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{if(!orbit.dragging)return;orbit.yaw-=(e.clientX-orbit.lastX)*.006;orbit.pitch=clamp(orbit.pitch+(e.clientY-orbit.lastY)*.004,.04,1.05);orbit.lastX=e.clientX;orbit.lastY=e.clientY;orbit.lastLook=performance.now();});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{orbit.dragging=false;orbit.lastLook=performance.now();});
-canvas.addEventListener('wheel',e=>{if(!started||paused||cam!==2)return;e.preventDefault();orbit.distance=clamp(orbit.distance+e.deltaY*.008,4.4,14);},{passive:false});
+canvas.addEventListener('wheel',e=>{if(!started||paused||cam!==2)return;e.preventDefault();motionRig.center=null;orbit.distance=clamp(orbit.distance+e.deltaY*.008,4.4,14);},{passive:false});
 document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('selected',b===button));for(const id of ['drive','garage','camera','convoy'])$('tab-'+id).hidden=id!==button.dataset.tab;});
 // Both palettes update the car immediately and save in this browser.
 function colourPicker(field,palette){
@@ -542,6 +546,8 @@ $('invite').onclick=async()=>{
 };
 
 selectMode(MODES.includes(requestedMode)?requestedMode:'hesi');
+// Enable setup as soon as its handlers exist, ahead of the model download.
+if(!screen.automatic)$('menu').inert=false;
 const publicRoom=/^(racing|gp|northline)-[123]$/;
 if(invited&&(publicRoom.test(invited)||/^[a-z0-9-]{6,40}$/.test(invited))){
  $('room-code').value=invited;document.querySelector('[data-tab=convoy]').click();
@@ -556,7 +562,14 @@ $('join').onclick=()=>{if(!trafficReady)return;
 addEventListener('keydown',e=>{
  if(launching||!document.body.classList.contains('ready'))return;
  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;
- const k=e.key.toLowerCase();if(e.key==='Escape'){if(editing)resume();else pause();}if(k==='c')cycleCamera();if(k==='z'||k==='x')indicate(k==='z'?-1:1);if(k==='m'&&started)routeMap?.toggle();if(k==='v'){orbit.yaw=0;orbit.pitch=CHASE.pitch;orbit.distance=CHASE.distance;}if(k==='r'&&started)restart();if(k==='b'&&started&&!lap?.lock)recover();if(k==='t')toggleRace();
+ const k=e.key.toLowerCase();if(e.key==='Escape'){if(editing)resume();else pause();}if(k==='c')cycleCamera();if(k==='z'||k==='x')indicate(k==='z'?-1:1);if(k==='m'&&started)routeMap?.toggle();if(k==='v'&&started&&!editing){
+  if(cam===2)motionRig.recenter(orbit);
+  else{
+   motionRig.center=null;
+   orbit.pitch=CHASE.pitch;orbit.yaw=0;orbit.distance=CHASE.distance;
+  }
+  cam=2;$('view').value='2';orbit.lastLook=performance.now();
+ }if(k==='r'&&started)restart();if(k==='b'&&started&&!lap?.lock)recover();if(k==='t')toggleRace();
 });
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 // Indicators: Z left, X right (LB and RB on a gamepad, or the dash arrows);
@@ -693,7 +706,7 @@ function drawnPose(live){
 }
 
 // ---------------------------------------------------------------- camera
-const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false;const chaseDir=new THREE.Vector3(0,0,-1);
+const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false,showroomAngle=.64;const chaseDir=new THREE.Vector3(0,0,-1);
 // The cockpit: the cabin's surfaces take their sky light fill times over and
 // a little more (glow by day, by night), as the eyes adjust to the cabin, so
 // the dashboard, the wheel and the trim show their detail against the bright
@@ -706,12 +719,20 @@ function cabinLight(on){
  carLighting.cabinCenter.value.fromArray(box.center);carLighting.cabinHalf.value.fromArray(box.half);carLighting.cabinGlow.value.setRGB(g,g,g);
  carLighting.cabinInverse.value.copy(body.matrixWorld).invert();
 }
+function viewMaterials(inCar){
+ const m4Seat=inCar&&ride===rides.bmw;
+ carLOD?.(quality.lowCar,m4Seat);
+ carLow?.(quality.lowCar,m4Seat);
+ document.body.classList.toggle('cockpit',inCar);
+ for(const r of Object.values(rides))r.cabin?.setView(inCar&&r===ride,quality.lowCar);
+}
 function updateCamera(dt,time){
  const menu=!started||editing;
  const preview=menu&&ride.id==='p1'&&$('p1-interior').contains(document.activeElement);
- const motion=Number($('motion').value)/100,baseFov=Number($('fov').value),speed=Math.abs(car.u),inCar=menu?preview:cam===0;
- const m4Seat=inCar&&ride===rides.bmw;carLOD?.(quality.lowCar,m4Seat);carLow?.(quality.lowCar,m4Seat);document.body.classList.toggle('cockpit',inCar);for(const r of Object.values(rides))r.cabin?.setView(inCar&&r===ride,quality.lowCar);
+ const motion=Number($('motion').value)/100,baseFov=Number($('fov').value),speed=Math.abs(car.u);
  if(menu){
+  viewMaterials(preview);
+  motionRig.reset();
   // Show the trim while the picker has focus, without changing the driving camera.
   if(preview){
    body.updateWorldMatrix(true,false);cabinLight(true);post.speedBlur(0);
@@ -720,12 +741,15 @@ function updateCamera(dt,time){
    camera.fov=68;camera.near=.035;camera.updateProjectionMatrix();chaseInit=false;return;
   }
   // Menu: a slow orbit round the car at the meet.
-  cabinLight(false);post.speedBlur(0);const a=time*.1;camera.position.copy(carPos).add(tmp.set(Math.sin(a)*7.2,1.9,Math.cos(a)*7.2));camera.up.set(0,1,0);camera.lookAt(carPos.x,carPos.y+.8,carPos.z);camera.fov=50;camera.near=.1;camera.updateProjectionMatrix();chaseInit=false;return;
+  cabinLight(false);post.speedBlur(0);
+  if(document.body.classList.contains('ready'))showroomAngle+=dt*.1;
+  const a=showroomAngle;camera.position.copy(carPos).add(tmp.set(Math.sin(a)*7.2,1.9,Math.cos(a)*7.2));camera.up.set(0,1,0);camera.lookAt(carPos.x,carPos.y+.8,carPos.z);camera.fov=50;camera.near=.1;camera.updateProjectionMatrix();chaseInit=false;return;
  }
  // The car was just placed (player.matrix by hand): update the world matrix
  // from the root down, or the eye would ride on last frame's pose.
- body.updateWorldMatrix(true,false);cabinLight(inCar);
+ body.updateWorldMatrix(true,false);
  if(cam===0||cam===1){
+  chaseInit=false;
   // Cockpit and bonnet: fixed to the body; the head leans a little against
   // the g-forces and stays nearer level than the body does.
   if(cam===0)eye.set(ride.eye[0]-car.ay*.0032*motion,ride.eye[1],ride.eye[2]+car.ax*.0025*motion);else eye.fromArray(ride.bonnet);
@@ -743,9 +767,12 @@ function updateCamera(dt,time){
   const travel=tmp.copy(carFwd);
   if(car.drift>0)travel.applyAxisAngle(carUp,Math.atan2(-car.v,Math.max(1,car.u))*.84*car.drift);
   chaseDir.lerp(travel,1-Math.exp(-dt*CHASE.follow)).normalize();
+  motionRig.orbit(orbit,CHASE,dt);
   const h=Math.sin(orbit.pitch)*orbit.distance+.55,back=Math.cos(orbit.pitch)*orbit.distance,ahead=CHASE.ahead*clamp(1-(orbit.pitch-CHASE.pitch)*2,0,1);
   tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw);camera.position.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
-  if(!orbit.dragging&&performance.now()-orbit.lastLook>2600)orbit.yaw*=Math.exp(-dt*1.6);
+  if(!orbit.dragging&&!motionRig.center&&performance.now()-orbit.lastLook>2600){
+   orbit.yaw=Math.atan2(Math.sin(orbit.yaw),Math.cos(orbit.yaw))*Math.exp(-dt*1.6);
+  }
   aim.copy(carPos).addScaledVector(carUp,CHASE.aimUp).addScaledVector(tmp,ahead);
   camera.up.copy(carUp).lerp(tmp.set(0,1,0),.6).normalize();camera.lookAt(aim);camera.near=.1;
   camera.fov=THREE.MathUtils.damp(camera.fov,baseFov+CHASE.fov+Math.min(CHASE.widen,speed*.055),5,dt);
@@ -755,6 +782,13 @@ function updateCamera(dt,time){
  // The edges streak with speed outside (not in the cockpit), with the camera motion setting.
  post.speedBlur(cam===0?0:clamp((speed-22)/45,0,1)*Math.min(1,motion*2));
  if(invincible>1.2){camera.position.x+=Math.sin(time*71)*.03*motion;camera.position.y+=Math.cos(time*67)*.015*motion;}
+ motionRig.apply(camera,player.matrix,cam,dt);
+ // Switch the windshield and cabin with the actual eye position. On
+ // Low the interior view also hides exterior geometry to save triangles.
+ const local=motionRig.position;
+ const seated=motionRig.duration?local.z>ride.bonnet[2]+.09&&local.z<1.18&&local.y<1.53:cam===0;
+ viewMaterials(seated);
+ cabinLight(seated);
  camera.updateProjectionMatrix();ride.cabin?.update(car.steer);
 }
 
