@@ -6,7 +6,6 @@ import {gunzipSync} from 'node:zlib';
 import {createRooms} from '../rooms.mjs';
 import {CITY} from '../public/track.js';
 import {gridStart,oval,lapLength} from '../public/course.js';
-import {tokyo} from '../public/tokyo-layout.js';
 import {BRACKETS} from '../public/oval-path.js';
 import {Heat} from '../public/heat.js';
 import {SPECS} from '../public/car-physics.js';
@@ -36,29 +35,19 @@ test('all 20 starting boxes use the painted stagger and have front bumper cleara
   }
  }
 });
-test('Tokyo streets connect and every approach has finite elevation',()=>{
- assert.ok(tokyo.length>78000);
- for(const line of tokyo.lines){
-  for(const point of [line.points[0],line.points.at(-1)]){
-   const loop=line.points.slice(1,-1).some(p=>Math.hypot(p[0]-point[0],p[1]-point[1])<.01);
-   assert.ok(loop||tokyo.near(...point,{},line)<0,line.name);
-  }
-  assert.ok(line.points.every(p=>Number.isFinite(tokyo.height(...p))));
- }
-});
 test('only the selected game mode can join a room and receive its state',()=>{
  let now=0;const rooms=createRooms(()=>now);
+ assert.deepEqual(rooms.list('roam'),[]);
  const drive={speed:0,heading:0,steer:0,score:0};
- for(const mode of ['roam','racing']){
-  const id=rooms.list(mode)[0].id;
-  assert.equal(rooms.join(id,'Driver','hesi').status,404);
-  const session=rooms.join(id,'Driver',mode);
-  now+=16000;
-  const result=rooms.state(session.token,{...drive,...gridStart(mode)});
-  assert.deepEqual(result.fleet,[]);
-  assert.equal(!!result.heat,mode==='racing');
-  now+=11000;assert.equal(rooms.state(session.token,drive).status,401);
- }
+ const mode='racing';
+ const id=rooms.list(mode)[0].id;
+ assert.equal(rooms.join(id,'Driver','hesi').status,404);
+ const session=rooms.join(id,'Driver',mode);
+ now+=16000;
+ const result=rooms.state(session.token,{...drive,...gridStart(mode)});
+ assert.deepEqual(result.fleet,[]);
+ assert.ok(result.heat);
+ now+=11000;assert.equal(rooms.state(session.token,drive).status,401);
 });
 
 const player=(id,i)=>({id,...gridStart('racing',i),ready:1});

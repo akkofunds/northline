@@ -1,1 +1,9 @@
-{"framework":null,"buildCommand":"npm run build","outputDirectory":"dist"}
+{
+ "framework": null,
+ "buildCommand": "npm run build",
+ "outputDirectory": "dist",
+ "regions": ["iad1"],
+ "rewrites": [
+  {"source":"/api/:op(rooms|join|state|leave)","destination":"/api/game?op=:op"}
+ ]
+}

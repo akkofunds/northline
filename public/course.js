@@ -1,15 +1,15 @@
 import {CITY,ROAD} from './track.js';
 import {OVAL_PATH,BRACKETS} from './oval-path.js';
 
-export const MODES=['roam','hesi','racing'];
+export const MODES=['hesi','racing'];
 export function gridStart(mode,slot=0,length=4.79){
- if(mode==='hesi')return {distance:ROAD.westport.start+85+slot*12,x:0,heading:0};
+ if(mode==='hesi')return {distance:ROAD.downtown.start+485-slot*9,x:0,heading:0};
  if(mode==='racing'){
   const [mark,z]=BRACKETS[slot];
   // Leave the painted front bar visible just ahead of the bumper.
   return {x:mark-.44-length*.5,distance:CITY-z,heading:Math.PI/2};
  }
- return {x:slot%2?1.9:-1.9,distance:CITY-290-(slot>>1)*8,heading:0};
+ throw Error('Unknown mode');
 }
 
 // Signed distance to a swept strip. Intersections take the union of all
