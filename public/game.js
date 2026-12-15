@@ -612,6 +612,10 @@ function placeCar(p=car){
  basis(p.s,BASIS,p.x);deckPoint(p.s,p.x,0,POS);const f=BASIS.f,r=BASIS.r,u=BASIS.u,c=Math.cos(p.psi),s=Math.sin(p.psi);
  const fx=f[0]*c+r[0]*s,fy=f[1]*c+r[1]*s,fz=f[2]*c+r[2]*s,rx=r[0]*c-f[0]*s,ry=r[1]*c-f[1]*s,rz=r[2]*c-f[2]*s;
  player.matrix.set(rx,u[0],-fx,POS.x,ry,u[1],-fy,POS.y,rz,u[2],-fz,POS.z,0,0,0,1);player.matrixWorldNeedsUpdate=true;
+ if(courseScene&&ride.wheels){
+  ride.wheels.settle(player.matrix,courseScene.course.height);
+  POS.y=player.matrix.elements[13];
+ }
  carFwd.set(fx,fy,fz);carUp.set(u[0],u[1],u[2]);carPos.set(POS.x,POS.y,POS.z);
  body.rotation.set(-p.pitch,0,p.roll);pivot.copy(PIVOT).applyEuler(body.rotation);body.position.copy(PIVOT).sub(pivot);
  shading(p.s,p.x,SHADE);carLighting.carRoad.value.set(SHADE.x,SHADE.s,0,SHADE.mode);carLighting.carFwd.value.copy(carFwd);carLighting.carOrigin.value.copy(carPos);

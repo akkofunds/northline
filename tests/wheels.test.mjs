@@ -34,6 +34,15 @@ const angle=inside.angle;rig.update(0,0);assert.equal(inside.angle,angle);assert
 rig.update(0,-.2);assert(inside.steer.rotation.y>0);
 console.log('PASS: real BMW geometry yields four centered hubs; distance/radius wheel spin; front-only steering with a tighter inside wheel; stationary wheels stop; steering centers and reverses.');
 
+// A crest lifts the body once and each hub takes its own share of twist.
+const deck=new THREE.Matrix4(),height=(x,z)=>.015*z*z+.01*x*z;
+rig.settle(deck,height);
+const rise=deck.elements[13];
+assert.ok(rise>.015&&rise<.05);
+for(const w of rig.wheels)assert.ok(Math.abs(rise+w.steer.position.y-w.restY-height(w.x,w.z))<1e-7);
+rig.settle(deck.identity(),()=>0);
+for(const w of rig.wheels)assert.equal(w.steer.position.y,w.restY);
+
 const remote=cloneBMW(player);assert.equal(remote.rig.wheels.length,4);assert.equal(remote.model.rotation.y,0);const localAngle=rig.wheels[0].angle;remote.rig.update(2,.3);assert.equal(rig.wheels[0].angle,localAngle);assert.notEqual(remote.rig.wheels[0].spin,rig.wheels[0].spin);assert(remote.model.children[0].quaternion.angleTo(model.quaternion)<1e-6);console.log('PASS: remote BMW retains model orientation and independent animated wheels.');
 
 const cabin=rigCockpit(model,player);assert.equal(cabin.triangles,7373,"Complete wheel includes coloured trim, rim, hub, badge and buttons");cabin.update(.3);const right=cabin.wheel.quaternion.clone();cabin.update(-.3);assert(!cabin.wheel.quaternion.equals(right));cabin.update(0);assert(Math.abs(cabin.wheel.quaternion.w-1)<1e-9);assert(cabin.glazing.length>0);const windows=cabin.glazing.map(g=>g.mesh.material);cabin.setView(true);assert(cabin.glazing.every(g=>(Array.isArray(g.mesh.material)?g.mesh.material:[g.mesh.material]).some(m=>m.isMeshPhysicalMaterial&&m.side===THREE.BackSide)));cabin.setView(true,true);assert(cabin.glazing.every(g=>(Array.isArray(g.mesh.material)?g.mesh.material:[g.mesh.material]).some(m=>m.isMeshBasicMaterial&&m.side===THREE.BackSide&&m.transparent)),'Low windows use a plain tint');cabin.setView(false,true);assert(cabin.glazing.every((g,i)=>g.mesh.material===windows[i]));console.log('PASS original BMW steering wheel extraction, left/right animation and centering');

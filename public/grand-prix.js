@@ -70,11 +70,11 @@ export function buildGP(scene){
   for(let n=-128;n<256;n+=16){c.moveTo(n,0);c.lineTo(n+128,128);c.moveTo(n,0);c.lineTo(n-128,128);}c.stroke();
  })});
  const ribbons=new Map();
- function strip(mat,a,b,c,d,col=ice,u=1,v=1,start=0){
+ function strip(mat,a,b,c,d,col=ice,u=1,v=1,start=0,left=0){
   if(!ribbons.has(mat))ribbons.set(mat,{verts:[],indices:[],uv:[],colors:[]});
   const {verts,indices,uv,colors}=ribbons.get(mat),i=verts.length/3;
   verts.push(...a,...b,...c,...d);indices.push(i,i+1,i+2,i+1,i+3,i+2);
-  uv.push(0,start,u,start,0,start+v,u,start+v);
+  uv.push(left,start,u,start,left,start+v,u,start+v);
   tint.set(col);for(let k=0;k<4;k++)colors.push(tint.r,tint.g,tint.b);
  }
  function flush(){
@@ -92,7 +92,12 @@ export function buildGP(scene){
  for(let i=0;i<count;i++){
   const b=section(i+1),s=step*i,straight=s<445||s>gp.length-260;
   const road=(x,y,X,Y,col,mat=stripes,u=1,v=1,t=0)=>strip(mat,pos(a,x,y),pos(a,X,Y),pos(b,x,y),pos(b,X,Y),col,u,v,t);
-  road(-8.8,0,8.8,0,ice,asphalt,1,step/16,s/16);
+  // Shorter diagonals keep the asphalt beneath the tyres where the
+  // bank twists on an incline. Retain one continuous texture across it.
+  for(let j=0;j<4;j++){
+   const l=(j-2)*4.4,r=(j-1)*4.4;
+   strip(asphalt,pos(a,l,0),pos(a,r,0),pos(b,l,0),pos(b,r,0),ice,(j+1)/4,step/16,s/16,j/4);
+  }
   for(const n of [-1,1]){
    road(n*8.37,.018,n*8.58,.018,ice);
    road(n*8.8,.002,n*9.93,.05,(i>>1)%2?red:ice);
