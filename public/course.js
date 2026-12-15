@@ -1,11 +1,13 @@
+import {gpPath,gpBox} from './gp-path.js';
 import {CITY,ROAD} from './track.js';
 import {OVAL_PATH,BRACKETS} from './oval-path.js';
 
 export const MODES=['hesi','racing'];
+export const ROOM_MODES=[...MODES,'gp'];
 export function gridStart(mode,slot=0,length=4.79){
  if(mode==='hesi')return {distance:ROAD.downtown.start+485-slot*9,x:0,heading:0};
- if(mode==='racing'){
-  const [mark,z]=BRACKETS[slot];
+ if(mode==='racing'||mode==='gp'){
+  const [mark,z]=mode==='gp'?gpBox(slot):BRACKETS[slot];
   // Leave the painted front bar visible just ahead of the bumper.
   return {x:mark-.44-length*.5,distance:CITY-z,heading:Math.PI/2};
  }
@@ -44,6 +46,18 @@ export function course(lines){
   }
   return best;
  }
+ // The same route samples drive the map, kerbs, bend preview and clock.
+ function sample(metres){
+  const total=lines[0].length,s=((metres%total)+total)%total;
+  let lo=0,hi=edges.length-1;
+  while(lo<hi){const mid=(lo+hi+1)>>1;if(edges[mid].along<=s)lo=mid;else hi=mid-1;}
+  const e=edges[lo],t=(s-e.along)/e.l;
+  return {x:e.x+t*e.dx,z:e.z+t*e.dz,y:e.h+e.dh*t,bank:e.bank+e.db*t,ux:e.ux,uz:e.uz};
+ }
+ function curvature(s){
+  const a=sample(s-12),b=sample(s+12);
+  return Math.atan2(a.ux*b.uz-a.uz*b.ux,a.ux*b.ux+a.uz*b.uz)/24;
+ }
  const hit={};
  function contacts(car,resolve){
   const sn=Math.sin(car.psi),cs=Math.cos(car.psi),radius=car.spec.width/2,arm=car.spec.length/2-radius,hits=[];
@@ -64,13 +78,17 @@ export function course(lines){
   const reverse=!hit.edge.line.race&&Math.sin(car.psi)*ux-Math.cos(car.psi)*uz<0;
   car.psi=Math.atan2(ux,-uz)+(reverse?Math.PI:0);
  }
- return {lines,edges,near,contacts,recover,length:lines.reduce((a,l)=>a+l.length,0)};
+ return {lines,edges,near,contacts,recover,sample,curvature,length:lines.reduce((a,l)=>a+l.length,0)};
 }
 
 export const oval=course([{name:'Seiran Circuit',race:true,half:7.45,points:[...OVAL_PATH,OVAL_PATH[0]]}]);
-const hit={};
-oval.height=(x,z)=>{
- oval.near(x,z,hit);
- return hit.edge?hit.height+hit.bank*hit.offset:0;
-};
+export const gp=course([{name:'Kaze GP',race:true,half:8.8,points:gpPath}]);
+export const raceCourse=pool=>pool==='gp'?gp:oval;
+for(const track of [gp,oval]){
+ const hit={};
+ track.height=(x,z)=>{
+  track.near(x,z,hit);
+  return hit.edge?hit.height+hit.bank*hit.offset:0;
+ };
+}
 export const lapLength=oval.length;

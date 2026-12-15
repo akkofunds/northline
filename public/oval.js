@@ -1,16 +1,18 @@
+import {assetURL} from './load-screen.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
-import {lapLength,oval} from './course.js';
+import {raceCourse,oval} from './course.js';
 import {Heat,lapTime} from './heat.js';
 
 // Original geometry, hierarchy and image slots. Split the file at the
 // embedded image boundaries to keep each download below 32 MiB. The
 // decompressed bytes concatenate to the artist's exact GLB (see test).
-async function sourceOval(nativeTextures){
- const root='./assets/oval/';
+async function sourceOval(nativeTextures,report){
+ const root='./assets/oval/';let received=0;
  async function read(file,compressed){
-  const r=await fetch(root+file);
+  const r=await fetch(assetURL(root+file));
   if(!r.ok)throw Error('Missing oval data '+file);
-  return compressed?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).blob():r.blob();
+  const blob=await (compressed?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).blob():r.blob());
+  received+=blob.size;report?.(received);return blob;
  }
  const {parts}=await (await fetch(root+'manifest.json')).json();
  const blob=new Blob(await Promise.all(parts[0].map(file=>read(file,true))));
@@ -51,8 +53,8 @@ async function sourceOval(nativeTextures){
  }finally{urls.forEach(url=>URL.revokeObjectURL(url));}
 }
 
-export async function buildOval(scene,nativeTextures){
- const race=await sourceOval(nativeTextures);
+export async function buildOval(scene,nativeTextures,report){
+ const race=await sourceOval(nativeTextures,report);
  const lamps=[];
  race.scene.traverse(o=>{
   if(!o.isMesh)return;
@@ -86,7 +88,7 @@ export class LapSession{
   this.reset();
  }
  reset(){
-  this.local=new Heat();this.time=0;this.online=!!this.net.code;
+  this.local=new Heat(this.net.mode);this.time=0;this.online=!!this.net.code;
   this.ready=this.online?0:1;this.retire=0;this.elapsed=null;this.lock=true;this.data=null;
  }
  action(){
@@ -116,6 +118,7 @@ export class LapSession{
    for(const id of ['race-key','pause-race-key'])document.getElementById(id).lastChild.textContent=action;
    for(const id of ['race-start','touch-race'])document.getElementById(id).textContent=action;
   }
+  const lapLength=raceCourse(this.net.mode).length;
   const go=t!==null&&t>=0&&t<1;
   this.count.textContent=t===null||!row||h.closed?'':t<0?String(Math.ceil(-t)):go?'GO':'';
   const voted=this.ready===h.round+Number(h.closed);

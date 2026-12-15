@@ -1,4 +1,4 @@
-import {MODES,gridStart} from './public/course.js';
+import {ROOM_MODES,gridStart} from './public/course.js';
 import {cleanFlash} from './public/afterfire.js';
 import {Heat,cleanVote} from './public/heat.js';
 import {citySpawn} from './public/streets.js';
@@ -13,10 +13,10 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Separate room pools. Only No Hesi constructs a fleet, and only Racing
 // runs a shared clock. Allow a cold client time to load its scene.
 export function createRooms(clock=()=>Date.now()){
- const rooms=MODES.flatMap(mode=>Array.from({length:3},(_,i)=>({
+ const rooms=ROOM_MODES.flatMap(mode=>Array.from({length:3},(_,i)=>({
   id:(mode==='hesi'?'northline':mode)+'-'+(i+1),mode,
-  name:({hesi:'No Hesi',racing:'Seiran Circuit'})[mode]+' · 0'+(i+1),
-  seed:38127+i*933,players:new Map(),traffic:null,heat:mode==='racing'?new Heat():null
+  name:({hesi:'No Hesi',racing:'Seiran Circuit',gp:'Kaze GP'})[mode]+' · 0'+(i+1),
+  seed:38127+i*933,players:new Map(),traffic:null,heat:mode!=='hesi'?new Heat(mode):null
  })));
  const sessions=new Map();
  function clean(){for(const [token,s] of sessions)if(clock()-s.player.seen>(s.loading?120000:10000)){s.room.players.delete(token);sessions.delete(token);}}
@@ -38,6 +38,6 @@ export function createRooms(clock=()=>Date.now()){
   p.flash=cleanFlash(local.flash);p.ready=cleanVote(local.ready);p.retire=cleanVote(local.retire);
   const heat=s.room.heat?.update(clock()/1000,[...s.room.players.values()]);
   return {heat,seed:s.room.seed,distance:p.distance,fleet:s.room.traffic?packFleet(nearbyTraffic(s.room.traffic,p.distance,200,p.x)):[],players:[...s.room.players.values()].filter(o=>o!==p).map(({seen,...o})=>o),count:s.room.players.size};},
- step(dt){clean();for(const r of rooms)if(!r.players.size&&r.heat?.start!=null)r.heat=new Heat();else if(r.players.size&&r.traffic)stepCircuitTraffic(r.traffic,[...r.players.values()],dt);}
+ step(dt){clean();for(const r of rooms)if(!r.players.size&&r.heat?.start!=null)r.heat=new Heat(r.mode);else if(r.players.size&&r.traffic)stepCircuitTraffic(r.traffic,[...r.players.values()],dt);}
  };
 }

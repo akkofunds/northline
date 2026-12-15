@@ -1,5 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';
-import {gridStart} from './public/course.js';
+import {gridStart,ROOM_MODES} from './public/course.js';
 import {cleanFlash} from './public/afterfire.js';
 import {Heat,cleanVote} from './public/heat.js';
 import {cleanRace} from './public/race.js';
@@ -24,8 +24,8 @@ async function reserve(room,claim){
 }
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
-const publicIds=mode=>[1,2,3].map(i=>(mode==='hesi'?'northline':'racing')+'-'+i);
-const roomName=id=>(id.startsWith('racing')?'Seiran':'Tokyo')+' / 0'+id.at(-1);
+const publicIds=mode=>[1,2,3].map(i=>(mode==='hesi'?'northline':mode)+'-'+i);
+const roomName=id=>(id.startsWith('racing')?'Seiran':id.startsWith('gp-')?'Kaze GP':'Tokyo')+' / 0'+id.at(-1);
 const key=(id,i)=>'northline-v2/'+id+'/'+i;
 const error=(status,error)=>({status,error});
 const bad=()=>error(400,'Invalid room or driver data.');
@@ -47,7 +47,7 @@ export function createRelay(store,clock=Date.now){
  return async function relay(op,data={}){
   if(!data||typeof data!=='object')return bad();
   const mode=data.mode||'hesi';
-  if(!['hesi','racing'].includes(mode))return bad();
+  if(!ROOM_MODES.includes(mode))return bad();
   if(op==='rooms'){
    return Promise.all(publicIds(mode).map(async id=>({
     id,name:roomName(id),capacity:seats,players:(await roster(id)).length,relay:true
@@ -85,7 +85,7 @@ export function createRelay(store,clock=Date.now){
    });
   }
   const [room,idx,secret]=String(data.token||'').split('.');
-  if(!/^(?:(?:northline|racing)-[123]|(?:hesi|racing)-[a-f0-9]{8})$/.test(room)||!/^\d$/.test(idx)||!secret)return bad();
+  if(!/^(?:(?:northline|racing|gp)-[123]|(?:hesi|racing|gp)-[a-f0-9]{8})$/.test(room)||!/^\d$/.test(idx)||!secret)return bad();
   const records=await roster(room),me=records.find(r=>r.slot===Number(idx));
   if(!me||me.secret!==hash(secret))return error(401,'Room expired. Join again from Multiplayer.');
   if(op==='leave'){await store.delete(key(room,me.slot));return {ok:true};}
@@ -98,9 +98,9 @@ export function createRelay(store,clock=Date.now){
   const owner=leader.id===me.id;
   const players=active.filter(r=>r!==me).map(r=>({...r.player,age:Math.min(1,(now-r.seen)/1000)}));
   let heat=null,fleet=null;
-  if(me.mode==='racing'){
+  if(me.mode!=='hesi'){
    const last=active.filter(r=>r.raceClock).sort((a,b)=>b.raceAt-a.raceAt)[0];
-   const race=Object.assign(new Heat(),structuredClone(last?.raceClock||{}));
+   const race=Object.assign(new Heat(me.mode),structuredClone(last?.raceClock||{}));
    if(owner){
     heat=race.update(now/1000,records.map(r=>r.player||{id:r.id,name:r.name,ready:0}));
     me.raceAt=now;me.raceClock=race;me.heat=heat;
