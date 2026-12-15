@@ -2,23 +2,24 @@
 
 ![Northline loading screen](docs/loading.jpg)
 
-Choose **No Hesi** or **Racing** in Drive setup, choose a car, then select **Drive**. Use **Esc → Switch to Racing** or **Switch to No Hesi** while driving. Switching leaves the room and loads the other world. **Main menu** returns to setup. The SVJ and P1 retain their existing admin restriction.
+Choose **No Hesi** or **Racing** in Drive setup. Racing opens on **Kaze GP** by default. Select **Seiran** under Race circuit for the original track. Choose a car, then select **Drive**. Use **Esc** to switch modes or circuits while driving. Switching leaves the room and opens the selected world. **Main menu** returns to setup. The SVJ and P1 retain their existing admin restriction.
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
 | [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
-| [Racing](docs/oval.jpg) | [Your painted grid box](docs/grid.png) | Follow the cones for [one 1.95 km lap](docs/infield.jpg) through the banked turn and infield. Solo starts automatically. Online, everyone presses T to ready up. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Follow the [6.50 km course](docs/gp-map.jpg) past the grandstand, up the ridge and through the [wooded esses](docs/ridge-gp.jpg). Watch the braking boards before the tight bends. |
+| [Racing · Seiran](docs/oval.jpg) | [Your painted grid box](docs/grid.png) | Follow the cones for [one 1.95 km lap](docs/infield.jpg) through the banked turn and infield. Keep going past the first coned junction and take the diagonal into the infield at the end of the bank. |
 
-Use `?mode=hesi` or `?mode=racing` for direct links. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
+Use `?mode=hesi`, `?mode=racing&layout=gp` or `?mode=racing&layout=racing` (Seiran) to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
 
-In Racing the room clock starts a four-second countdown. Keep going past the first coned junction and take the diagonal into the infield at the end of the bank. Go through the dips and the eastern hairpin, then make the tight left back onto the straight. Reverse distance counts against your lap. The server or private host calculates order and crossing times from driver positions. Press T during a multiplayer lap to retire, then T on the results screen to request a rematch. A heat closes after all drivers finish or retire, or after three minutes.
+Solo races start automatically. Online, press **T** on the grid. When everyone is ready the four-second countdown begins. Reverse distance counts against your lap. The server or private host calculates order and crossing times from driver positions. Press **T** during a multiplayer lap to retire and again on the results screen to request a rematch. A heat closes when all drivers finish or retire, or after seven minutes at Kaze GP and three at Seiran.
 
 ## Play locally
 
 Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **Start Game.cmd** does the same. No dependency installation is required.
 
-- W / Up: accelerate. S / Down: brake. A / D or Left / Right: steer.
-- Use Q for reverse after stopping, Space for the handbrake, B for recovery and R to restart a solo drive.
+- Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
+- For a [handbrake drift](docs/drift.jpg), steer and hold Space above 11 mph (18 km/h). Feed in throttle to sustain the slide. Release Space and ease off the steering to regain grip. B recovers the car and R restarts a solo drive.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - C: cycle the chase camera, the cockpit and the bonnet camera.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
@@ -39,9 +40,10 @@ The menu shows the current car between the navigation and setup panels. Choose a
 | **City map (M)** | **Pause** |
 | ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
-- **Loading screen:** key art, a thin progress bar and the live load status. It lifts as soon as the car can drive; load errors stay on screen.
+- The garage, [No Hesi](docs/expressway-loading.jpg) and each [racing circuit](docs/gp-loading.jpg) have their own loading screens. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
+- On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
 - Select a mode in Drive setup. The menu clock shows Central Time.
-- Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the marked line through the infield.
+- Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
 - **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
 - Open Pause to change modes, adjust graphics, copy a room invite or return to the main menu.
 
@@ -130,9 +132,11 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Engine sound** comes from a real-time simulation of each car. Every cylinder is built from the engine's dimensions (bore, stroke, con rod, compression ratio, valve sizes, lift and timing) and fires in the real order (the M4's S58 straight-six 1-5-3-6-2-4, the SVJ's V12 1-7-4-10-2-8-6-12-3-9-5-11, the P1's flat-plane V8 1-5-3-7-4-8-2-6). Each cycle it breathes through its valves, burns its charge (a Wiebe heat release) and blows down into its exhaust port as the valve opens: that pulse, sharp at full load, soft on a closed throttle and nothing but pumped air in the fuel cut, is the sound. The pulses travel as pressure waves through each cylinder's primary, the collectors (each bank its own), the turbines, catalysts, pipes and silencers to the tailpipes, which radiate them; the intake works the same way in reverse. The pressure at each exhaust valve also drives a short pulse with its own timing and strength. Each car has a different low resonance and high-frequency rasp. Short reflections reach the two ears at different times. The rev bar and sound rise together as the clutch takes up, fall during an upshift and blip on a downshift. The throttle, boost and gear come from the car's physics, and the power the model's cylinders make at the rated revs comes out a little above each engine's rated output (8–25%, about what friction takes). On top of that: the turbos' whistle, spool and blow-off valve (with the P1's flutter), the P1's electric motor and inverter whine, unburnt fuel popping in the hot exhaust as you lift off and fading as it cools, the cut of a full-throttle upshift and the limiter bouncing the revs. From the cockpit the exhaust is muffled and boomier and the engine behind you comes forward; in the tunnels, under the double deck and between the cuttings' walls the sound echoes back. It runs on the audio thread (an AudioWorklet) where the game is served over HTTPS or from localhost, and in a script processor elsewhere. Tyre squeal, wind, road roar, passing traffic and the indicator relay play around it.
 
-**Steering:** the keys turn a steering wheel progressively: a tap is a small correction and a held key full lock, reached in about a tenth of a second at speed, and the wheel snaps straight when you let go. With the assists on (the default) the wheel asks for a rate of turn. Full lock is all the grip the tyres have at your speed (about 1.15–1.2 g, without the front tyres ploughing past their grip; half lock is half that). Nothing steers for you: with the wheel straight the car goes straight, in a bend too, so you turn into every corner yourself and hold the key (or tap it) for as much turn as you want. The car answers within a few hundredths of a second, and when you let go it stops turning where it points: no swing back, so the next key goes straight into the next move. A sliding tail is caught with opposite lock; stability control brakes a front wheel if the car still rotates too fast, and traction control and ABS leave room for cornering grip. A gamepad or wheel sets the lock directly. Go into a bend too fast for the tyres with the wheel held well over (past 60% of its lock) and the bend assist backs off for you, the way a driver would: looking a second ahead, it eases the throttle first, then brakes gently (the brake lights come on), braking the inside wheels a little harder to help the nose in, so the car makes the bend instead of running wide into the wall. It leaves the car alone while the bend is within grip or the wheel is near straight, and it is off with the assists. Touch the outside wall in a bend and the car glances off and steers away: the wall stops it sliding into the barrier without kicking the tail, which used to swing the nose back into the wall at every touch and pin the car there. The turnaround loops (320 m) go at about 220 km/h (137 mph) in the M4, 240 km/h (150 mph) in the SVJ and 250 km/h (157 mph) in the P1; the Inner Ring's corners (360–600 m) at 235–305 km/h (145–190 mph) in the M4; the Bayshore's bends are flat out. A climb slows you, a crest lightens the car, and walls and other vehicles push back.
+**Steering** responds progressively. Tap for a lane correction or hold the key to turn in harder. With assists enabled, the steering rack moves faster on committed turns and has about 6.6° of extra lock at low speed. Cornering grip increases with steering effort. Bend assist can ease the throttle and brake when approaching a tight corner. Brake before fast entries to leave grip for the turn.
 
-**Chase camera:** low and close behind the car like a sim racer's chase cam (2 m up and 5.9 m back, looking a few degrees down), locked to the car's heading so the car stays square on screen and the view turns the moment the car does. On Balanced and up the edges of the frame streak with speed while the car and the road ahead stay sharp (with the Camera motion setting). The car is drawn between its 240 Hz physics steps, so it moves smoothly at any frame rate.
+**Drifting** starts with a rear brake pulse. Holding Space through the turn modulates rear grip and countersteer. Smoke follows the rear tires and the dashboard shows the slide angle. With the wheel straight, Space applies the rear brake.
+
+The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
 
 **Cockpit:** C switches to the driver's seat of either car. The cabin is lit a little brighter than the glare outside would leave it, as your eyes would adjust, so the dashboard, the wheel and the trim show their detail by day and at night; the darker a surface, the more it is lifted, so bright trim does not wash out. The outside views, the paint and the glass are unchanged.
 
@@ -154,9 +158,9 @@ Traffic count, simulation and physics are identical on every preset; presets cha
 
 ## Multiplayer
 
-On the hosted game, select **Multiplayer → Quick join** or choose a server. For a private drive, create a **Private room**, then open **Esc → Copy invite**. The link selects the correct mode and fills the room code. Your friend enters their name and selects **Join room**. Players only need a browser.
+On the hosted game, select **Multiplayer → Quick join** or choose a server. For a private drive, create a **Private room**, then open **Esc → Copy invite**. The link selects the mode and circuit and fills the room code. Your friend enters their name and selects **Join room**. Players only need a browser.
 
-The Vercel build includes a same-origin HTTPS room API in `api/game.js`. Each mode offers three public rooms. Hosted public and private rooms hold six drivers each. Sessions use [Vercel Runtime Cache](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) in a single region. They are temporary and can end on cache eviction or after 12 seconds without an update. Requests and cache operations consume hosting usage while players are connected.
+The Vercel build includes a same-origin HTTPS room API in `api/game.js`. No Hesi, Kaze GP and Seiran each have a separate set of three public rooms. Hosted public and private rooms hold six drivers each. Sessions use [Vercel Runtime Cache](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) in a single region. They are temporary and can end on cache eviction or after 12 seconds without an update. Requests and cache operations consume hosting usage while players are connected.
 
 The first active driver simulates the expressway fleet. Each guest receives a nearby group of cars and predicts their motion between packets. The relay advances race timing from driver positions and selects another active driver if the leader drops. Keep the game in the foreground.
 
@@ -170,7 +174,9 @@ To check a multiplayer drive locally, start the server and join the same public 
 
 ## Scope and assets
 
-### Racing scene
+### Racing scenes
+
+Kaze GP uses a procedural route shared by the renderer, physics, minimap, start grid and race clock. The following asset credits apply to Seiran.
 
 [Cartoon Race Track – Oval](https://sketchfab.com/3d-models/cartoon-race-track-oval-f88b33a3a65c4965b03578dc7f4f6eb4) by [RCC Design](https://sketchfab.com/retrovalorem), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original 320,685,440-byte GLB is stored losslessly in `public/assets/oval`. Run `node tools/pack-oval.mjs path/to/source.glb` to regenerate the chunks. The reconstruction test verifies the original SHA-256.
 

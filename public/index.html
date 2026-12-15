@@ -1,15 +1,26 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1011"><title>Northline — Midnight Run</title>
-<link rel="preload" href="assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="assets/ui/hero.webp" as="image">
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="ui.js"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1011"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff552a' d='M8 5h6L6 27H0zm9 0h6l-8 22H9zm9 0h6l-8 22h-6z'/%3E%3C/svg%3E"><title>Northline — Midnight Run</title>
+<link rel="preload" href="assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="assets/ui/night.jpg" as="image">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="session.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="load-screen.js"></script><script type="module" src="ui.js"></script></head>
 <body><div id="world"></div><div class="vignette"></div>
 
-<div id="loader">
- <div class="loader-art" aria-hidden="true"></div>
- <div class="loader-brand" aria-hidden="true"><b>NORTHLINE</b><span>Midnight Run</span></div>
- <div class="loader-box"><div class="loader-bar" aria-hidden="true"><i></i></div><span id="loader-status" role="status">Preparing your BMW M4</span></div>
- <p class="loader-tip" id="loader-tip">No Hesi · Follow the green signs to the bay or the Inner Ring.</p>
-</div>
+<section id="loader" aria-label="Loading Northline">
+ <div class="session-photo"></div>
+ <div class="load-brand"><i class="speed-mark"></i> NORTHLINE</div>
+ <div class="load-tag" id="load-tag">東京 &nbsp; / &nbsp; JAPAN</div>
+ <div class="load-caption">
+  <span class="load-kicker" id="load-kicker">NORTHLINE &nbsp; / &nbsp; TOKYO</span>
+  <h1 id="load-title">Midnight Run</h1>
+  <p id="loader-tip">Choose a car and set up your drive.</p>
+ </div>
+ <div class="load-foot">
+  <div class="load-meter"><div><span id="loader-status" role="status">Starting Northline</span><strong id="load-value">0%</strong></div>
+   <progress id="load-progress" aria-label="Loading progress" max="100" value="0"></progress>
+   <div class="load-meta"><small id="load-detail">Preparing the garage</small><button id="retry" hidden>Retry</button></div>
+  </div>
+  <div id="load-control"><kbd>SPACE</kbd> Drift handbrake</div>
+ </div>
+</section>
 
 <header><div class="brand">NORTHLINE <span>MIDNIGHT RUN</span></div><div id="online-status">Solo drive</div><button id="switch-hud">No Hesi</button><button id="pause" aria-label="Pause game">Pause</button></header>
 
@@ -24,7 +35,7 @@
    <button data-tab="convoy">Multiplayer</button>
   </nav>
   <div id="load-status" role="status">Preparing your BMW M4</div>
-  <div class="machine"><small>Machine</small><b id="machine-name">BMW <em>M4</em></b><span id="machine-trim">Widebody Competition</span><div class="specs" id="machine-specs"><span>RWD</span><span>8-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
+  <div class="machine"><small>Selected car</small><b id="machine-name">BMW <em>M4</em></b><span id="machine-trim">Widebody Competition</span><div class="specs" id="machine-specs"><span>RWD</span><span>8-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
  </div>
  <div class="menu-clock" aria-hidden="true"><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
  <aside class="menu-panel">
@@ -32,13 +43,14 @@
    <div class="section-heading">Select mode</div>
    <div class="mode-picker" aria-label="Game modes">
     <button data-mode="hesi" aria-pressed="true"><span>01</span><b>No Hesi</b><small>Tokyo Expressway</small></button>
-    <button data-mode="racing" aria-pressed="false"><span>02</span><b>Racing</b><small>Seiran Circuit · 1.95 km</small></button>
+    <button data-mode="racing" aria-pressed="false"><span>02</span><b>Racing</b><small id="circuit-card">Kaze GP · 6.50 km</small></button>
    </div>
+   <label id="layout-picker" hidden>Race circuit<select id="layout"><option value="gp">Kaze GP · 6.50 km</option><option value="racing">Seiran · 1.95 km</option></select></label>
    <p id="mode-description" class="help"></p>
-   <label>Graphics<select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
+   <div class="drive-options"><label>Graphics<select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
    <label>Time of day<select id="time-of-day"><option value="live" selected>Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
-   <p class="help">Live follows Central Time. Fixed skies stay the same throughout your drive.</p>
-   <p class="help keys"><kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> handbrake</p>
+   </div>
+   <p class="help keys"><kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> drift</p>
   </section>
   <section id="tab-garage" class="setup-panel" hidden>
    <figure class="plate-art"><div class="plate-stage"><canvas id="plate-preview" width="512" height="256" role="img" aria-label="Your number plate"></canvas></div><figcaption><small>GARAGE</small><b id="garage-car">Your M4</b></figcaption></figure>
@@ -80,6 +92,7 @@
 
 <div id="hud">
  <div class="run-info"><div class="score"><b id="score">0</b><span>PTS</span><span id="combo"></span></div><div class="trip"><b id="distance">0.00</b><span>MI</span></div></div>
+ <div id="slip-indicator" hidden>Drift <b id="slip-degrees"></b></div>
  <div id="notice" role="status"></div>
  <div id="race-hud" aria-live="polite" hidden></div>
  <div id="leaderboard"></div>
@@ -88,7 +101,7 @@
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
   <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span></div>
  </section>
- <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span id="race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
+ <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span id="race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
 </div>
 
 <div id="pause-panel" class="modal" hidden>
@@ -96,13 +109,13 @@
   <small class="kicker">Northline · Session</small>
   <h2>Paused</h2>
   <p id="pause-stats"></p>
-  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Garage &amp; settings</button><button id="restart">Restart</button><button id="change-mode">Switch to Racing</button><button id="invite" hidden>Copy invite</button><button id="menu-return">Main menu</button></nav>
+  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Garage &amp; settings</button><button id="restart">Restart</button><button id="change-track" hidden>Switch circuit</button><button id="change-mode">Switch to Racing</button><button id="invite" hidden>Copy invite</button><button id="menu-return">Main menu</button></nav>
   <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
   <label class="pause-graphics" for="pause-time">Time of day<select id="pause-time"><option value="live">Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
  </div>
- <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Handbrake</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
+ <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
 </div>
 
-<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button><button id="touch-race">Race</button></div>
+<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key=" ">Drift</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button><button id="touch-race">Race</button></div>
 <div id="wipe" aria-hidden="true"></div>
 <script type="module" src="game.js"></script></body></html>

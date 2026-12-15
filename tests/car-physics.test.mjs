@@ -26,7 +26,8 @@ c=createCar();c.u=30;c.gear=5;run(c,{brake:1},(c,t)=>t>.4);assert(c.pitch>.01,'n
 c=createCar();c.u=25;c.gear=4;run(c,{steer:1,throttle:.3},(c,t)=>t>1);assert(c.ay>3&&c.roll>.01,'turning right rolls the body left (outward)');
 // A climb slows the car; reverse works from a standstill.
 c=createCar();c.u=30;c.gear=6;run(c,{},(c,t)=>t>5,(s,o)=>{o.k=0;o.g=.06;o.b=0;o.vc=0;});assert(c.u<27,'a 6% climb slows a coasting car');
-c=createCar();run(c,{brake:1},(c,t)=>t>1.5);assert.equal(c.gear,'R');assert(c.u<-2,'reverse');
+c=createCar();run(c,{brake:1},(c,t)=>t>1.5);assert.equal(c.u,0);assert.equal(c.reverse,false);
+run(c,{reverse:true},(c,t)=>t>1.5);assert.equal(c.gear,'R');assert(c.u<-2,'reverse');
 // Barriers and other cars push back.
 c=createCar(0,5);c.u=30;c.gear=5;c.psi=.35;let hit=null;run(c,{throttle:.3},(car,t)=>{const h=resolveBarriers(car,-6.9,8.4);if(h.length&&!hit)hit=h[0];return t>2;});assert(hit&&hit.impact>3,'wall strike');assert(c.x<=8.4-CAR.width/2+.05,'kept inside the barrier');assert(Math.abs(c.psi)<.2,'glances off along the wall');
 // Brushing the outside wall in a bend and steering away from it, the car

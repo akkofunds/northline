@@ -1,26 +1,27 @@
 import {CITY} from './track.js';
-import {oval,lapLength} from './course.js';
+import {raceCourse} from './course.js';
 
 // The room authority (server, WebRTC host or solo client) owns the
 // countdown and measures progress along the cone-marked race line.
 // A lap starts behind the stripe. Backing up subtracts distance.
 export class Heat{
- constructor(){this.round=1;this.start=null;this.rows=[];this.closed=false;}
+ constructor(pool='racing'){this.pool=pool;this.round=1;this.start=null;this.rows=[];this.closed=false;}
  update(now,drivers){
+  const track=raceCourse(this.pool),lapLength=track.length,timeout=this.pool==='gp'?420:180;
   const ready=drivers.filter(p=>p.ready===this.round);
   if(this.start===null&&drivers.length&&ready.length===drivers.length){
    this.start=now+4;
-   this.rows=drivers.map(p=>({id:p.id,name:p.name,progress:Math.min(0,p.x-oval.lines[0].points[0][0]),last:this.start,finish:0}));
+   this.rows=drivers.map(p=>({id:p.id,name:p.name,progress:Math.min(0,p.x-track.lines[0].points[0][0]),last:this.start,finish:0}));
   }
   if(this.start!==null){
    const elapsed=now-this.start;
    for(const r of this.rows){
     const p=drivers.find(o=>o.id===r.id);
     if(this.closed||r.finish||r.retired)continue;
-    if(elapsed>180){r.retired=true;continue;}
+    if(elapsed>timeout){r.retired=true;continue;}
     if(!p||p.retire===this.round){r.retired=true;continue;}
     if(elapsed<0)continue;
-    const h={},d=oval.near(p.x,CITY-p.distance,h);
+    const h={},d=track.near(p.x,CITY-p.distance,h);
     if(!h.edge||d>.4)continue;
     const forward=(h.s-r.progress+lapLength*1.5)%lapLength-lapLength*.5;
     const dt=now-r.last;
@@ -32,7 +33,7 @@ export class Heat{
     }
    }
    this.rows.sort((a,b)=>Number(!!a.retired)-Number(!!b.retired)||b.progress-a.progress||a.finish-b.finish);
-   this.closed=this.rows.every(r=>r.finish||r.retired)||elapsed>180;
+   this.closed=this.rows.every(r=>r.finish||r.retired)||elapsed>timeout;
    if(this.closed&&(!drivers.length||drivers.every(p=>p.ready===this.round+1))){
     this.round++;this.start=null;this.closed=false;this.rows=[];
     return this.update(now,drivers);

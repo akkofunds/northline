@@ -68,8 +68,8 @@ export class Convoy {
     this.raceState={...h,rows:h.rows.filter(p=>p&&Number.isFinite(p.progress)&&Number.isFinite(p.finish)),at:performance.now()};
   }
   tick(now,local,traffic){this.local=local;if(this.serverToken){if(!this.serverBusy&&now-this.lastSend>=(this.relay?160:95)){this.lastSend=now;this.sendServer(local,traffic);}return;}if(!this.peer||now-this.lastSend<100)return;this.lastSend=now;
-    if(this.isHost){for(const [id,p]of this.players)if(now-p.seen>10000)this.players.delete(id);const packet={type:'world',seed:local.seed,distance:local.distance,players:[{...local,id:this.peer.id,name:this.name},...this.players.values()]};if(this.mode==='racing'){
-      this.heat??=new Heat();
+    if(this.isHost){for(const [id,p]of this.players)if(now-p.seen>10000)this.players.delete(id);const packet={type:'world',seed:local.seed,distance:local.distance,players:[{...local,id:this.peer.id,name:this.name},...this.players.values()]};if(this.mode!=='hesi'){
+      this.heat??=new Heat(this.mode);
       packet.heat=this.heat.update(now/1000,packet.players);
       this.receiveHeat(packet.heat);
     }
