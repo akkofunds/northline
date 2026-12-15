@@ -87,12 +87,7 @@ export function buildGP(scene){
   ribbons.clear();
  }
  const count=Math.ceil(gp.length/3),step=gp.length/count;
- function section(i){
-  const s=i*step,p=gp.sample(s),prev=gp.sample(s-2),next=gp.sample(s+2);
-  const h=Math.atan2(next.z-prev.z,next.x-prev.x);
-  p.ux=Math.cos(h);p.uz=Math.sin(h);
-  return p;
- }
+ const section=i=>gp.section(i*step);
  let a=section(0);
  for(let i=0;i<count;i++){
   const b=section(i+1),s=step*i,straight=s<445||s>gp.length-260;
@@ -142,42 +137,42 @@ export function buildGP(scene){
  root.add(new T.Mesh(land,stripes));
  // The front of every grid box is shared with gridStart on the server.
  for(let i=0;i<20;i++){
-  const [x,r]=gpBox(i),p=gp.sample(x-5);
+  const [x,r]=gpBox(i),p=gp.section(x-5);
   bar(p,r,.022,.18,.022,3.3,ice);
-  for(const n of [-1,1])bar(gp.sample(x-5.72),r+n*1.58,.022,1.58,.022,.15,ice);
+  for(const n of [-1,1])bar(gp.section(x-5.72),r+n*1.58,.022,1.58,.022,.15,ice);
  }
- for(let i=0;i<40;i++)for(let j=0;j<3;j++)bar(gp.sample((j-1)*.42),-8.19+i*.42,.021,.42,.026,.42,(i+j)%2?black:ice);
+ for(let i=0;i<40;i++)for(let j=0;j<3;j++)bar(gp.section((j-1)*.42),-8.19+i*.42,.021,.42,.026,.42,(i+j)%2?black:ice);
  const lights=[];
  function gantry(s,text,start=false){
-  const p=gp.sample(s);
+  const p=gp.section(s);
   for(const n of [-1,1])bar(p,n*13.7,4,.78,8,.86,steel);
   bar(p,0,7.8,1,2.55,28.6,black);
-  face(gp.sample(s-.55),0,7.8,15.6,2.42,sign(text,'#101929'));
+  face(gp.section(s-.55),0,7.8,15.6,2.42,sign(text,'#101929'));
   if(start){
    bar(p,0,5.96,.65,1.43,5.66,black);
    for(const side of [-1,0,1]){
     const led=new T.Mesh(new T.SphereGeometry(.45,12,8),new T.MeshBasicMaterial());
-    led.position.set(...pos(gp.sample(s-.4),side*1.54,5.92));lights.push(led);root.add(led);
+    led.position.set(...pos(gp.section(s-.4),side*1.54,5.92));lights.push(led);root.add(led);
    }
   }
  }
  gantry(32,'KAZE   /   GP',true);gantry(1480,'NORTHLINE');gantry(3380,'RIDGE   /   02');gantry(5300,'KAZE   /   03');
  for(const s of [536,1140,1640,1930,2490,2960,3970,4410,4960,5620]){
   for(const d of [150,100,50]){
-   const p=gp.sample(s-d),side=gp.curvature(s+65)>0?-1:1;
+   const p=gp.section(s-d),side=gp.curvature(s+65)>0?-1:1;
    bar(p,side*12,1.1,.14,2.2,.14,steel);
    face(p,side*12,2.1,1.85,1.5,sign(String(d),'#f6f8fa','#142440'));
   }
  }
  // Pit building, glass suites and an occupied covered grandstand.
  for(let i=-16;i<32;i++){
-  const p=gp.sample(i*10);
+  const p=gp.section(i*10);
   bar(p,-22,5.35,10,10.7,12,0xcad0d8);
   bar(p,-15.93,2.22,8.9,4.4,.22,0x293444);
   bar(p,-15.8,4.97,10,.8,.52,i%4?blue:red);
   bar(p,-15.92,7.4,9.65,3.3,.22,0x26425a);
   bar(p,-20,10.82,10,.68,15,0xe2e6e8);
-  for(let n=0;n<4;n++)bar(gp.sample(i*10+n*2.5-3.75),-15.75,7.4,.12,3.33,.2,steel);
+  for(let n=0;n<4;n++)bar(gp.section(i*10+n*2.5-3.75),-15.75,7.4,.12,3.33,.2,steel);
   if(i%5===1)face(p,-15.36,7.5,13,2.1,sign('KAZE  MOTORSPORT'),0);
   bar(p,27,8.1,.3,16.2,.3,steel);
   bar(p,23.4,15.2,10,.39,18.7,ice);
@@ -187,7 +182,7 @@ export function buildGP(scene){
    bar(p,16.5+j*1.03,y/2,10,y,1.07,0x9399a1);
    bar(p,16.5+j*1.03,y+.25,10,.49,1,j%4===0?ice:blue);
    for(let k=0;k<11;k++)if(random()>.33){
-    const q=gp.sample(i*10+k*.89-4.45);
+    const q=gp.section(i*10+k*.89-4.45);
     bar(q,16.4+j*1.03,y+.72,.56,.74,.44,[red,black,ice,0xefa338,0x335fb9][Math.floor(random()*5)]);
     bar(q,16.39+j*1.03,y+1.24,.29,.31,.29,random()>.6?0x573b2d:0xc98765);
    }
@@ -197,7 +192,7 @@ export function buildGP(scene){
  for(const s of [605,1260,1390,1810,2060,2630,3140,4160,4500,5060,5740,5970]){
   const side=gp.curvature(s)>0?-1:1;
   for(let k=-3;k<=3;k++){
-   const p=gp.sample(s+k*10);
+   const p=gp.section(s+k*10);
    face(p,side*14.18,1.9,3.6,1.45,sign(side<0?'❯❯':'❮❮','#c6291a'),side<0?-.28:Math.PI+.28);
   }
  }

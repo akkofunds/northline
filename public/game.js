@@ -160,7 +160,7 @@ async function prepare(){
    const flood=new THREE.DirectionalLight('#fff2df',0);
    flood.position.set(-55,110,60);scene.add(fill,flood);
    courseScene.floodlights=level=>{fill.intensity=level*1.32;flood.intensity=level*.82;};
-   setSurface(courseScene.course.height);
+   setSurface(courseScene.course.height,courseScene.course.slope);
    routeMap=new CourseMap($('route-map'),courseScene.course);
   }
   showroom.visible=studio.visible=false;
@@ -755,7 +755,7 @@ function updateCamera(dt,time){
   if(cam===0)eye.set(ride.eye[0]-car.ay*.0032*motion,ride.eye[1],ride.eye[2]+car.ax*.0025*motion);else eye.fromArray(ride.bonnet);
   eye.applyMatrix4(body.matrixWorld);camera.position.copy(eye);body.getWorldQuaternion(q);camera.quaternion.copy(q);
   camera.rotateX(-.035+car.pitch*.5);camera.rotateZ(-car.roll*.55);
-  if(speed>20){const buzz=Math.min(1,(speed-20)/60)*motion;camera.rotateX(Math.sin(time*43)*.0007*buzz);camera.rotateZ(Math.sin(time*37+1)*.0006*buzz);}
+  if(!courseScene&&speed>20){const buzz=Math.min(1,(speed-20)/60)*motion;camera.rotateX(Math.sin(time*43)*.0007*buzz);camera.rotateZ(Math.sin(time*37+1)*.0006*buzz);}
   camera.near=cam===0?.035:.08;camera.fov=THREE.MathUtils.damp(camera.fov,cam===0?Math.max(62,baseFov):baseFov+4,6,dt);
  }else{
   // Chase: normally locked to the heading with only a few hundredths of a
@@ -776,7 +776,7 @@ function updateCamera(dt,time){
   aim.copy(carPos).addScaledVector(carUp,CHASE.aimUp).addScaledVector(tmp,ahead);
   camera.up.copy(carUp).lerp(tmp.set(0,1,0),.6).normalize();camera.lookAt(aim);camera.near=.1;
   camera.fov=THREE.MathUtils.damp(camera.fov,baseFov+CHASE.fov+Math.min(CHASE.widen,speed*.055),5,dt);
-  const shake=Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
+  const shake=courseScene?0:Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
 
  }
  // The edges streak with speed outside (not in the cockpit), with the camera motion setting.
