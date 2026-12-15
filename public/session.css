@@ -28,8 +28,8 @@ body.ready #loader{opacity:0;pointer-events:none;visibility:hidden}
 #load-progress::-moz-progress-bar{background:#ff542b}
 .load-meta{min-height:1.4em}
 #load-detail,#load-control{font-size:clamp(11px,1vw,18px);font-weight:600;letter-spacing:.075em;color:#bdc6d4}
-#load-control{text-transform:uppercase}
-#load-control kbd{display:inline-block;background:transparent;border:1px solid #ffffff66;color:#fff;padding:6px 12px;margin-right:10px}
+#load-control{display:grid;grid-template-columns:auto auto;align-items:center;row-gap:6px;text-transform:uppercase}
+#load-control kbd{justify-self:end;background:transparent;border:1px solid #ffffff66;color:#fff;padding:6px 12px;margin-right:10px}
 #loader.failed #loader-status{color:#ff9477}
 #retry{background:#f5502f;color:white;border-radius:4px;padding:9px 19px;font-weight:700}
 .drive-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}

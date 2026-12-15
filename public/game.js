@@ -160,7 +160,7 @@ async function prepare(){
    const flood=new THREE.DirectionalLight('#fff2df',0);
    flood.position.set(-55,110,60);scene.add(fill,flood);
    courseScene.floodlights=level=>{fill.intensity=level*1.32;flood.intensity=level*.82;};
-   setSurface(courseScene.course.height);
+   setSurface(courseScene.course.height,courseScene.course.slope);
    routeMap=new CourseMap($('route-map'),courseScene.course);
   }
   showroom.visible=studio.visible=false;
@@ -406,7 +406,7 @@ function recover(){
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  // On a ramp, its lane; in the parking area's lot, where it is.
  const r=roadAt(car.s);if(courseScene)courseScene.course.recover(car);else if(inCity(car.s))recoverStreet(car);else if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
 function resetGrid(){
@@ -612,6 +612,10 @@ function placeCar(p=car){
  basis(p.s,BASIS,p.x);deckPoint(p.s,p.x,0,POS);const f=BASIS.f,r=BASIS.r,u=BASIS.u,c=Math.cos(p.psi),s=Math.sin(p.psi);
  const fx=f[0]*c+r[0]*s,fy=f[1]*c+r[1]*s,fz=f[2]*c+r[2]*s,rx=r[0]*c-f[0]*s,ry=r[1]*c-f[1]*s,rz=r[2]*c-f[2]*s;
  player.matrix.set(rx,u[0],-fx,POS.x,ry,u[1],-fy,POS.y,rz,u[2],-fz,POS.z,0,0,0,1);player.matrixWorldNeedsUpdate=true;
+ if(courseScene&&ride.wheels){
+  ride.wheels.settle(player.matrix,courseScene.course.height);
+  POS.y=player.matrix.elements[13];
+ }
  carFwd.set(fx,fy,fz);carUp.set(u[0],u[1],u[2]);carPos.set(POS.x,POS.y,POS.z);
  body.rotation.set(-p.pitch,0,p.roll);pivot.copy(PIVOT).applyEuler(body.rotation);body.position.copy(PIVOT).sub(pivot);
  shading(p.s,p.x,SHADE);carLighting.carRoad.value.set(SHADE.x,SHADE.s,0,SHADE.mode);carLighting.carFwd.value.copy(carFwd);carLighting.carOrigin.value.copy(carPos);
@@ -706,7 +710,7 @@ function drawnPose(live){
 }
 
 // ---------------------------------------------------------------- camera
-const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false,showroomAngle=.64;const chaseDir=new THREE.Vector3(0,0,-1);
+const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false,driftView=0,showroomAngle=.64;const chaseDir=new THREE.Vector3(0,0,-1);
 // The cockpit: the cabin's surfaces take their sky light fill times over and
 // a little more (glow by day, by night), as the eyes adjust to the cabin, so
 // the dashboard, the wheel and the trim show their detail against the bright
@@ -755,20 +759,23 @@ function updateCamera(dt,time){
   if(cam===0)eye.set(ride.eye[0]-car.ay*.0032*motion,ride.eye[1],ride.eye[2]+car.ax*.0025*motion);else eye.fromArray(ride.bonnet);
   eye.applyMatrix4(body.matrixWorld);camera.position.copy(eye);body.getWorldQuaternion(q);camera.quaternion.copy(q);
   camera.rotateX(-.035+car.pitch*.5);camera.rotateZ(-car.roll*.55);
-  if(speed>20){const buzz=Math.min(1,(speed-20)/60)*motion;camera.rotateX(Math.sin(time*43)*.0007*buzz);camera.rotateZ(Math.sin(time*37+1)*.0006*buzz);}
+  if(!courseScene&&speed>20){const buzz=Math.min(1,(speed-20)/60)*motion;camera.rotateX(Math.sin(time*43)*.0007*buzz);camera.rotateZ(Math.sin(time*37+1)*.0006*buzz);}
   camera.near=cam===0?.035:.08;camera.fov=THREE.MathUtils.damp(camera.fov,cam===0?Math.max(62,baseFov):baseFov+4,6,dt);
  }else{
   // Chase: normally locked to the heading with only a few hundredths of a
   // second of give, so the car stays square on screen and the road swings
   // the moment the car turns; it keeps its place as the speed builds. Looking
   // round (drag) aims nearer the car the higher the camera goes.
-  if(!chaseInit){chaseDir.copy(carFwd);chaseInit=true;}
+  if(!chaseInit){chaseDir.copy(carFwd);chaseInit=true;driftView=0;}
   // Keep the exit visible and let the tail step out in chase view.
   const travel=tmp.copy(carFwd);
-  if(car.drift>0)travel.applyAxisAngle(carUp,Math.atan2(-car.v,Math.max(1,car.u))*.84*car.drift);
+  const slide=Math.atan2(-car.v,Math.max(1,car.u))*car.drift;
+  if(slide)travel.applyAxisAngle(carUp,slide*.9);
+  driftView=THREE.MathUtils.damp(driftView,THREE.MathUtils.smoothstep(Math.abs(slide),.06,.5),6,dt);
   chaseDir.lerp(travel,1-Math.exp(-dt*CHASE.follow)).normalize();
   motionRig.orbit(orbit,CHASE,dt);
-  const h=Math.sin(orbit.pitch)*orbit.distance+.55,back=Math.cos(orbit.pitch)*orbit.distance,ahead=CHASE.ahead*clamp(1-(orbit.pitch-CHASE.pitch)*2,0,1);
+  const distance=orbit.distance+.85*driftView;
+  const h=Math.sin(orbit.pitch)*distance+.55,back=Math.cos(orbit.pitch)*distance,ahead=CHASE.ahead*clamp(1-(orbit.pitch-CHASE.pitch)*2,0,1);
   tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw);camera.position.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
   if(!orbit.dragging&&!motionRig.center&&performance.now()-orbit.lastLook>2600){
    orbit.yaw=Math.atan2(Math.sin(orbit.yaw),Math.cos(orbit.yaw))*Math.exp(-dt*1.6);
@@ -776,7 +783,7 @@ function updateCamera(dt,time){
   aim.copy(carPos).addScaledVector(carUp,CHASE.aimUp).addScaledVector(tmp,ahead);
   camera.up.copy(carUp).lerp(tmp.set(0,1,0),.6).normalize();camera.lookAt(aim);camera.near=.1;
   camera.fov=THREE.MathUtils.damp(camera.fov,baseFov+CHASE.fov+Math.min(CHASE.widen,speed*.055),5,dt);
-  const shake=Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
+  const shake=courseScene?0:Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
 
  }
  // The edges streak with speed outside (not in the cockpit), with the camera motion setting.
@@ -847,7 +854,7 @@ function update(dt,time){
  }
  carLights(input);
  if(live)smoke(car,player.matrix,dt,quality.lowCar,nightUniforms.lamps.value);
- ride.wheels?.update(live?car.u*dt:0,car.steer);
+ ride.wheels?.update(live?car.u*dt:0,car.steer,live?(car.u+car.spinSpeed)*dt:0);
  updateCamera(dt,time);
  world?.cull(camera,quality.worldRange);sky.update(time,camera);const lamps=daylight();corridor?.(camera,lamps,quality.worldRange);city?.update(time,camera,lamps);streets?.update(camera,lamps,cityTime);courseScene?.update(time,lamps,lap?.elapsed,camera);nightUniforms.time.value=time;
  for(const l of headlights)l.intensity=quality.headlights?55*lamps:0;

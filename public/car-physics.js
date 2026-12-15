@@ -160,7 +160,7 @@ const sign=v=>v<0?-1:1;
 export function createCar(s=0,x=0,spec=CAR){
  return {spec,s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,gear:1,rpm:spec.idle,boost:0,shift:0,shiftTo:1,reverse:false,
   electric:0,ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
-  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0};
+  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,spinSpeed:0};
 }
 // What the car's speed would be at a given rpm in a gear.
 const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*Math.PI);
@@ -172,7 +172,7 @@ const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*M
 export function indicatedRpm(car){
  const {spec,gear,rpm,shift,shiftTo,throttle=0,u}=car;
  if(!spec?.gears?.[gear-1]||!u||car.reverse)return rpm;
- const coupled=g=>clamp(wheelRpm(u,spec.gears[g-1],spec),spec.idle,spec.limiter);
+ const coupled=g=>clamp(wheelRpm(u+Math.max(0,car.spinSpeed||0),spec.gears[g-1],spec),spec.idle,spec.limiter);
  const wheel=coupled(gear);
  const slip=gear===1 ? throttle*(spec.converter ? .62 : .66) : 0;
  const from=wheel+(rpm-wheel)*slip;
@@ -234,31 +234,36 @@ export function stepCar(car,input,dt,road){
  const lockMax=C.maxSteer+(sport ? .115 : 0);
  const skid=input.handbrake&&car.u>5&&!car.reverse&&Math.abs(steerIn)>.15;
  const beta=Math.atan2(-car.v,Math.max(1,car.u));
- // Keep the original slide direction while countersteering. When the
- // driver lets go, the tyres must regain lateral grip before the normal
- // steering controller takes over. A short tap carries only the slip
- // already developed, never the target for a fully established drift.
- if(skid&&(!car.slideSide||car.drift<.03||beta*car.slideSide<0&&car.slideTime>.25&&steerIn*car.slideSide<0)){
+ // Keep the original slide direction through opposite lock. A fresh pull
+ // of the handbrake can initiate a transition once the tail swings back.
+ if(skid&&(!car.slideSide||car.drift<.03||steerIn*car.slideSide<0&&(car.slideTime===0||beta*car.slideSide<0&&car.slideTime>.25))){
   car.slideSide=sign(steerIn);
  }
  const side=car.slideSide,into=hand*side,counter=Math.max(0,-into);
  const power=car.throttle*(1-C.frontDrive);
  const catchRate=4.8-power*1.65+counter*3+car.brake*2;
+ const range=clamp((speed-4)/10,0,1)*clamp(1-(speed-35)*.012,.5,1);
+ // A handbrake flick must first break the rear tyres loose. After
+ // that, power can sustain wheelspin without holding the brake.
+ const broken=side&&car.u>6&&!car.reverse&&brake<.1&&side*beta>.055&&-side*rearSlip>.095;
+ const powered=assist&&broken?clamp((car.throttle-.5)*2,0,1):0;
  if(skid){
   car.slideTime+=dt;
-  const range=clamp((speed-4)/10,0,1)*clamp(1-(speed-35)*.012,.5,1);
-  const demand=side*(.09+.2*power+.225*into)*range;
-  car.slideDemand=damp(car.slideDemand,demand,9,dt);
+  const demand=side*(.105+.215*power+.194*into)*range;
+  car.slideDemand=damp(car.slideDemand,demand,15,dt);
  }else{
   if(car.slideTime>0)car.slideDemand=side*clamp(beta*side,0,.62);
   car.slideTime=0;
-  car.slideDemand=damp(car.slideDemand,0,catchRate,dt);
+  const spin=clamp(car.spinSpeed/Math.max(4,.28*speed),0,1);
+  // Opposite lock reduces the angle even with the throttle pinned.
+  const balance=Math.max(0,.085+.19*power+.145*spin+.17*into-.26*counter);
+  car.slideDemand=damp(car.slideDemand,side*balance*range*powered,catchRate+2*powered,dt);
  }
  const carrying=car.slideSide&&car.u>4?clamp((Math.min(side*beta,-side*rearSlip)-.035)/.21,0,1):0;
- car.drift=damp(car.drift,skid?1:carrying,skid?12:9,dt);
+ car.drift=damp(car.drift,skid?1:Math.max(carrying,powered),skid?17:9,dt);
  if(car.drift<.002&&!skid){car.drift=car.slideSide=car.slideDemand=0;}
  const drift=car.drift,slideTarget=car.slideDemand;
- const agility=1+turn*.24;
+ const agility=1+turn*.24*(1-drift);
  let target;
  if(assist){
   // With the assists on, the wheel asks for a rate of turn: the hand's share
@@ -287,9 +292,9 @@ export function stepCar(car,input,dt,road){
   target=hand*C.maxSteer+free*frontTravel*.85;
  }
  // Aim the wheels along the front contact patch's travel as the tail
- // swings out. Easing off Space blends back into normal grip steering.
+ // swings out. Grip steering returns as the slip dissipates.
  if(assist&&drift){
-  const trail=frontTravel+side*(.083+.016*into-.022*counter)+(skid ? .26 : .07)*(slideTarget-beta);
+  const trail=frontTravel+side*(.076+.028*into-.03*counter)+(skid ? .24 : .095)*(slideTarget-beta);
   target+=(trail-target)*drift;
  }
  const rack=C.rackRate*(1+.57*turn+.6*drift);
@@ -309,7 +314,7 @@ export function stepCar(car,input,dt,road){
  // --- Engine and gearbox.
  gearbox(car,throttle,brake,dt);
  const ratio=car.reverse?C.reverse:C.gears[(car.shift>0?Math.min(car.gear,car.shiftTo):car.gear)-1];
- const wheel=wheelRpm(car.u,ratio,C);
+ const wheel=wheelRpm(car.u+Math.max(0,car.spinSpeed),ratio,C);
  // Pulling away: the M4's torque converter lets the engine run above the
  // wheels (and multiplies its torque); the Aventador's clutch slips with the
  // revs held at its launch speed, flat out.
@@ -333,7 +338,7 @@ export function stepCar(car,input,dt,road){
  // --- Brakes (the parking brake locks the rears).
  const dir=Math.abs(car.u)>.05?sign(car.u):0;
  let brakeF=car.brake*C.brakeForce,brakeFront=brakeF*C.brakeBias,brakeRear=brakeF*(1-C.brakeBias);
- if(input.handbrake)brakeRear+=9000;
+ if(input.handbrake&&speed<=2)brakeRear+=9000;
  // --- Slip angles and pure lateral forces.
  const u=Math.max(speed,.5);
  const alphaF=Math.atan2(car.v+a*car.r,u)-delta*(car.u<0?-1:1),alphaR=Math.atan2(car.v-b*car.r,u);
@@ -358,34 +363,51 @@ export function stepCar(car,input,dt,road){
  // in line than sideways, by the car's longGrip). ABS and traction control leave room for the
  // cornering force the car is already using; without them a locked or
  // spinning wheel gives up its side grip.
- const capF=muF*fzf*agility,capR=muR*fzr*(1+.203*turn);
- fyf*=agility;fyr*=1+.203*turn;
+ const capF=muF*fzf*agility,capR=muR*fzr*(1+.203*turn*(1-drift));
+ fyf*=agility;fyr*=1+.203*turn*(1-drift);
  const longF=muF*fzf*C.longGrip,longR=muR*fzr*C.longGrip;
  const roomF=longF*Math.sqrt(Math.max(0,.97-(fyf/capF)**2)),roomR=longR*Math.sqrt(Math.max(0,.97-(fyr/capR)**2));
  // All-wheel drive: the front takes its share of the drive, and more (up to
  // 60%) when the rears could not put it down.
  let driveFront=0,driveRear=drive;
  if(C.frontDrive>0&&drive!==0){driveFront=drive*C.frontDrive;driveRear=drive-driveFront;
-  const over=Math.abs(driveRear)-roomR;if(over>0){const move=Math.min(over,Math.abs(drive)*.6-Math.abs(driveFront));if(move>0){driveFront+=Math.sign(drive)*move;driveRear-=Math.sign(drive)*move;}}}
+  const over=Math.abs(driveRear)-roomR;if(over>0){const move=(1-drift)*Math.min(over,Math.abs(drive)*.6-Math.abs(driveFront));if(move>0){driveFront+=Math.sign(drive)*move;driveRear-=Math.sign(drive)*move;}}}
  let fxf=driveFront-dir*brakeFront,fxr=driveRear-dir*brakeRear;
  car.abs=car.tc=false;
  if(Math.abs(fxf)>roomF){if(fxf*dir>0||(dir===0&&driveFront))car.tc=car.throttle>.1;else car.abs=car.brake>.1;fxf=sign(fxf)*Math.max(roomF,Math.min(Math.abs(fxf),longF*.55));}
  const handLock=input.handbrake&&speed>2;
+ // Modulate the handbrake after the initial tug so the rear axle
+ // can spin up under power. With the wheel straight it stays applied.
+ const brakePulse=skid&&assist?clamp((.24-car.slideTime)/.12,0,1):1;
  if(handLock){
-  // Break rear traction first. With throttle, modulate the rear brake
-  // after the initial tug so a sustained slide still has drive.
-  const hold=assist?drift*clamp((car.slideTime-.08)*5,0,1):0;
-  const push=Math.min(.36,Math.max(0,driveRear/longR));
-  fxr=longR*(-dir*.8+hold*(.52+push+car.throttle*.19)) - brakeF*(1-C.brakeBias);
-  car.rearLoss=.69-.31*hold;
+  car.rearLoss=.69*brakePulse+.12*(1-brakePulse);
+  fxr=driveRear*(1-brakePulse)-dir*(brakePulse*longR*1.25+brakeRear);
  }else if(car.rearLoss>0){
-  // The contact patch regains grip over time, faster on a lift or
-  // countersteer. Throttle at the rear axle extends the slide.
   car.rearLoss=damp(car.rearLoss,0,catchRate*1.45,dt);
   if(car.rearLoss<.001)car.rearLoss=0;
  }
+ const spinning=assist&&car.u>4&&(handLock||drift>.025);
+ if(spinning){
+  // Combined slip in the plane of the rear contact patch. Wheel torque
+  // accelerates the driven axle, and the tyre force opposes that torque.
+  const slipX=car.spinSpeed/u,slipY=(b*car.r-car.v)/u;
+  const slip=Math.hypot(slipX,slipY);
+  const friction=slip>1e-6?tyreCurve(Math.atan(slip),C.rearStiffness)/slip:0;
+  const wheelForce=longR*friction*slipX;
+  // spinSpeed is tyre surface speed minus road speed (m/s). Approximate
+  // the wheel and reflected engine inertia as an equivalent mass (kg).
+  const inertia=85+ratio*ratio*7;
+  const reserve=Math.max(0,C.limiter/wheelRpm(1,ratio,C)-car.u);
+  car.spinSpeed=clamp(car.spinSpeed+(fxr-wheelForce)*dt/inertia,-car.u,Math.min(.85*car.u,reserve));
+  const mix=handLock?1:drift;
+  fxr+=(wheelForce-fxr)*mix;
+  fyr+=(capR*friction*slipY-fyr)*mix;
+ }else{
+  car.spinSpeed=0;
+  if(handLock)fxr=-dir*.8*longR;
+ }
  fyr*=1-car.rearLoss;
- if(!handLock&&Math.abs(fxr)>roomR){
+ if(!handLock&&!spinning&&Math.abs(fxr)>roomR){
   if(assist||car.brake>.1){if(fxr*dir>0||(dir===0&&drive))car.tc=car.throttle>.1;else car.abs=true;fxr=sign(fxr)*Math.max(roomR,Math.min(Math.abs(fxr),longR*.5));}
   else{const over=Math.min(1,Math.abs(fxr)/longR);fxr=sign(fxr)*longR*.9;fyr*=Math.sqrt(Math.max(0,1-over*over))*.6+.12;}
  }
@@ -394,7 +416,7 @@ export function stepCar(car,input,dt,road){
  if(nf>1){fxf/=nf;fyf/=nf;}if(nr>1){fxr/=nr;fyr/=nr;}
  car.driveForce=fxr+(driveFront?fxf:0);
  // Spin of the driven wheels: drive force past the available grip.
- const spin=!assist&&driveRear>0?Math.max(0,driveRear-roomR)/Math.max(1,longR):0;
+ const spin=assist?Math.max(0,car.spinSpeed)/u:Math.max(0,driveRear-roomR)/Math.max(1,longR);
  car.wheelSpin=damp(car.wheelSpin,spin,8,dt);
  // --- Resistances and gravity along the road (grade, bank) in the car frame.
  const resist=-dir*(C.crr*fz+.5*AIR*C.cda*car.u*car.u);
@@ -420,16 +442,17 @@ export function stepCar(car,input,dt,road){
   const path=(fy*Math.cos(beta)+fx*Math.sin(beta))/(m*Math.hypot(car.u,car.v));
   const limit=1.32+clamp((17-speed)*.14,0,.96);
   const decay=.78+.28*counter-.15*power;
-  const aim=skid?3.9*(slideTarget-beta):clamp(3.15*(slideTarget-beta),-decay,decay);
+  const aim=skid?4.35*(slideTarget-beta):clamp(3.15*(slideTarget-beta),-decay,decay);
   const wanted=clamp(path+aim,-limit,limit);
   // Limit how quickly the yaw rate can reverse as rear grip returns.
   // Leave a small share of the tyre moment for weight transfer and bumps.
   const yawRate=skid?6:3.4+counter*1.8+Math.min(4,Math.abs(car.r-path)*4);
-  const guided=clamp(9*(wanted-car.r)+.08*dr,-yawRate,yawRate);
+  const guided=clamp(8*(wanted-car.r)+.21*dr,-yawRate,yawRate);
   dr+=(guided-dr)*Math.min(1,drift*2.1);
  }
  const oldU=car.u;
  car.u+=du*dt;
+ if(spinning)car.spinSpeed-=du*dt;
  // Brakes and rolling resistance stop the car; they never push it backwards.
  if(dir!==0&&sign(car.u)!==dir&&Math.sign(oldU)===dir&&Math.abs(drive)<1){car.u=0;}
  if(dir===0&&Math.abs(drive)<1){const hold=car.brake>.2||Math.abs(gu)<.6;if(hold){car.u=0;}}

@@ -1,8 +1,9 @@
 import {streetHeight} from './elevation.js';
 // A session uses one surface for the player, remote cars and tyre forces.
-let ground=streetHeight;
-export function setSurface(sample=streetHeight){ground=sample;}
+let ground=streetHeight,groundSlope=null;
+export function setSurface(sample=streetHeight,slope=null){ground=sample;groundSlope=slope;}
 export function surfaceSlope(x,z,out){
+ if(groundSlope)return groundSlope(x,z,out);
  out.g=ground(x,z-.5)-ground(x,z+.5);
  out.b=Math.atan(ground(x-.5,z)-ground(x+.5,z));
  return out;

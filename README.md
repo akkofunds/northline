@@ -19,7 +19,7 @@ Solo races start automatically. Online, press **T** on the grid. When everyone i
 Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **Start Game.cmd** does the same. No dependency installation is required.
 
 - Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
-- For a [handbrake drift](docs/drift.jpg), steer and hold Space above 11 mph (18 km/h). Feed in throttle to sustain the slide. Release Space and ease off the steering to regain grip. B recovers the car and R restarts a solo drive.
+- For a [handbrake drift](docs/drift.jpg), turn with A or D above 11 mph (18 km/h) and tap Space for about a quarter second. Release Space and keep W down to carry the slide. Lift off W and briefly steer the other way to catch the car. B recovers the car and R restarts a solo drive.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - Press C to move smoothly between chase, cockpit and bonnet views.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
@@ -135,7 +135,9 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Steering** responds progressively. Tap for a lane correction or hold the key to turn in harder. With assists enabled, the steering rack moves faster on committed turns and has about 6.6° of extra lock at low speed. Cornering grip increases with steering effort. Bend assist can ease the throttle and brake when approaching a tight corner. Brake before fast entries to leave grip for the turn.
 
-**Drifting** starts with a rear brake pulse. A short tap lets the rear step out. Steering and throttle control the slide while you hold Space. After release, rear grip returns progressively. Ease off the gas or countersteer to catch it sooner, then unwind the steering. Smoke builds with rear tire slip and drifts behind each wheel. The dashboard shows the slide angle. With the wheel straight, Space applies the rear brake.
+**Drifting** starts with a pulse of the rear brake. Try a right bend in the M4. Hold W and D, tap Space, then let go of Space and D. Watch the angle on the dashboard. More D will swing the tail farther out. A little A will straighten it. Release A as the car lines up with the exit. On a gamepad, ease the right trigger to trim the angle. With the wheel straight, Space applies the rear brake. S always brakes normally.
+
+During a slide, spinning the rear tires uses some of their cornering grip. The rear wheels, engine note and smoke respond to the slip at the tires. The SVJ sends some drive to the front axle, so it tends to pull out of a drift sooner. The game assists with countersteer and limits how fast the car can rotate. The model draws on Stanford’s work on [drift dynamics](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) and [rear wheel speed control](https://ddl.stanford.edu/publications/journal/towards-automated-vehicle-control-beyond-stability-limits-drifting-along).
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
 

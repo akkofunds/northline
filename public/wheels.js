@@ -38,8 +38,24 @@ export function rigBMW(model, player) {
 export function animateWheels(wheels){
   const fronts=wheels.filter(w=>w.front),rears=wheels.filter(w=>!w.front);
   const wheelbase=Math.abs(fronts[0].z-rears[0].z),track=Math.abs(fronts[0].x-fronts[1].x);
-  return {wheels,update(distance,steering){for(const wheel of wheels){
-    wheel.angle=(wheel.angle-distance/wheel.radius)%(Math.PI*2);wheel.spin.rotation.x=wheel.angle;
+  for(const w of wheels)w.restY=w.steer.position.y;
+  // The body rides on the mean of all four contact patches. Individual
+  // hubs take up the remaining twist over crests and changes of bank.
+  function settle(matrix,height){
+    const e=matrix.elements;
+    let sum=0;
+    for(const w of wheels){
+      const x=e[12]+e[0]*w.x+e[8]*w.z,z=e[14]+e[2]*w.x+e[10]*w.z;
+      const gap=height(x,z)-(e[13]+e[1]*w.x+e[9]*w.z);
+      w.travel=THREE.MathUtils.clamp(gap,-.08,.08);
+      sum+=w.travel;
+    }
+    const lift=sum/wheels.length;
+    for(const w of wheels)w.steer.position.y=w.restY+(w.travel-lift)*e[5];
+    e[13]+=lift;
+  }
+  return {wheels,settle,update(distance,steering,rearDistance=distance){for(const wheel of wheels){
+    wheel.angle=(wheel.angle-(wheel.front?distance:rearDistance)/wheel.radius)%(Math.PI*2);wheel.spin.rotation.x=wheel.angle;
     if(wheel.front){const a=Math.abs(steering);let angle=0;if(a>.0001){const turnRadius=wheelbase/Math.tan(a);const inside=Math.sign(wheel.x)===Math.sign(steering);angle=Math.atan(wheelbase/(turnRadius+(inside?-track/2:track/2)))*Math.sign(steering);}wheel.steer.rotation.y=angle===0?0:-angle;}
   }}};
 }

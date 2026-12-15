@@ -1,3 +1,4 @@
+import {raceSurface} from './race-surface.js';
 import {gpPath,gpBox} from './gp-path.js';
 import {CITY,ROAD} from './track.js';
 import {OVAL_PATH,BRACKETS} from './oval-path.js';
@@ -55,7 +56,7 @@ export function course(lines){
   return {x:e.x+t*e.dx,z:e.z+t*e.dz,y:e.h+e.dh*t,bank:e.bank+e.db*t,ux:e.ux,uz:e.uz};
  }
  function curvature(s){
-  const a=sample(s-12),b=sample(s+12);
+  const a=section(s-12),b=section(s+12);
   return Math.atan2(a.ux*b.uz-a.uz*b.ux,a.ux*b.ux+a.uz*b.uz)/24;
  }
  const hit={};
@@ -78,17 +79,12 @@ export function course(lines){
   const reverse=!hit.edge.line.race&&Math.sin(car.psi)*ux-Math.cos(car.psi)*uz<0;
   car.psi=Math.atan2(ux,-uz)+(reverse?Math.PI:0);
  }
- return {lines,edges,near,contacts,recover,sample,curvature,length:lines.reduce((a,l)=>a+l.length,0)};
+ const length=lines.reduce((a,l)=>a+l.length,0);
+ const {height,slope,section}=raceSurface({sample,near,length});
+ return {lines,edges,near,contacts,recover,sample,curvature,length,height,slope,section};
 }
 
 export const oval=course([{name:'Seiran Circuit',race:true,half:7.45,points:[...OVAL_PATH,OVAL_PATH[0]]}]);
 export const gp=course([{name:'Kaze GP',race:true,half:8.8,points:gpPath}]);
 export const raceCourse=pool=>pool==='gp'?gp:oval;
-for(const track of [gp,oval]){
- const hit={};
- track.height=(x,z)=>{
-  track.near(x,z,hit);
-  return hit.edge?hit.height+hit.bank*hit.offset:0;
- };
-}
 export const lapLength=oval.length;

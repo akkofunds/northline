@@ -103,7 +103,8 @@ export function tyreSmoke(scene){
    for(let i=0;i<count;i++)state.setX(i,2);
    mesh.visible=false;index=0;heat=0;continuing=false;previous=car;g.instanceCount=size;
   }
-  const sliding=Math.abs(Math.sin(car.slipRear))*Math.max(0,car.u);
+  const lateral=car.v-car.spec.cgToRear*car.r;
+  const sliding=Math.hypot(lateral,.6*Math.max(0,car.spinSpeed));
   const work=car.drift*T.MathUtils.smoothstep(sliding,1.6,10);
   heat=T.MathUtils.damp(heat,work,work>heat?7:5,dt);
   const emit=heat>.04&&sliding>1.2&&car.u>4;
