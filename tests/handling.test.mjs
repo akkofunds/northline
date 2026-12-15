@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCar,SPECS,stepCar} from '../public/car-physics.js';
+import {createCar,indicatedRpm,SPECS,stepCar} from '../public/car-physics.js';
 
 const flat=(s,o)=>{o.k=o.b=o.g=o.vc=0;};
 function drive(c,t,input){
@@ -53,6 +53,45 @@ for(const spec of Object.values(SPECS)){
    drive(c,.95,{});
    assert.ok(Math.abs(c.slipRear)<.01&&Math.abs(c.r)<.02&&c.rearLoss===0);
   }
+ });
+ test(spec.id+' throttle carries a flick after Space is released and opposite lock catches it',()=>{
+  for(const side of [-1,1]){
+   const c=rolling(spec,25);
+   drive(c,.18,{steer:side,throttle:1});
+   const grip={...c};
+   drive(grip,1.48,{steer:side,throttle:1});
+   assert.ok(Math.abs(angle(grip))<5&&grip.drift===0);
+   drive(c,.12,{steer:side,throttle:1,handbrake:true});
+   assert.ok(c.spinSpeed<0,'handbrake slows rear wheels even at full throttle');
+   drive(c,.16,{steer:side,throttle:1,handbrake:true});
+   const lift={...c},trim={...c},counter={...c},deeper={...c};
+   drive(c,1.2,{throttle:1});
+   drive(trim,1.2,{throttle:.8,analog:true});
+   drive(lift,1.2,{});
+   drive(counter,1.2,{steer:-side,throttle:1});
+   drive(deeper,1.2,{steer:side,throttle:1});
+   assert.ok(side*angle(c)>15&&side*angle(c)<30);
+   assert.ok(side*c.steer<-.1&&side*c.r>0,'wheels countersteer as body rotates');
+   assert.ok(c.spinSpeed>2&&c.wheelSpin>.05);
+   assert.ok(indicatedRpm(c)>indicatedRpm({...c,spinSpeed:0})+200);
+   assert.ok(side*angle(deeper)>side*angle(c)+4);
+   assert.ok(side*angle(trim)>3&&side*angle(trim)<side*angle(c)-3);
+   assert.ok(Math.abs(angle(counter))<3&&Math.abs(angle(lift))<2);
+   assert.equal(lift.spinSpeed,0);
+   assert.ok(lift.wheelSpin<.01&&lift.drift<.01);
+  }
+ });
+ test(spec.id+' a second handbrake pull can link opposite slides',()=>{
+  const c=rolling(spec,25);
+  drive(c,.18,{steer:1,throttle:1});
+  drive(c,.28,{steer:1,throttle:1,handbrake:true});
+  drive(c,1.2,{throttle:1});
+  assert.ok(angle(c)>15);
+  drive(c,.72,{steer:-1,throttle:1,handbrake:true});
+  drive(c,.85,{throttle:1});
+  assert.ok(angle(c)<-10&&c.steer>0&&c.r<0);
+  drive(c,1.5,{});
+  assert.ok(Math.abs(angle(c))<1&&Math.abs(c.r)<.03&&c.drift===0);
  });
  test(spec.id+' a brief tap of Space produces less slip than a sustained slide',()=>{
   for(const speed of [15,30,50]){

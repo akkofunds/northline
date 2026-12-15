@@ -34,6 +34,14 @@ const angle=inside.angle;rig.update(0,0);assert.equal(inside.angle,angle);assert
 rig.update(0,-.2);assert(inside.steer.rotation.y>0);
 console.log('PASS: real BMW geometry yields four centered hubs; distance/radius wheel spin; front-only steering with a tighter inside wheel; stationary wheels stop; steering centers and reverses.');
 
+// A locked rear axle stops rotating. Under power the same hubs can
+// overspeed while the fronts continue rolling at road speed.
+for(const rear of [0,.2]){
+ const previous=rig.wheels.map(w=>w.angle);
+ rig.update(.08,0,rear);
+ rig.wheels.forEach((w,i)=>assert(Math.abs((previous[i]-w.angle)*w.radius-(w.front?.08:rear))<1e-6));
+}
+
 // A crest lifts the body once and each hub takes its own share of twist.
 const deck=new THREE.Matrix4(),height=(x,z)=>.015*z*z+.01*x*z;
 rig.settle(deck,height);

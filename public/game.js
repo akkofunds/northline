@@ -406,7 +406,7 @@ function recover(){
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  // On a ramp, its lane; in the parking area's lot, where it is.
  const r=roadAt(car.s);if(courseScene)courseScene.course.recover(car);else if(inCity(car.s))recoverStreet(car);else if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
 function resetGrid(){
@@ -710,7 +710,7 @@ function drawnPose(live){
 }
 
 // ---------------------------------------------------------------- camera
-const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false,showroomAngle=.64;const chaseDir=new THREE.Vector3(0,0,-1);
+const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false,driftView=0,showroomAngle=.64;const chaseDir=new THREE.Vector3(0,0,-1);
 // The cockpit: the cabin's surfaces take their sky light fill times over and
 // a little more (glow by day, by night), as the eyes adjust to the cabin, so
 // the dashboard, the wheel and the trim show their detail against the bright
@@ -766,13 +766,16 @@ function updateCamera(dt,time){
   // second of give, so the car stays square on screen and the road swings
   // the moment the car turns; it keeps its place as the speed builds. Looking
   // round (drag) aims nearer the car the higher the camera goes.
-  if(!chaseInit){chaseDir.copy(carFwd);chaseInit=true;}
+  if(!chaseInit){chaseDir.copy(carFwd);chaseInit=true;driftView=0;}
   // Keep the exit visible and let the tail step out in chase view.
   const travel=tmp.copy(carFwd);
-  if(car.drift>0)travel.applyAxisAngle(carUp,Math.atan2(-car.v,Math.max(1,car.u))*.84*car.drift);
+  const slide=Math.atan2(-car.v,Math.max(1,car.u))*car.drift;
+  if(slide)travel.applyAxisAngle(carUp,slide*.9);
+  driftView=THREE.MathUtils.damp(driftView,THREE.MathUtils.smoothstep(Math.abs(slide),.06,.5),6,dt);
   chaseDir.lerp(travel,1-Math.exp(-dt*CHASE.follow)).normalize();
   motionRig.orbit(orbit,CHASE,dt);
-  const h=Math.sin(orbit.pitch)*orbit.distance+.55,back=Math.cos(orbit.pitch)*orbit.distance,ahead=CHASE.ahead*clamp(1-(orbit.pitch-CHASE.pitch)*2,0,1);
+  const distance=orbit.distance+.85*driftView;
+  const h=Math.sin(orbit.pitch)*distance+.55,back=Math.cos(orbit.pitch)*distance,ahead=CHASE.ahead*clamp(1-(orbit.pitch-CHASE.pitch)*2,0,1);
   tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw);camera.position.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
   if(!orbit.dragging&&!motionRig.center&&performance.now()-orbit.lastLook>2600){
    orbit.yaw=Math.atan2(Math.sin(orbit.yaw),Math.cos(orbit.yaw))*Math.exp(-dt*1.6);
@@ -851,7 +854,7 @@ function update(dt,time){
  }
  carLights(input);
  if(live)smoke(car,player.matrix,dt,quality.lowCar,nightUniforms.lamps.value);
- ride.wheels?.update(live?car.u*dt:0,car.steer);
+ ride.wheels?.update(live?car.u*dt:0,car.steer,live?(car.u+car.spinSpeed)*dt:0);
  updateCamera(dt,time);
  world?.cull(camera,quality.worldRange);sky.update(time,camera);const lamps=daylight();corridor?.(camera,lamps,quality.worldRange);city?.update(time,camera,lamps);streets?.update(camera,lamps,cityTime);courseScene?.update(time,lamps,lap?.elapsed,camera);nightUniforms.time.value=time;
  for(const l of headlights)l.intensity=quality.headlights?55*lamps:0;

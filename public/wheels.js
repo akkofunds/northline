@@ -54,8 +54,8 @@ export function animateWheels(wheels){
     for(const w of wheels)w.steer.position.y=w.restY+(w.travel-lift)*e[5];
     e[13]+=lift;
   }
-  return {wheels,settle,update(distance,steering){for(const wheel of wheels){
-    wheel.angle=(wheel.angle-distance/wheel.radius)%(Math.PI*2);wheel.spin.rotation.x=wheel.angle;
+  return {wheels,settle,update(distance,steering,rearDistance=distance){for(const wheel of wheels){
+    wheel.angle=(wheel.angle-(wheel.front?distance:rearDistance)/wheel.radius)%(Math.PI*2);wheel.spin.rotation.x=wheel.angle;
     if(wheel.front){const a=Math.abs(steering);let angle=0;if(a>.0001){const turnRadius=wheelbase/Math.tan(a);const inside=Math.sign(wheel.x)===Math.sign(steering);angle=Math.atan(wheelbase/(turnRadius+(inside?-track/2:track/2)))*Math.sign(steering);}wheel.steer.rotation.y=angle===0?0:-angle;}
   }}};
 }
