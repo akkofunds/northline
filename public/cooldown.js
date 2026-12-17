@@ -5,11 +5,12 @@ import {CITY} from './track.js';
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 // Drive the actual car around Kaze after the flag. Aim at a point ahead
 // of the velocity vector, allowing the rear to settle from a sliding finish.
-export function cooldownInput(car){
- const hit={},z=CITY-car.s;
+const hit={},aim={};
+export function cooldownInput(car,out={}){
+ const z=CITY-car.s;
  gp.near(car.x,z,hit);
  const v=Math.hypot(car.u,car.v),s=hit.s;
- const ahead=clamp(v*.79,13,48),p=gp.section(s+ahead);
+ const ahead=clamp(v*.79,13,48),p=gp.section(s+ahead,aim);
  const heading=car.psi+Math.atan2(car.v,Math.max(1,car.u));
  const dx=p.x-car.x,dz=p.z-z;
  const lateral=dx*Math.cos(heading)+dz*Math.sin(heading);
@@ -24,6 +25,7 @@ export function cooldownInput(car){
   target=Math.min(target,limit);
  }
  const error=target-v;
- return {sport:true,analog:true,steer,throttle:clamp(.13+error*.13,0,.52),
-  brake:clamp((-error-1)*.088,0,.49),handbrake:false,nitro:false,reverse:false};
+ out.sport=out.analog=true;out.steer=steer;out.throttle=clamp(.13+error*.13,0,.52);
+ out.brake=clamp((-error-1)*.088,0,.49);out.handbrake=out.nitro=out.reverse=false;
+ return out;
 }

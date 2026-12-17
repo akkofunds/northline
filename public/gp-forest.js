@@ -20,7 +20,7 @@ export async function forest(root){
     const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.58:0});
     if(leaf&&m.map)m.map.anisotropy=2;
     const mesh=new T.InstancedMesh(o.geometry,m,kind==='grove'?1200:360);
-    mesh.name='Kaze '+kind;mesh.frustumCulled=false;mesh.count=0;
+    mesh.castShadow=kind!=='grove';mesh.name='Kaze '+kind;mesh.frustumCulled=false;mesh.count=0;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     if(leaf)mesh.setColorAt(0,new T.Color());
     root.add(mesh);list.push({mesh,leaf});

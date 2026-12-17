@@ -77,6 +77,15 @@ export async function buildGP(scene){
   }
  });
  rubber.channel=1;
+ const grain=canvasMap(256,256,c=>{
+  const field=c.createImageData(256,256);
+  for(let i=0;i<field.data.length;i+=4){
+   const x=(i>>2)%256,y=i>>10;
+   const pools=Math.sin(x*.049+Math.sin(y*.098))*Math.cos(y*.02454+Math.sin(x*.049));
+   const v=174+pools*48+random()*32;field.data.set([v,v,v,255],i);
+  }
+  c.putImageData(field,0,0);
+ });
  const asphalt=new T.MeshStandardMaterial({map:roadMap,aoMap:rubber,vertexColors:true,side:T.DoubleSide,roughness:.77});
  const grassMap=canvasMap(256,256,c=>{
   c.fillStyle='#c3c8a0';c.fillRect(0,0,256,256);
@@ -325,13 +334,18 @@ export async function buildGP(scene){
  }
  for(const {mat,geo,items} of batches.values()){
   const mesh=new T.InstancedMesh(geo,mat,items.length);
+  mesh.castShadow=mesh.receiveShadow=mat===plain;
   items.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tint.set(color));});
   mesh.computeBoundingSphere();root.add(mesh);groups.push(mesh);
  }
  batches.clear();
  for(const o of groups)if(!o.isInstancedMesh)o.geometry.computeBoundingSphere();
  let range=1300,low=false;
- return {course:gp,quality:q=>{low=q.lowCar;range=low?560:1350;},update(time,night,elapsed,camera){
+ return {course:gp,quality:q=>{low=q.lean;range=low?560:1350;
+  const map=q.wet?grain:null;
+  if(asphalt.roughnessMap!==map){asphalt.roughnessMap=map;asphalt.needsUpdate=true;}
+  asphalt.envMapIntensity=q.physical?.32:1;
+  asphalt.roughness=.77-q.wet*.34;asphalt.metalness=.02+q.wet*.1;},update(time,night,elapsed,camera){
   woodland(camera,low);
   for(const mesh of groups){
    const b=mesh.isInstancedMesh?mesh.boundingSphere:mesh.geometry.boundingSphere;

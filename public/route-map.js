@@ -1,3 +1,4 @@
+import {localMap} from './instruments.js';
 import {STREETS,STREET_LENGTH,PLAZA} from './streets.js';
 import {CITY,GATES,inCity,SAMPLES as T,ROADS,ROAD,ROAD_SAMPLES,JUNCTIONS,TRACK_LENGTH,RING_TUNNEL,wrapS,frame,sOnA,sOnB,DISTRICTS,TUNNEL,BRIDGE,DOUBLE_DECK,PARTS,district,roadAt,roadIndex,inTunnel,parkingOpenAt} from './track.js';
 import {waterField} from './terrain.js';
@@ -93,6 +94,7 @@ export class RouteMap {
  // car: {distance, x, heading (world), position {x,z}}; others: [{x,z,kind,rival,name,color}].
  update(car,others=[]){
   const now=performance.now();if(now-this.last<(this.expanded?66:50))return;const dt=Math.min(.2,(now-this.last)/1000||0);this.last=now;
+  if(!this.expanded){this.resize();this.mix=0;return localMap(this.canvas,car,others,this.paths);}
   const status=routeStatus(car.distance,car.x,car.heading);this.text(this.label,'area',this.expanded?'NORTHLINE CITY · '+((TRACK_LENGTH+STREET_LENGTH)/MI).toFixed(0)+' MI · ● IN / ○ OUT':status.area);this.text(this.next,'next',status.next);
   const dpr=this.resize(),ctx=this.ctx,W=this.canvas.width,H=this.canvas.height,b=this.box;
   this.mix+=Math.sign((this.expanded?1:0)-this.mix)*Math.min(Math.abs((this.expanded?1:0)-this.mix),dt/.4);const m=this.mix*this.mix*(3-2*this.mix);

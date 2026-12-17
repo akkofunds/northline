@@ -1,3 +1,4 @@
+import {bloomSource} from './material-patch.js';
 import {directionMap,inGallery} from './expressway.js';
 import {streetDistance} from './streets.js';
 import * as THREE from 'three';
@@ -180,7 +181,7 @@ function signMaterial(lines,arrow){
   map=directionMap(lines[0],lines[1],arrow);
  }
  const m=new THREE.MeshStandardMaterial({color:map?'#ffffff':'#0d5b37',map,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:.3,roughness:.55,metalness:0});
- SIGN_CACHE.set(key,m);return m;
+ bloomSource(m);SIGN_CACHE.set(key,m);return m;
 }
 
 const MATERIAL_KEYS=['road','barrier','wall','tiles','structure','pylon','metal','lamp','tunnelLamp','cable','beacon','parkLamp','cushion','stripe','hall','window','vend'];

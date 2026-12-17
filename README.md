@@ -1,8 +1,8 @@
 # Northline — Midnight Run
 
-![Drive setup during a car download](docs/loading.jpg)
+![Northline underground garage with the P1](docs/underground.jpg)
 
-Choose **No Hesi** or **Racing** in Drive setup. Racing takes place at **Kaze GP**. Choose a car, then select **Drive**. Use **Esc** to switch modes while driving. Switching leaves the room and opens the selected world. **Main menu** returns to setup. Every driver starts with the M4. Earn race coins to buy the SVJ and P1 in the Garage.
+Choose **Mode** on the right dial to switch between **No Hesi** and **Racing** at **Kaze GP**. Pick a car in **Garage**, then press the centre **Drive** button. Use **Esc** to switch modes while driving. Switching leaves the room and opens the selected world. Every driver starts with the M4. Earn race coins to buy the SVJ and P1.
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
@@ -39,19 +39,19 @@ The menu shows the current car between the navigation and setup panels. Choose a
 
 | Menu | Driving |
 | --- | --- |
-| ![Main menu](docs/menu.jpg) | ![Driving with the dashboard](docs/drive.jpg) |
+| ![Main menu](docs/underground.jpg) | ![Driving with the dashboard](docs/instruments.jpg) |
 | **City map (M)** | **Pause** |
 | ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
-- Drive setup opens immediately with a preview of the selected car in its default finish. The Drive button shows loading progress. Choose the mode, circuit or graphics while the live model and your saved paint load. Switching cars keeps the garage visible.
+- The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. The centre button shows loading progress while the model, saved paint and shaders are prepared.
 - [No Hesi](docs/expressway-loading.jpg) and each [racing circuit](docs/gp-loading.jpg) have their own loading screens. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
 - On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
-- Select a mode in Drive setup. The menu clock shows Central Time.
+- Select graphics in Mode and adjust your view under Camera. The menu clock shows Central Time.
 - Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
 - **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
 - Open Pause to change modes, adjust graphics, copy a room invite or return to the main menu.
 
-The key art in `public/assets/ui/` was rendered in the game itself. The in-game HUD uses no blur, backdrop filters or animated shadows, writes text only when it changes, and redraws the map canvas about 20 times a second, so it adds little work on Low.
+The circular map at bottom left rotates with your heading. The label underneath shows your current car. The right dial tracks RPM and redline for each engine, with a gear indicator, road speed and remaining nitro.
 
 ## Garage
 
@@ -77,7 +77,7 @@ Coins, purchases and the selected car use local storage on this site in this bro
 
 ## The No Hesi network
 
-The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and the darker lines trace the expressways. Filled dots mark entrances and hollow dots mark exits. The small map points towards the nearest entrance and gives its straight-line distance.
+The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and the darker lines trace the expressways. Filled dots mark entrances and hollow dots mark exits. The small map highlights the local route in cyan.
 
 - **The Bayshore Line** (21.3 mi, 34.3 km round) runs along the coast from the harbour in the west to East Bay: two 3-lane carriageways side by side (eastbound and westbound) on one deck with a concrete barrier down the middle, so traffic on the far carriageway is the oncoming side. Its bends are long and fast (1,000–2,400 m radius). At each end, out over the water, a turnaround takes it onto the other carriageway: the road swings right, sweeps round a wide left loop of 320 m radius (about 2.7 km from one carriageway to the other) and swings right again, so you carry speed round instead of crawling through a hairpin.
 - **The Inner Ring** (6.0 mi, 9.7 km round) circles Downtown one way (anticlockwise on the map): three lanes 12 m up on a viaduct, tighter corners (360–600 m radius) that want a lift or a touch of the brakes at Bayshore speeds, and a 1.8 km tunnel under the park on its north side.
@@ -166,17 +166,17 @@ Adjust **Motion blur** in Camera or Pause on any preset. It defaults to 65% (off
 
 | Preset | What it adds |
 | --- | --- |
-| **Low** | Lightweight motion blur, dynamic resolution, no bloom, shadows or anti-aliasing, the nearest city only, simpler tower glass (lit rooms without the 3D interiors) and lighter traffic models: built for Chromebooks and laptops. When the frame rate falls under about 50 fps the resolution drops (to 60% at the least) and it climbs back when the frame rate recovers. From the cockpit the car's interior draws with lighter materials and the parts you cannot see from the seat are skipped; the street lighting adds up the two nearest lamps instead of three, and is skipped by day while the lamps are off. |
-| **Balanced** | Bloom on lamps, headlights and windows, 4× MSAA, shadows, headlights that light the road, the outer city. |
-| **High** | Sharper shadows, real lights at the nearest street lamps, more traffic drawn further out, and the city reflected in the towers' glass (a live reflection probe). |
-| **Ultra** | Ambient occlusion, 4096 shadows, a damp road. |
-| **MAX** | Renders at 1.5× the screen resolution, a wet, reflective road, eight live street lights and the furthest draw distance: meant for a fast desktop GPU (MAX has been checked in a software renderer, not yet on a real one). |
+| **Low** | Fixed 1× pixel ratio, soft contact shadows under cars, lightweight motion blur, shorter traffic and scenery ranges. |
+| **Balanced** | Same 1× resolution and contact shadows with headlights on the road, the outer city and more distant traffic. |
+| **High** | AgX tone mapping, HDR environment lighting, clearcoat matched to the paint finish, 2048 directional shadows, 4× MSAA, selective lamp and sign bloom, damp asphalt and glass reflections. |
+| **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights and longer sight lines. |
+| **MAX** | 1.5× supersampling on top of device pixel ratio capped at 2, eight nearby lights, the wettest road and the longest view distance. |
 
-Traffic count, simulation and physics are identical on every preset; presets change only what is drawn. The FPS counter reports local performance.
+All presets use the same full player model, textures, traffic simulation and physics. Low and Balanced disable real-time shadow maps. Traffic uses pooled transforms and instanced meshes with distance limits. Frame rate depends on the device, resolution and browser.
 
 ## Multiplayer
 
-On the hosted game, select **Multiplayer → Quick join** or choose a server. For a private drive, create a **Private room**, then open **Esc → Copy invite**. The link selects the mode and circuit and fills the room code. Your friend enters their name and selects **Join room**. Players only need a browser.
+On the hosted game, select **Online → Quick join** or choose a server. For a private drive, create a **Private room**, then open **Esc → Copy invite**. The link selects the mode and circuit and fills the room code. Your friend enters their name and selects **Join room**. Players only need a browser.
 
 The Vercel build includes a same-origin HTTPS room API in `api/game.js`. No Hesi and Kaze GP each have a separate set of three public rooms. Hosted public and private rooms hold six drivers each. Sessions use [Vercel Runtime Cache](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) in a single region. They are temporary and can end on cache eviction or after 12 seconds without an update. Requests and cache operations consume hosting usage while players are connected.
 
@@ -186,9 +186,17 @@ For development, `npm start` runs a standalone host with 20 seats per public roo
 
 ## Build and validation
 
-Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
+Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
 
 To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi and merge onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your assigned ramp position.
+
+### Model pipeline
+
+Keep original GLBs in **models/**, outside the site root. Run **npm run assets:pack** to rebuild the matching files in **public/assets/**. The glTF Transform CLI runs with **--simplify false**. The packer preserves float positions for wheel, exhaust and building alignment, quantizes compatible attributes, applies Meshopt compression and encodes WebP textures up to 2048 px without upscaling. It decodes and compares every model before replacing the served files. The browser decoder is distributed with its [MIT license](public/assets/MESHOPT-LICENSE.md).
+
+The 17 models total 29.1 MB after packing, down from 64.6 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+
+High through MAX load a local CC0 panorama according to the sun angle. The three environments come from Poly Haven. [Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky), [Venice Sunset](https://polyhaven.com/a/venice_sunset), [Shanghai Bund](https://polyhaven.com/a/shanghai_bund). The procedural sky remains available if a panorama cannot load.
 
 ## Scope and assets
 

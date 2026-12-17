@@ -1,5 +1,5 @@
 import * as THREE from './assets/three.module.js';
-import {mergeGeometries} from './assets/BufferGeometryUtils.js';
+import {mergeTraffic as mergeGeometries} from './merge-traffic.js';
 import {clusterGeometry,sourceGeometry} from './geometry-lod.js';
 // The M4's plates, as the garage draws them (game.js): the narrow one's face
 // sits in a band of its square texture (4:1), the other fills its texture.

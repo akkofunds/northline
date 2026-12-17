@@ -29,22 +29,21 @@ function sample(p,t,distance){
 // Limit each tangent to avoid overshooting a stop or wall contact.
 function curve(a,b,u,v,span,f){
  const d=b-a;
- const tangent=x=>d*clamp(x*span/d,0,2);
  if(Math.abs(d)<1e-6)return a;
- return a+d*f*f*(3-2*f)+f*(1-f)*((1-f)*tangent(u)-f*tangent(v));
+ return a+d*f*f*(3-2*f)+f*(1-f)*((1-f)*d*clamp(u*span/d,0,2)-f*d*clamp(v*span/d,0,2));
 }
-function between(a,b,t){
+function between(a,b,t,out){
  const span=b.t-a.t,f=clamp((t-a.t)/span,0,1);
- return {x:curve(a.x,b.x,a.dx,b.dx,span,f),distance:curve(a.distance,b.distance,a.ds,b.ds,span,f),
-  heading:a.heading+shortest(b.heading-a.heading)*f,steer:a.steer+(b.steer-a.steer)*f};
+ out.x=curve(a.x,b.x,a.dx,b.dx,span,f);out.distance=curve(a.distance,b.distance,a.ds,b.ds,span,f);
+ out.heading=a.heading+shortest(b.heading-a.heading)*f;out.steer=a.steer+(b.steer-a.steer)*f;
 }
-function predict(p,t){
+function predict(p,t,out){
  // Coast briefly along the arc, then bleed off speed on a lost connection.
  const age=Math.max(0,t-p.t);
  const dt=age<.2?age:.2+.12*(1-Math.exp(-8.33*(age-.2)));
  const turn=p.yawRate*dt,cos=Math.cos(turn*.5),sin=Math.sin(turn*.5);
- return {x:p.x+dt*(p.dx*cos+p.ds*sin),distance:p.distance+dt*(p.ds*cos-p.dx*sin),
-  heading:p.heading+turn,steer:p.steer};
+ out.x=p.x+dt*(p.dx*cos+p.ds*sin);out.distance=p.distance+dt*(p.ds*cos-p.dx*sin);
+ out.heading=p.heading+turn;out.steer=p.steer;
 }
 
 export function advanceRemote(pose,p,dt,now){
@@ -72,7 +71,9 @@ export function advanceRemote(pose,p,dt,now){
  }
  pose.time+=step*pose.rate;
  while(frames.length>1&&frames[1].t<=pose.time)frames.shift();
- const target=frames.length>1?between(frames[0],frames[1],pose.time):predict(frames[0],pose.time);
+ const target=pose.target??={};
+ if(frames.length>1)between(frames[0],frames[1],pose.time,target);
+ else predict(frames[0],pose.time,target);
  // Keep interpolation continuous at a highway seam. Never let a correction
  // push a forward-moving driver backwards along the direction of travel.
  target.distance=pose.distance+deltaS(wrapS(target.distance),pose.distance);

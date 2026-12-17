@@ -6,7 +6,7 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
  if(request.method!=='GET'||url.origin!==self.location.origin||request.headers.has('range')||
-  !/^\/assets\/.*\.(glb|bin|webp)$/.test(url.pathname)||!/^[a-f0-9]{16}$/.test(url.searchParams.get('v')||''))return;
+  !/^\/assets\/.*\.(glb|bin|hdr|webp)$/.test(url.pathname)||!/^[a-f0-9]{16}$/.test(url.searchParams.get('v')||''))return;
  event.respondWith((async()=>{
   let cache;
   try{

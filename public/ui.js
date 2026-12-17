@@ -3,6 +3,7 @@ import {centralClock} from './daylight.js';
 // fade, notice pop-in, menu clock and keyboard navigation of the menus.
 const $=id=>document.getElementById(id),body=document.body;
 
+$('map-name').onclick=()=>$('map-toggle').click();
 // A short fade in from dark whenever driving starts or resumes.
 const wipe=$('wipe');let playing=body.classList.contains('playing');
 function sweep(){wipe.classList.remove('go');void wipe.offsetWidth;wipe.classList.add('go');}

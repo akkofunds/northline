@@ -12,9 +12,9 @@ export const P1_INTERIORS=Object.freeze([
 // Finishes: metallic is the model's own paint; gloss is solid colour under
 // clear coat; matte is satin, with a soft sheen.
 export const FINISHES=Object.freeze({
- metallic:Object.freeze({label:'Metallic',roughness:.2,metalness:.665}),
- gloss:Object.freeze({label:'Gloss',roughness:.1,metalness:.08}),
- matte:Object.freeze({label:'Matte',roughness:.58,metalness:.25})
+ metallic:Object.freeze({label:'Metallic',roughness:.2,metalness:.665,coat:.81,topRoughness:.14}),
+ gloss:Object.freeze({label:'Gloss',roughness:.1,metalness:.08,coat:1,topRoughness:.065}),
+ matte:Object.freeze({label:'Matte',roughness:.58,metalness:.25,coat:.14,topRoughness:.54})
 });
 export const PLATE_STYLES=Object.freeze({
  white:Object.freeze({label:'White',ground:'#f1f1ec',ink:'#17191c',edge:'#2b2e33',header:'#5d6168'}),
