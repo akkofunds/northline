@@ -1,14 +1,13 @@
 import {raceSurface} from './race-surface.js';
-import {gpPath,gpBox} from './gp-path.js';
+import {gpPath,gpBox,GP_EDGE,GP_WALL} from './gp-path.js';
 import {CITY,ROAD} from './track.js';
-import {OVAL_PATH,BRACKETS} from './oval-path.js';
 
 export const MODES=['hesi','racing'];
-export const ROOM_MODES=[...MODES,'gp'];
+export const ROOM_MODES=['hesi','gp'];
 export function gridStart(mode,slot=0,length=4.79){
  if(mode==='hesi')return {distance:ROAD.downtown.start+485-slot*9,x:0,heading:0};
- if(mode==='racing'||mode==='gp'){
-  const [mark,z]=mode==='gp'?gpBox(slot):BRACKETS[slot];
+ if(mode==='gp'){
+  const [mark,z]=gpBox(slot);
   // Leave the painted front bar visible just ahead of the bumper.
   return {x:mark-.44-length*.5,distance:CITY-z,heading:Math.PI/2};
  }
@@ -63,7 +62,8 @@ export function course(lines){
  function contacts(car,resolve){
   const sn=Math.sin(car.psi),cs=Math.cos(car.psi),radius=car.spec.width/2,arm=car.spec.length/2-radius,hits=[];
   for(const a of [-arm,arm]){
-   const d=radius+near(car.x+sn*a,CITY-car.s-cs*a,hit);
+   // The white line ends the racing surface. The wall is beyond the kerb and apron.
+   const d=radius+near(car.x+sn*a,CITY-car.s-cs*a,hit)-(hit.edge?.line.runoff||0);
    if(d<=0||!hit.edge)continue;
    const r=Math.hypot(hit.dx,hit.dz),nx=-hit.dx/r,nz=-hit.dz/r;
    car.x+=nx*d;car.s-=nz*d;
@@ -84,7 +84,4 @@ export function course(lines){
  return {lines,edges,near,contacts,recover,sample,curvature,length,height,slope,section};
 }
 
-export const oval=course([{name:'Seiran Circuit',race:true,half:7.45,points:[...OVAL_PATH,OVAL_PATH[0]]}]);
-export const gp=course([{name:'Kaze GP',race:true,half:8.8,points:gpPath}]);
-export const raceCourse=pool=>pool==='gp'?gp:oval;
-export const lapLength=oval.length;
+export const gp=course([{name:'Kaze GP',race:true,half:GP_EDGE,runoff:GP_WALL-GP_EDGE,points:gpPath}]);

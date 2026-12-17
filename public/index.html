@@ -45,7 +45,6 @@
     <button data-mode="hesi" aria-pressed="true"><span>01</span><b>No Hesi</b><small>Tokyo Expressway</small></button>
     <button data-mode="racing" aria-pressed="false"><span>02</span><b>Racing</b><small id="circuit-card">Kaze GP · 6.50 km</small></button>
    </div>
-   <label id="layout-picker" hidden>Race circuit<select id="layout"><option value="gp">Kaze GP · 6.50 km</option><option value="racing">Seiran · 1.95 km</option></select></label>
    <p id="mode-description" class="help"></p>
    <div class="drive-options"><label>Graphics<select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
    <label>Time of day<select id="time-of-day"><option value="live" selected>Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
@@ -98,10 +97,11 @@
  <div id="leaderboard"></div>
  <section id="dash" data-gear="P" aria-label="Speed and route map">
   <div class="speedo"><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
+   <label class="tank">N₂O<progress id="nitro" value="100" max="100" aria-label="Nitro charge"></progress></label>
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
   <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span></div>
  </section>
- <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span id="race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
+ <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Nitro</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span id="race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
 </div>
 
 <div id="pause-panel" class="modal" hidden>
@@ -109,13 +109,13 @@
   <small class="kicker">Northline · Session</small>
   <h2>Paused</h2>
   <p id="pause-stats"></p>
-  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Garage &amp; settings</button><button id="restart">Restart</button><button id="change-track" hidden>Switch circuit</button><button id="change-mode">Switch to Racing</button><button id="invite" hidden>Copy invite</button><button id="menu-return">Main menu</button></nav>
+  <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Garage &amp; settings</button><button id="restart">Restart</button><button id="change-mode">Switch to Racing</button><button id="invite" hidden>Copy invite</button><button id="menu-return">Main menu</button></nav>
   <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
   <label class="pause-graphics" for="pause-time">Time of day<select id="pause-time"><option value="live">Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
  </div>
- <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
+ <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Nitro</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
 </div>
 
-<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key=" ">Drift</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button><button id="touch-race">Race</button></div>
+<div id="touch"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><button data-key=" ">Drift</button><button data-key="shift" aria-label="Nitro">N₂O</button><button data-key="s">Brake</button><button data-key="w">Gas</button><button id="touch-camera">View</button><button id="touch-race">Race</button></div>
 <div id="wipe" aria-hidden="true"></div>
 <script type="module" src="game.js"></script></body></html>

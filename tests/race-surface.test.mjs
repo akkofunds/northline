@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gp,oval} from '../public/course.js';
+import {gp as track} from '../public/course.js';
 import {CITY,setSurface,basis,deckPoint,surfaceSlope} from '../public/track.js';
 
 const deg=180/Math.PI;
-for(const track of [gp,oval]){
+{
  const name=track.lines[0].name;
  test(name+' keeps the chassis on the bank over a full lap and across the start seam',t=>{
   setSurface(track.height,track.slope);
@@ -19,10 +19,10 @@ for(const track of [gp,oval]){
     assert.ok(Math.abs(height-(p.y+p.bank*offset))<1e-5,'deck at '+s);
     if(previous){
      const delta=up.map((n,i)=>n-previous[i]);
-     assert.ok(Math.hypot(...delta)*deg<(track===gp ? .19:.52),'tilt at '+s);
+     assert.ok(Math.hypot(...delta)*deg<.19,'tilt at '+s);
      if(change){
       const jerk=Math.hypot(...delta.map((v,i)=>v-change[i]))*deg;
-      assert.ok(jerk<(track===gp ? .026:.15),'tilt reversal at '+s);
+      assert.ok(jerk<.026,'tilt reversal at '+s);
      }
      change=delta;
     }

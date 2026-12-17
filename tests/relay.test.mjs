@@ -22,7 +22,7 @@ function setup(){
 }
 
 test('simultaneous hosted joins claim separate seats and cannot enter the wrong mode',async()=>{
- const {call}=setup(),room='racing-1',mode='racing';
+ const {call}=setup(),room='gp-1',mode='gp';
  const drivers=await Promise.all(Array.from({length:6},()=>call('join',{room,mode})));
  assert.deepEqual(drivers.map(d=>d.slot).sort(),[0,1,2,3,4,5]);
  for(const d of drivers)assert.equal(d.x,gridStart(mode,d.slot).x);
@@ -30,7 +30,7 @@ test('simultaneous hosted joins claim separate seats and cannot enter the wrong 
  assert.equal((await call('join',{room,mode:'hesi'})).status,400);
  assert.equal((await call('rooms',{mode:'roam'})).status,400);
  assert.equal((await call('rooms',{mode}))[0].players,6);
- assert.equal((await call('join',{mode})).room,'racing-2');
+ assert.equal((await call('join',{mode})).room,'gp-2');
  assert.equal((await call('rooms',{mode:'hesi'}))[0].players,0);
 });
 
@@ -38,7 +38,7 @@ test('private invites authorize individual sessions and expire when drivers stop
  const {call,state,advance}=setup();
  const a=await call('join',{private:true,create:true});
  assert.match(a.room,/^[0-9a-f]{8}$/);
- assert.equal((await call('join',{private:true,room:a.room,mode:'racing'})).status,404);
+ assert.equal((await call('join',{private:true,room:a.room,mode:'gp'})).status,404);
  const b=await call('join',{private:true,room:a.room});
  assert.equal(a.seed,b.seed);
  assert.equal((await call('rooms'))[0].players,0);
@@ -71,7 +71,7 @@ test('only the traffic owner supplies a capped fleet near each guest',async()=>{
 });
 
 test('the race clock survives a change of owner and keeps the same countdown',async()=>{
- const {state,call,advance}=setup(),mode='racing';
+ const {state,call,advance}=setup(),mode='gp';
  const a=await call('join',{mode}),b=await call('join',{mode});
  const ready={ready:1};
  assert.equal((await state(a,ready)).heat.elapsed,null);

@@ -6,7 +6,6 @@ const savedCar=loadCar();
 const scenes={
  hesi:['expressway','No Hesi   /   01','Tokyo Expressway','Merge left from the covered ramp. Follow the green signs toward the bay.','東京   /   NIGHT RUN'],
  gp:['gp','Racing   /   02','Kaze GP','Brake at the boards before the uphill left. Save some grip for the final esses.','6.50 KM   /   1 LAP'],
- racing:['racing','Racing   /   02','Seiran','Follow the cones through the banked turn and take the diagonal into the infield.','1.95 KM   /   1 LAP']
 };
 const params=new URLSearchParams(location.search);
 export const automatic=params.get('drive')==='1';
@@ -16,7 +15,7 @@ export const paint=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimat
 function busy(on){
  body.classList.toggle('preparing-car',on);
  drive.disabled=on;
- // The mode, layout and graphics controls can be used while loading.
+ // The mode and graphics controls can be used while loading.
  $('tab-garage').inert=$('tab-convoy').inert=on;
  document.querySelector('[data-tab=garage]').disabled=on;
  if(!on)delete drive.dataset.progress;
@@ -98,7 +97,7 @@ export function transfer(e,name='BMW M4',restore=false,url='./assets/bmw.glb'){
  const start=restore?64:8,end=restore?84:active==='car'?85:53;
  progress(start+(end-start)*ratio,'Loading '+name,label);
 }
-begin(automatic?params.get('mode')==='racing'?params.get('layout')==='racing'?'racing':'gp':'hesi':'garage');
+begin(automatic?params.get('mode')==='racing'?'gp':'hesi':'garage');
 async function connectCache(){
  if(!navigator.serviceWorker)return;
  try{

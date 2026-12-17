@@ -1,4 +1,5 @@
 import {ROOM_MODES,gridStart} from './public/course.js';
+import {cleanMotion} from './public/remote-pose.js';
 import {cleanFlash} from './public/afterfire.js';
 import {Heat,cleanVote} from './public/heat.js';
 import {citySpawn} from './public/streets.js';
@@ -15,8 +16,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function createRooms(clock=()=>Date.now()){
  const rooms=ROOM_MODES.flatMap(mode=>Array.from({length:3},(_,i)=>({
   id:(mode==='hesi'?'northline':mode)+'-'+(i+1),mode,
-  name:({hesi:'No Hesi',racing:'Seiran Circuit',gp:'Kaze GP'})[mode]+' · 0'+(i+1),
-  seed:38127+i*933,players:new Map(),traffic:null,heat:mode!=='hesi'?new Heat(mode):null
+  name:({hesi:'No Hesi',gp:'Kaze GP'})[mode]+' · 0'+(i+1),
+  seed:38127+i*933,players:new Map(),traffic:null,heat:mode!=='hesi'?new Heat():null
  })));
  const sessions=new Map();
  function clean(){for(const [token,s] of sessions)if(clock()-s.player.seen>(s.loading?120000:10000)){s.room.players.delete(token);sessions.delete(token);}}
@@ -35,9 +36,9 @@ export function createRooms(clock=()=>Date.now()){
  state(token,local){clean();const s=sessions.get(token);if(!s)return {error:'Session expired. Join a server again.',status:401};const p=s.player;
   for(const k of ['x','distance','speed','heading','steer','score'])if(!Number.isFinite(local[k]))return {error:'Invalid driving state',status:400};
   s.loading=false;p.x=playerX(local.distance,local.x);p.distance=wrapS(local.distance);p.speed=clamp(local.speed,-12,TOP_SPEED);p.car=cleanCarId(local.car);p.heading=clamp(local.heading,-Math.PI,Math.PI);p.steer=clamp(local.steer,-.7,.7);p.score=Math.max(0,local.score);p.race=cleanRace(local.race);p.paint=cleanPaint(local.paint);p.plate=cleanSharedPlate(local.plate);p.plateStyle=cleanPlateStyle(local.plateStyle);p.signal=Math.sign(Number(local.signal)||0);p.brake=local.brake===true||local.brake===1;p.seen=clock();
-  p.flash=cleanFlash(local.flash);p.ready=cleanVote(local.ready);p.retire=cleanVote(local.retire);
+  Object.assign(p,cleanMotion(local));p.flash=cleanFlash(local.flash);p.ready=cleanVote(local.ready);p.retire=cleanVote(local.retire);
   const heat=s.room.heat?.update(clock()/1000,[...s.room.players.values()]);
-  return {heat,seed:s.room.seed,distance:p.distance,fleet:s.room.traffic?packFleet(nearbyTraffic(s.room.traffic,p.distance,200,p.x)):[],players:[...s.room.players.values()].filter(o=>o!==p).map(({seen,...o})=>o),count:s.room.players.size};},
- step(dt){clean();for(const r of rooms)if(!r.players.size&&r.heat?.start!=null)r.heat=new Heat(r.mode);else if(r.players.size&&r.traffic)stepCircuitTraffic(r.traffic,[...r.players.values()],dt);}
+  return {heat,seed:s.room.seed,distance:p.distance,fleet:s.room.traffic?packFleet(nearbyTraffic(s.room.traffic,p.distance,200,p.x)):[],players:[...s.room.players.values()].filter(o=>o!==p).map(({seen,...o})=>({...o,age:Math.min(1,(clock()-seen)/1000)})),count:s.room.players.size};},
+ step(dt){clean();for(const r of rooms)if(!r.players.size&&r.heat?.start!=null)r.heat=new Heat();else if(r.players.size&&r.traffic)stepCircuitTraffic(r.traffic,[...r.players.values()],dt);}
  };
 }

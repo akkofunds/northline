@@ -39,6 +39,8 @@ export class CarAudio {
   const tyre=noise(),squealA=ctx.createBiquadFilter(),squealB=ctx.createBiquadFilter();squealA.type=squealB.type='bandpass';squealA.frequency.value=1150;squealA.Q.value=9;squealB.frequency.value=1720;squealB.Q.value=7;const tyreGain=ctx.createGain();tyreGain.gain.value=0;tyre.connect(squealA).connect(tyreGain);tyre.connect(squealB).connect(tyreGain);tyreGain.connect(master);this.tyreGain=tyreGain;this.squealA=squealA;
   const wind=noise(),windFilter=ctx.createBiquadFilter();windFilter.type='lowpass';windFilter.frequency.value=800;const windGain=ctx.createGain();windGain.gain.value=0;wind.connect(windFilter).connect(windGain).connect(master);this.windGain=windGain;this.windFilter=windFilter;
   const road=noise(),roadFilter=ctx.createBiquadFilter();roadFilter.type='lowpass';roadFilter.frequency.value=160;roadFilter.Q.value=.7;const roadGain=ctx.createGain();roadGain.gain.value=0;road.connect(roadFilter).connect(roadGain).connect(master);this.roadGain=roadGain;
+  const gas=ctx.createBiquadFilter();gas.type='bandpass';gas.frequency.value=2160;gas.Q.value=.83;
+  this.nitro=ctx.createGain();this.nitro.gain.value=0;noise().connect(gas).connect(this.nitro).connect(master);
   // Traffic going past, panned to its side.
   const pass=noise(),passFilter=ctx.createBiquadFilter();passFilter.type='bandpass';passFilter.frequency.value=700;passFilter.Q.value=.8;const passGain=ctx.createGain();passGain.gain.value=0;const pan=ctx.createStereoPanner();pass.connect(passFilter).connect(passGain).connect(pan).connect(master);this.passGain=passGain;this.passFilter=passFilter;this.pan=pan;
   // Impacts.
@@ -74,6 +76,7 @@ export class CarAudio {
   set(this.master.gain,active&&!this.muted?.9:0,.08);if(!active)return;
   this.engine?.post(engineState(car,this.cockpit));
   const speed=Math.abs(car.u),inside=this.cockpit;
+  set(this.nitro.gain,(car.nitroPower||0)*(inside?.19:.37),.04);
   set(this.tyreGain.gain,Math.min(1,car.tyreSlide)**1.5*.5,.05);set(this.squealA.frequency,1050+Math.min(1,car.tyreSlide)*250,.1);
   const v=Math.min(1,speed/85);set(this.windGain.gain,v*v*(inside?.28:.48),.1);set(this.windFilter.frequency,500+v*1400,.1);
   set(this.roadGain.gain,Math.min(1,speed/40)*(inside?.33:.28),.1);
