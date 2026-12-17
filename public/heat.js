@@ -5,9 +5,9 @@ import {gp as track} from './course.js';
 // countdown and measures progress along the Kaze GP centerline.
 // A lap starts behind the stripe. Backing up subtracts distance.
 export class Heat{
- constructor(){this.round=1;this.start=null;this.rows=[];this.closed=false;}
+ constructor({solo=false}={}){this.solo=solo;this.round=1;this.start=null;this.rows=[];this.closed=false;}
  update(now,drivers){
-  const lapLength=track.length,timeout=420;
+  const lapLength=track.length,timeout=this.solo?Infinity:420;
   const ready=drivers.filter(p=>p.ready===this.round);
   if(this.start===null&&drivers.length&&ready.length===drivers.length){
    this.start=now+4;
@@ -28,10 +28,14 @@ export class Heat{
     if(!h.edge||d>(h.edge.line.runoff||0)+.4)continue;
     const forward=(h.s-r.progress+lapLength*1.5)%lapLength-lapLength*.5;
     const dt=now-r.last;
-    if(Math.abs(forward)>Math.min(115,dt*115+2))continue;
+    // A dropped packet can span more than a second of road. Keep the
+    // speed check, but allow up to a sixth of a lap between samples.
+    if(Math.abs(forward)>Math.min(lapLength/6,dt*115+2))continue;
     r.last=now;r.progress+=forward;
-    if(r.progress>=lapLength&&forward>0){
-     r.finish=elapsed-dt*(r.progress-lapLength)/forward;
+    // The starting stripe wraps back to s=0. Accept an exact hit even
+    // with floating-point roundoff, only after a full forward lap.
+    if(r.progress>=lapLength-1e-6&&forward>0){
+     r.finish=elapsed-dt*Math.max(0,r.progress-lapLength)/forward;
      r.progress=lapLength;
     }
    }

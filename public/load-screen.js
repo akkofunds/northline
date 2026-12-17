@@ -5,7 +5,7 @@ const screen=$('loader'),body=document.body,drive=$('start');
 const savedCar=loadCar();
 const scenes={
  hesi:['expressway','No Hesi   /   01','Tokyo Expressway','Merge left from the covered ramp. Follow the green signs toward the bay.','東京   /   NIGHT RUN'],
- gp:['gp','Racing   /   02','Kaze GP','Brake at the boards before the uphill left. Save some grip for the final esses.','6.50 KM   /   1 LAP'],
+ gp:['gp','Racing   /   02','Kaze GP','Brake at the boards before the tight left. Save some grip for the final esses.','6.50 KM   /   1 LAP'],
 };
 const params=new URLSearchParams(location.search);
 export const automatic=params.get('drive')==='1';

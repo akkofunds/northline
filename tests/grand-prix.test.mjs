@@ -6,7 +6,7 @@ import {gpBox} from '../public/gp-path.js';
 import {Heat} from '../public/heat.js';
 import {createRelay} from '../relay.mjs';
 
-test('Kaze GP is a continuous banked circuit with a flat staggered grid',()=>{
+test('Kaze GP is a continuous flat circuit with a staggered grid',()=>{
  assert.ok(gp.length>6500&&gp.length<6510);
  const grid=new Set();
  for(let i=0;i<20;i++){
@@ -16,17 +16,17 @@ test('Kaze GP is a continuous banked circuit with a flat staggered grid',()=>{
   assert.equal(gp.height(p.x,z),0);grid.add(p.x);
  }
  assert.equal(grid.size,20);
- let high=0,left=0,right=0;
+ let left=0,right=0;
  for(let s=0;s<gp.length;s+=2){
-  const p=gp.sample(s),q=gp.sample(s+2),h={};
+  const p=gp.sample(s),h={};
   assert.ok(gp.near(p.x,p.z,h)<-8.7);
   assert.ok(Math.abs(h.s-s)<.01,'no route ambiguity at '+s);
-  assert.ok(Math.abs(p.y-q.y)<.27);
-  assert.ok(Math.abs(p.bank)<.09);
-  const k=gp.curvature(s);high=Math.max(high,p.y);
+  assert.equal(p.y,0);assert.equal(p.bank,0);
+  for(const x of [-13,0,13])assert.equal(gp.height(p.x-p.uz*x,p.z+p.ux*x),0);
+  const k=gp.curvature(s);
   if(k>.008)right++;if(k<-.008)left++;
  }
- assert.ok(high>30&&left>50&&right>50);
+ assert.ok(left>50&&right>50);
 });
 
 test('one full GP lap, including a slow ridge sector, finishes at the stripe',()=>{
@@ -50,4 +50,20 @@ test('public and private GP sessions cannot mix with No Hesi',async()=>{
  assert.equal((await relay('join',{mode:'hesi',private:true,room:session.room})).status,404);
  const state=await relay('state',{token:session.token,local:{...gridStart('gp'),speed:0,steer:0,score:0,ready:1}});
  assert.equal(state.heat.elapsed,-4);assert.equal(state.fleet,null);
+});
+
+test('solo laps can exceed seven minutes and an exact stripe hit records the time once',()=>{
+ const heat=new Heat({solo:true}),driver={id:'me',ready:1,...gridStart('gp')};
+ heat.update(0,[driver]);
+ function sample(s){
+  const p=gp.sample(s);
+  driver.x=p.x;driver.distance=CITY-p.z;
+  return heat.update(5+s/10,[driver]);
+ }
+ for(let s=0;s<gp.length-1;s+=10)assert.equal(sample(s).closed,false);
+ assert.equal(sample(gp.length-.01).closed,false);
+ const end=sample(gp.length);
+ assert.equal(end.closed,true);
+ assert.ok(Math.abs(end.rows[0].finish-1-gp.length/10)<1e-6);
+ assert.equal(sample(gp.length+3).rows[0].finish,end.rows[0].finish);
 });

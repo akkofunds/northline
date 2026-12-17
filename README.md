@@ -7,19 +7,22 @@ Choose **No Hesi** or **Racing** in Drive setup. Racing takes place at **Kaze GP
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
 | [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
-| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Follow the [6.50 km course](docs/gp-map.jpg) past the grandstand, up the ridge and through the [wooded esses](docs/ridge-gp.jpg). Watch the braking boards before the tight bends. The ridge lookout, covered bridges and illuminated tunnel mark the climbing and descending sections. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Follow the [6.50 km course](docs/gp-map.jpg) past the grandstand, through the tunnel and into the [wooded esses](docs/ridge-gp.jpg). Watch the braking boards before the tight bends. The racing surface and paved runoff are level from start to finish. |
 
 Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
 
-Solo races start automatically. Online, press **T** on the grid. When everyone is ready the four-second countdown begins. Reverse distance counts against your lap. The server or private host calculates order and crossing times from driver positions. Press **T** during a multiplayer lap to retire and again on the results screen to request a rematch. A heat closes when all drivers finish or retire, or after seven minutes.
+Solo races start automatically and have no time limit. Online, press **T** on the grid. When everyone is ready, the four-second countdown begins. Reversing subtracts distance from your lap. The server or private host calculates order and crossing times from driver positions.
+
+Cross the stripe after a full lap to see your time and position. Press **T** to restart solo. Online, **T** retires you during the race and votes for a rematch after the race ends. Online races close when everyone finishes or retires, or after seven minutes.
 
 ## Play locally
 
 Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **Start Game.cmd** does the same. No dependency installation is required.
 
 - Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
+- Lift off W mid-turn to coast through a corner. Rear grip recovers as you lift during a drift.
 - For a [handbrake drift](docs/drift.jpg), turn with A or D above 11 mph (18 km/h) and tap Space once. A short flick works even with a keyboard. Release Space and keep W down to carry the slide. Lift off W and briefly steer the other way to catch the car. B recovers the car and R restarts a solo drive.
-- Hold **Shift** with the accelerator to use nitro. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and handbrake turns. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
+- Hold **Shift** with the accelerator to use nitro. Blue exhaust jets show when boost is flowing, including on other drivers’ cars. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and handbrake turns. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - Press C to move smoothly between chase, cockpit and bonnet views.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
@@ -151,9 +154,11 @@ The **chase camera** sits low behind the car. It follows the direction of travel
 
 ## Graphics
 
+Adjust **Motion blur** in Camera or Pause on any preset. It defaults to 65% (off with reduced motion), saves on this device and adapts to speed, turn rate and frame time. Set it to zero to skip the effect. It softens motion at 20–30 FPS. The effect uses the current frame and adds no interpolated frames.
+
 | Preset | What it adds |
 | --- | --- |
-| **Low** | No post-processing, shadows or anti-aliasing, the nearest city only, simpler tower glass (lit rooms without the 3D interiors) and lighter traffic models: built for Chromebooks and laptops. When the frame rate falls under about 50 fps the resolution drops (to 60% at the least) and it climbs back when the frame rate recovers. From the cockpit the car's interior draws with lighter materials and the parts you cannot see from the seat are skipped; the street lighting adds up the two nearest lamps instead of three, and is skipped by day while the lamps are off. |
+| **Low** | Lightweight motion blur, dynamic resolution, no bloom, shadows or anti-aliasing, the nearest city only, simpler tower glass (lit rooms without the 3D interiors) and lighter traffic models: built for Chromebooks and laptops. When the frame rate falls under about 50 fps the resolution drops (to 60% at the least) and it climbs back when the frame rate recovers. From the cockpit the car's interior draws with lighter materials and the parts you cannot see from the seat are skipped; the street lighting adds up the two nearest lamps instead of three, and is skipped by day while the lamps are off. |
 | **Balanced** | Bloom on lamps, headlights and windows, 4× MSAA, shadows, headlights that light the road, the outer city. |
 | **High** | Sharper shadows, real lights at the nearest street lamps, more traffic drawn further out, and the city reflected in the towers' glass (a live reflection probe). |
 | **Ultra** | Ambient occlusion, 4096 shadows, a damp road. |

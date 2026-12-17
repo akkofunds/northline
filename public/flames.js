@@ -37,7 +37,7 @@ void main(){
 const fragmentShader=`
 varying vec3 p,ray;
 varying float outlet;
-uniform float age,power,seed,reach,radius,blue;
+uniform float age,power,seed,reach,radius,blue,boost,clock;
 float hash(vec3 n){
  n=fract(n*.1031);
  n+=dot(n,n.yzx+33.33);
@@ -54,9 +54,11 @@ void main(){
  vec3 inv=1./(dir+vec3(.000001));
  vec3 edge=max((vec3(-.38,-.38,0.)-p)*inv,(vec3(.38,.38,1.55)-p)*inv);
  float stepLen=max(0.,min(edge.z,min(edge.x,edge.y)))/24.;
- float phase=age*11.+seed+outlet*75.;
- float drive=(1.-smoothstep(.30,1.,age))*power;
+ float phase=mix(age*11.,clock*39.,boost)+seed+outlet*75.;
+ float drive=max((1.-smoothstep(.30,1.,age))*power,boost*(.94+.06*sin(phase)));
  float extent=reach*(.48+.64*drive)*(.47+.53*smoothstep(-.04,.20,age))*(.94+.07*sin(phase));
+ // A sustained jet has a shorter turbulent fringe than an overrun pop.
+ extent=mix(extent,(1.02+.25*reach)*(.96+.055*sin(phase)),boost);
  float jitter=hash(vec3(gl_FragCoord.xy,phase));
  vec3 energy=vec3(0.);
  for(int i=0;i<24;i++){
@@ -72,7 +74,7 @@ void main(){
   float width=barrel*(1.-.66*smoothstep(.18,1.,t));
   float r=length(uv)/max(.001,width);
   if(r>2.)continue;
-  vec3 stream=vec3(uv*21.,q.z*7.-age*7.+seed+outlet*17.);
+  vec3 stream=vec3(uv*21.,q.z*7.-mix(age*7.,clock*18.,boost)+seed+outlet*17.);
   float gas=.74*noise3(stream)+.26*noise3(stream*2.63);
   float density=.92-r+1.2*(gas-.5)*(.4+1.94*t);
   float tail=smoothstep(.04,.43,1.-t+(gas-.52)*.86);
@@ -81,9 +83,11 @@ void main(){
   float jet=1.-smoothstep(blue*.45,blue+.22,t+(gas-.5)*.2);
   vec3 rim=mix(vec3(1.2,.092,.004),vec3(.032,.18,1.4),jet);
   vec3 axis=mix(vec3(1.35,.59,.056),vec3(.105,.81,1.4),jet);
+  rim=mix(rim,mix(vec3(.015,.2,1.9),vec3(.38,.04,1.8),t),boost);
+  axis=mix(axis,mix(vec3(.86,1.7,2.3),vec3(.09,.58,2.2),t),boost);
   float lick=1.-smoothstep(.0,.19,abs(density-.3));
   float fade=smoothstep(age*.29-.15,age*.29+.015,t);
-  energy+=(rim*(fringe*.5+.44*lick*tail)+axis*core*1.38)*fade*stepLen;
+  energy+=(rim*(fringe*.5+.44*lick*tail)+axis*core*1.38)*mix(fade,1.,boost)*stepLen;
  }
  vec3 c=energy*(1.25/max(radius,.055))*(.5+.5*drive)*drive;
  // Limit the hottest channel so bloom keeps the blue base and amber tip.
@@ -93,7 +97,7 @@ void main(){
 `;
 export function exhaust(parent,local=false){
  const root=new THREE.Group();root.name='Exhaust afterfire';parent.add(root);
- const uniforms={};for(const key of ['age','power','seed','reach','blue','radius'])uniforms[key]={value:0};
+ const uniforms={};for(const key of ['age','power','seed','reach','blue','radius','boost','clock'])uniforms[key]={value:0};
  const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,transparent:true,
   depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false});
  const mesh=new THREE.Mesh(exhaustGeometry('bmw'),material);
@@ -103,22 +107,33 @@ export function exhaust(parent,local=false){
  else root.matrixAutoUpdate=false;
  let previous=0,kind=null,age=1;
  return {
-  update(id,packet,dt,matrix){
+  update(id,packet,dt,matrix,nitro=false){
    const tip=tips[id];
    if(matrix){root.matrix.copy(matrix);root.matrixWorldNeedsUpdate=true;}
-   if(id!==kind||!packet){age=1;kind=id;}
-   if(tip&&packet&&packet!==previous){
-    age=0;mesh.geometry=exhaustGeometry(id);
+   if(id!==kind){age=1;previous=0;kind=id;}
+   if(!packet)age=1;
+   if(tip&&(nitro||packet)){
+    mesh.geometry=exhaustGeometry(id);
     uniforms.reach.value=tip.length;uniforms.blue.value=tip.blue;
-    uniforms.radius.value=tip.radius;uniforms.seed.value=packet%37;
-    uniforms.power.value=(packet%256)/255;
+    uniforms.radius.value=tip.radius;
+    if(packet&&packet!==previous){
+     age=0;uniforms.seed.value=packet%37;
+     uniforms.power.value=(packet%256)/255;
+    }
     if(light)light.position.set(0,tip.y,tip.z+.27);
    }
    previous=packet;
-   uniforms.age.value=age;
-   mesh.visible=age<1;
-   if(light)light.intensity=mesh.visible?(id==='p1' ? .63 : 1.7)*uniforms.power.value*(1-age):0;
-   if(mesh.visible)age+=dt/tip.duration;
+   uniforms.age.value=Math.min(age,1);
+   uniforms.boost.value=nitro?1:0;
+   mesh.visible=!!tip&&(nitro||age<1);
+   if(light){
+    light.color.setHex(nitro?0x438aff:0xff803b);
+    light.intensity=mesh.visible?(nitro?2.4:(id==='p1' ? .63 : 1.7)*uniforms.power.value*(1-age)):0;
+   }
+   if(mesh.visible){
+    uniforms.clock.value=(uniforms.clock.value+dt)%60;
+    if(age<1)age+=dt/tip.duration;
+   }
   },
   dispose(){parent.remove(root);material.dispose();}
  };

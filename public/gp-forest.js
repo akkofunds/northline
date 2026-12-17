@@ -2,7 +2,6 @@ import * as T from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {assetURL} from './load-screen.js';
 import {gp} from './course.js';
-import {hill} from './gp-path.js';
 
 // The packed oak contains a second, low-detail mesh for the forest canopy.
 // Only rebuild the visible sets as the car crosses the next 10 m of track.
@@ -35,7 +34,7 @@ export async function forest(root){
   const x=p.x-offset*p.uz,z=p.z+offset*p.ux,d=Math.abs(offset);
   if(d>26&&gp.near(x,z)<13)return;
   const surface=p.y+p.bank*offset-3.5*Math.max(0,d-20)/23;
-  const y=Math.max(d<43?surface:-Infinity,hill(x,z)-3);
+  const y=Math.max(d<43?surface:-Infinity,-3);
   const bush=kind==='bush',width=h*(.88+random()*.4);
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
    .scale(new T.Vector3(width,h,width)).setPosition(x,y-(bush?.22:.55),z);

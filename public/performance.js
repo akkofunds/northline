@@ -1,4 +1,4 @@
-// Graphics presets. Low runs without post-processing and with the nearest
+// Graphics presets. Low runs without the HDR effects and with the nearest
 // city only; Balanced adds bloom on the lamps and MSAA; High adds real lights
 // at the nearest street lamps and sharper shadows; Ultra adds ambient
 // occlusion; MAX renders at one and a half times the screen resolution with
@@ -42,5 +42,19 @@ export class DynamicResolution{
   else this.calm=0;
   next=Math.min(1,Math.max(this.min,Math.round(next*40)/40));
   if(next===this.scale)return 0;this.scale=next;return next;
+ }
+}
+
+// Approximate the distance travelled during one camera exposure. Filter
+// frame times so a single slow frame doesn't flash a long streak on screen.
+export class MotionExposure{
+ constructor(){this.interval=1/60;this.forward=0;this.turn=0;}
+ update(speed,yaw,dt,strength){
+  this.interval+=(Math.min(.05,dt)-this.interval)*(1-Math.exp(-dt*5));
+  const moving=Math.max(0,Math.min(1,(speed-3)/15));
+  const shutter=strength*moving*(.35+this.interval*24);
+  this.forward=shutter*Math.min(1,speed/58);
+  this.turn=shutter*Math.max(-1,Math.min(1,yaw/.85));
+  return this.forward>.008||Math.abs(this.turn)>.008;
  }
 }

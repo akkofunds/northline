@@ -112,3 +112,31 @@ body.preparing-car #load-status:before{background:#ff714c}
  #touch [data-key=shift]{background:#83e2ff}
  #touch{gap:1vw!important}
 }
+
+/* The timing stripe locks this driver's result while the field finishes. */
+#lap-result{
+ position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);
+ width:min(384px,88vw);padding:22px 28px 20px;overflow:hidden;
+ border-radius:12px;border:1px solid #ffffff30;background:linear-gradient(125deg,#171f2bf7,#080b12f5);
+ box-shadow:0 14px 48px #04070e55;color:white;pointer-events:auto;text-align:left
+}
+#lap-result:after{content:'';position:absolute;right:-12px;top:0;width:116px;height:80px;transform:skewX(-18deg);
+ background:repeating-conic-gradient(#ffffff24 0 25%,transparent 25% 50%) 0 0/28px 28px;mask-image:linear-gradient(215deg,#000,transparent 74%)}
+#lap-result small{color:#ff7859;font:700 11px var(--sans);letter-spacing:.17em;white-space:pre}
+#lap-result h2{margin:9px 0 5px;text-transform:uppercase;font:italic 900 clamp(24px,4vw,36px)/1 var(--sans);letter-spacing:-.035em}
+#lap-result strong{font:600 32px/1.25 var(--sans);font-variant-numeric:tabular-nums}
+#lap-result p{margin:2px 0 0;color:#bdc8d9;font:500 14px var(--sans)}
+#lap-result button{margin-top:16px;width:100%;padding:11px;background:#eb4620;color:white;font:700 15px var(--sans);border-radius:6px}
+#lap-result button:hover{background:#ff5630}
+#lap-result[hidden],#lap-result button[hidden]{display:none}
+#race-hud:has(#lap-result:not([hidden])) .race-head{display:none}
+@media(max-height:500px){#lap-result{top:45%;padding:12px 18px}}
+@media(min-width:651px) and (max-width:850px){#lap-result{width:42vw;left:41%}}
+@media(max-width:650px){
+ #lap-result{top:55%}
+ #race-hud:has(#lap-result:not([hidden])) ol{display:none}
+}
+
+.pause-body .blur-setting{grid-column:1/-1}
+.blur-setting output{float:right;color:var(--ink-1)}
+#blur,#pause-blur{accent-color:var(--accent)}

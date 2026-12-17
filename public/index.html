@@ -73,6 +73,8 @@
    <label>View<select id="view"><option value="0">Cockpit</option><option value="1">Bonnet</option><option value="2" selected>Chase · free orbit</option></select></label>
    <label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
    <label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label>
+   <label>Motion blur <output id="blur-label">65%</output><input id="blur" type="range" min="0" max="100" step="5" value="65"></label>
+   <p class="help">Blur adapts to your speed and frame rate. Set it to 0 to switch it off.</p>
    <p class="help">Drag on the road to orbit around your car. Scroll to zoom. C cycles through the views. V returns to the centered chase camera.</p>
   </section>
   <section id="tab-convoy" class="setup-panel" hidden>
@@ -112,6 +114,7 @@
   <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Garage &amp; settings</button><button id="restart">Restart</button><button id="change-mode">Switch to Racing</button><button id="invite" hidden>Copy invite</button><button id="menu-return">Main menu</button></nav>
   <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
   <label class="pause-graphics" for="pause-time">Time of day<select id="pause-time"><option value="live">Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+  <label class="pause-graphics blur-setting" for="pause-blur">Motion blur <output id="pause-blur-label">65%</output><input id="pause-blur" type="range" min="0" max="100" step="5" value="65"></label>
  </div>
  <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Nitro</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>
 </div>

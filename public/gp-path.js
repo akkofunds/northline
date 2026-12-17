@@ -1,6 +1,6 @@
 // Kaze GP. The first point is the timing stripe, facing east.
 // Cubic centreline controls are in metres. The grid and pits sit on the
-// south straight. Beyond it the circuit climbs the wooded northern ridge.
+// south straight. Beyond it the circuit winds through the northern woods.
 export const GP_EDGE=8.8,GP_WALL=14.45;
 export const ridgeTunnel=s=>s>3430&&s<3690;
 const curves=[
@@ -27,11 +27,6 @@ const curves=[
  [-390,-117,-425,0,-294,0],
  [-204,0,-74,0,5,0]
 ];
-const smooth=t=>t*t*(3-2*t);
-export function hill(x,z){
- const t=Math.min(1,Math.max(0,(-z-45)/870));
- return smooth(t)*(30+9*Math.sin(x*.0065))+Math.sin(x*.009+z*.005)*5*Math.sin(Math.PI*t);
-}
 function path(){
  const points=[[5,0]];
  for(const [x1,z1,x2,z2,x3,z3] of curves){
@@ -42,14 +37,7 @@ function path(){
    points.push([b*b*b*x+3*b*b*t*x1+3*b*t*t*x2+t*t*t*x3,b*b*b*z+3*b*b*t*z1+3*b*t*t*z2+t*t*t*z3]);
   }
  }
- // Positive bank is a raised right edge on a left-hand turn.
- const n=points.length-1;
- return points.map(([x,z],i)=>{
-  const [ax,az]=points[(i+n-4)%n],[bx,bz]=points[(i+4)%n];
-  const turn=Math.atan2((x-ax)*(bz-z)-(z-az)*(bx-x),(x-ax)*(bx-x)+(z-az)*(bz-z));
-  const bank=Math.max(-.087,Math.min(.087,-turn*.24));
-  return [x,z,hill(x,z),GP_EDGE,bank];
- });
+ return points.map(([x,z])=>[x,z,0,GP_EDGE,0]);
 }
 export const gpPath=path();
 export const gpBox=i=>[-8*i,i%2===0?-3.7:3.7];

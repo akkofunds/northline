@@ -115,3 +115,35 @@ for(const spec of Object.values(SPECS)){
   drive(c,3,{brake:1});assert.ok(Math.abs(c.u)<.1&&!c.reverse);
  });
 }
+
+for(const spec of Object.values(SPECS)){
+ test(spec.id+' keeps rear grip when W is released mid-turn, including bend assist',()=>{
+  for(const steer of [-1,1])for(const u of [22,35,45,60,77])for(const k of [0,.014]){
+   const car=rolling(spec,u);
+   const bend=(s,o)=>{flat(s,o);o.bend=k*steer;};
+   let worst=0;
+   for(let i=0;i<980;i++){
+    const throttle=Number(i<252||i>=612);
+    stepCar(car,{sport:true,steer,throttle},1/240,bend);
+    worst=Math.max(worst,Math.abs(car.slipRear));
+    assert.equal(car.drift,0);
+   }
+   assert.ok(worst<.1,'rear slip at '+u+' m/s, curvature '+k+' was '+worst);
+   assert.ok(car.r*steer>0,'still turns after lifting');
+  }
+ });
+ test(spec.id+' unwinds a handbrake slide with steering held and stays caught on throttle',()=>{
+  for(const steer of [-1,1]){
+   const car=rolling(spec,35);
+   drive(car,.2,{steer,throttle:1});
+   drive(car,.4,{steer,throttle:1,handbrake:true});
+   assert.ok(angle(car)*steer>10);
+   drive(car,1.5,{steer});
+   assert.equal(car.slideArmed,false);
+   assert.ok(Math.abs(angle(car))<4);
+   drive(car,1,{steer,throttle:1});
+   assert.equal(car.drift,0);
+   assert.ok(Math.abs(angle(car))<4);
+  }
+ });
+}

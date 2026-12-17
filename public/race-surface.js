@@ -35,6 +35,11 @@ export function raceSurface(track){
   return {x:value(X,i,t),z:value(Z,i,t),y:value(Y,i,t),bank:value(B,i,t),ux:dx/len,uz:dz/len};
  }
 
+ // Flat circuits need no closest-point search at the four tyre patches
+ // or at each 240 Hz physics step. Keep the spline for position and yaw.
+ if(nodes.every(p=>p.y===0&&p.bank===0))return {
+  section,height:()=>0,slope(x,z,out){out.b=out.g=0;return out;}
+ };
  const hit={};
  function height(x,z,out){
   track.near(x,z,hit);

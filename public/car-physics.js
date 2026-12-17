@@ -160,7 +160,7 @@ const sign=v=>v<0?-1:1;
 export function createCar(s=0,x=0,spec=CAR){
  return {spec,s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,gear:1,rpm:spec.idle,boost:0,shift:0,shiftTo:1,reverse:false,
   electric:0,ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
-  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,spinSpeed:0,flick:0,nitro:1,nitroActive:false,nitroPower:0,nitroWait:0};
+  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideArmed:false,slideTime:0,slideDemand:0,rearLoss:0,spinSpeed:0,flick:0,nitro:1,nitroActive:false,nitroPower:0,nitroWait:0};
 }
 // What the car's speed would be at a given rpm in a gear.
 const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*Math.PI);
@@ -251,7 +251,11 @@ export function stepCar(car,input,dt,road){
  // A handbrake flick must first break the rear tyres loose. After
  // that, power can sustain wheelspin without holding the brake.
  const broken=side&&car.u>6&&!car.reverse&&brake<.1&&side*beta>.055&&-side*rearSlip>.095;
- const powered=assist&&broken?clamp((car.throttle-.5)*2,0,1):0;
+ // Once the driver lifts or catches the rear, a squeeze of throttle
+ // must not re-initiate a slide while the suspension is settling.
+ if(skid)car.slideArmed=true;
+ else if(car.throttle<.35||brake>.1||beta*side<.025)car.slideArmed=false;
+ const powered=assist&&car.slideArmed&&broken?clamp((car.throttle-.5)*2,0,1):0;
  if(skid){
   car.slideTime+=dt;
   const demand=side*(.115+.205*power+.207*into)*range;
@@ -264,7 +268,7 @@ export function stepCar(car,input,dt,road){
   const balance=Math.max(0,.076+.105*car.throttle+.077*power+.117*spin+.18*into-.215*counter);
   car.slideDemand=damp(car.slideDemand,side*balance*range*powered,catchRate+2*powered,dt);
  }
- const carrying=car.slideSide&&car.u>4?clamp((Math.min(side*beta,-side*rearSlip)-.035)/.21,0,1):0;
+ const carrying=car.slideSide&&car.u>4?clamp((Math.min(side*beta,-side*rearSlip)-.073)/.172,0,1):0;
  car.drift=damp(car.drift,skid?1:Math.max(carrying,powered),skid?17:9,dt);
  if(car.drift<.002&&!skid){car.drift=car.slideSide=car.slideDemand=0;}
  const drift=car.drift,slideTarget=car.slideDemand;
@@ -334,7 +338,9 @@ export function stepCar(car,input,dt,road){
  // the V12 has none to wait for.
  let charge=1;
  if(C.turbo){const boostTarget=car.throttle*clamp((car.rpm-1200)/1700,0,1);car.boost=damp(car.boost,boostTarget,boostTarget>car.boost?3.2:7,dt);charge=.48+.52*car.boost;}
- let torque=car.throttle>.02?engineTorque(car.rpm,C)*car.throttle*charge:-(C.drag[0]+car.rpm*C.drag[1])*(1-car.brake*.6);
+ // Ease engine drag into a loaded rear axle when the driver lifts mid-turn.
+ const coast=sport&&!skid&&!car.reverse?turn*(1-drift)*(1-car.brake):0;
+ let torque=car.throttle>.02?engineTorque(car.rpm,C)*car.throttle*charge:-(C.drag[0]+car.rpm*C.drag[1])*(1-car.brake*.6)*(1-.68*coast);
  // The P1's electric motor: its torque is there at once, filling the gap
  // while the turbos spool, up to the pair's combined limit.
  car.electric=0;
@@ -387,8 +393,9 @@ export function stepCar(car,input,dt,road){
  // in line than sideways, by the car's longGrip). ABS and traction control leave room for the
  // cornering force the car is already using; without them a locked or
  // spinning wheel gives up its side grip.
- const capF=muF*fzf*agility,capR=muR*fzr*(1+.203*turn*(1-drift));
- fyf*=agility;fyr*=1+.203*turn*(1-drift);
+ const rearGrip=1+.203*turn*(1-drift)+.07*coast*(1-car.throttle);
+ const capF=muF*fzf*agility,capR=muR*fzr*rearGrip;
+ fyf*=agility;fyr*=rearGrip;
  const longF=muF*fzf*C.longGrip,longR=muR*fzr*C.longGrip;
  const roomF=longF*Math.sqrt(Math.max(0,.97-(fyf/capF)**2)),roomR=longR*Math.sqrt(Math.max(0,.97-(fyr/capR)**2));
  // All-wheel drive: the front takes its share of the drive, and more (up to
@@ -464,6 +471,18 @@ export function stepCar(car,input,dt,road){
  const fx=fxf*cd-fyf*sd+fxr+resist-escDrag,fy=fyf*cd+fxf*sd+fyr;
  const du=fx/m+car.v*car.r+gu,dv=fy/m-car.u*car.r+gv;
  let dr=(a*(fyf*cd+fxf*sd)-b*fyr+yawAid+underYaw)/C.inertia;
+ // At the limit the bend assist can brake hard enough to unload the
+ // rear axle. Feed back excess yaw relative to the velocity vector
+ // before the tail breaks away. Never clamp lateral velocity or heading.
+ if(sport&&!handLock&&drift<.12&&car.u>6){
+  const tail=clamp((Math.abs(rearSlip)-.052)/.038,0,1);
+  if(tail){
+   const path=((fy/m+gv)*Math.cos(beta)+(fx/m+gu)*Math.sin(beta))/Math.hypot(car.u,car.v);
+   const excess=beta-clamp(beta,-.043,.043);
+   const correction=clamp(14*(path-car.r-4*excess),-6,6);
+   dr+=(correction-dr)*tail*(1-drift/.12);
+  }
+ }
  if(assist&&drift&&car.u>3){
   // Follow tyre forces round the bend while controlling the difference
   // between the body's heading and the direction of travel.
