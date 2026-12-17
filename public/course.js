@@ -47,21 +47,23 @@ export function course(lines){
   return best;
  }
  // The same route samples drive the map, kerbs, bend preview and clock.
- function sample(metres){
+ function sample(metres,out={}){
   const total=lines[0].length,s=((metres%total)+total)%total;
   let lo=0,hi=edges.length-1;
   while(lo<hi){const mid=(lo+hi+1)>>1;if(edges[mid].along<=s)lo=mid;else hi=mid-1;}
   const e=edges[lo],t=(s-e.along)/e.l;
-  return {x:e.x+t*e.dx,z:e.z+t*e.dz,y:e.h+e.dh*t,bank:e.bank+e.db*t,ux:e.ux,uz:e.uz};
+  out.x=e.x+t*e.dx;out.z=e.z+t*e.dz;out.y=e.h+e.dh*t;out.bank=e.bank+e.db*t;out.ux=e.ux;out.uz=e.uz;return out;
  }
+ const curveStart={},curveEnd={};
  function curvature(s){
-  const a=section(s-12),b=section(s+12);
+  const a=section(s-12,curveStart),b=section(s+12,curveEnd);
   return Math.atan2(a.ux*b.uz-a.uz*b.ux,a.ux*b.ux+a.uz*b.uz)/24;
  }
  const hit={};
- function contacts(car,resolve){
-  const sn=Math.sin(car.psi),cs=Math.cos(car.psi),radius=car.spec.width/2,arm=car.spec.length/2-radius,hits=[];
-  for(const a of [-arm,arm]){
+ function contacts(car,resolve,hits=[]){
+  const sn=Math.sin(car.psi),cs=Math.cos(car.psi),radius=car.spec.width/2,arm=car.spec.length/2-radius;
+  for(let side=-1;side<=1;side+=2){
+   const a=side*arm;
    // The white line ends the racing surface. The wall is beyond the kerb and apron.
    const d=radius+near(car.x+sn*a,CITY-car.s-cs*a,hit)-(hit.edge?.line.runoff||0);
    if(d<=0||!hit.edge)continue;

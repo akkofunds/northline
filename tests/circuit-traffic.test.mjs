@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic,LANES,TOTAL_TRAFFIC,KIND} from '../public/circuit-traffic.js';
+import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic,trafficView,LANES,TOTAL_TRAFFIC,KIND} from '../public/circuit-traffic.js';
 import {CIRCUITS,roadAt,wrapS} from '../public/track.js';
 import {TRAFFIC_CONFIG} from '../public/traffic-config.js';
 // The whole population lives on the three expressways
@@ -16,3 +16,14 @@ const mean=fleet.reduce((a,t)=>a+t.speed,0)/fleet.length*3.6;assert(mean>65&&mea
 for(const c of CIRCUITS)for(let l=0;l<c.length;l+=397){const s=c.start+l,cars=nearbyTraffic(fleet,s);assert(cars.length>20&&cars.length<=TRAFFIC_CONFIG.render,'traffic near '+s+': '+cars.length);
  assert(cars.some(t=>t.z<0&&t.z>-300),'ahead at '+s);assert(cars.some(t=>t.z>0),'behind at '+s);assert.equal(new Set(cars.map(t=>t.id)).size,cars.length);}
 console.log(`PASS ${TOTAL_TRAFFIC} drivers on all three circuits (${share.join(' / ')}; ${kinds[KIND.semi]} semis, ${kinds[KIND.pickup]} pickups) at ${mean.toFixed(0)} km/h, traffic around every point`);
+
+// Rendering twice can reuse records without mutating a packet retained by a peer.
+{
+ const view=trafficView(110),s=CIRCUITS[0].start;
+ const packet=nearbyTraffic(fleet,s,110),snapshot=structuredClone(packet);
+ const a=nearbyTraffic(fleet,s,110,0,undefined,view),record=a[0];
+ assert.deepEqual(a,packet);
+ const b=nearbyTraffic(fleet,s+140,110,0,undefined,view);
+ assert.equal(a,b);assert.equal(record,b[0]);assert.deepEqual(packet,snapshot);
+ assert.deepEqual(b,nearbyTraffic(fleet,s+140,110));
+}

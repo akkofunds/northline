@@ -555,9 +555,9 @@ const cornersOf=C=>[[C.length/2,-C.width/2],[C.length/2,C.width/2],[-C.length/2,
 const CORNERS=new Map();
 const corners=C=>{let c=CORNERS.get(C);if(!c){c=cornersOf(C);CORNERS.set(C,c);}return c;};
 // Keep the car between the barrier faces left/right (lateral offsets).
-export function resolveBarriers(car,left,right){
- const cp=Math.cos(car.psi),sp=Math.sin(car.psi),contacts=[];
- for(const side of [-1,1]){
+export function resolveBarriers(car,left,right,contacts=[]){
+ const cp=Math.cos(car.psi),sp=Math.sin(car.psi);
+ for(let side=-1;side<=1;side+=2){
   const limit=side>0?right:left;let depth=0,point=null;
   for(const [px,py] of corners(car.spec||CAR)){const xc=car.x+px*sp+py*cp,d=side>0?xc-limit:limit-xc;if(d>depth){depth=d;point=[px,py];}}
   if(!point)continue;

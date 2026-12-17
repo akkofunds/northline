@@ -211,8 +211,9 @@ const ASPHALT_FRAGMENT=`{
  float shade=.62+.3*n1.r+.22*(n2.g-.5)+.12*(n3.b-.5)-.12*tracks;
  diffuseColor.rgb*=shade;
  roughnessFactor=clamp(roughnessFactor-.16*tracks-.08*(n2.a-.5),.05,1.);
- // Wet patches (puddles) on the MAX preset and in the rain look.
- float puddle=wetness*smoothstep(.52,.68,n2.g*.7+n1.a*.3);
+ // The dull aggregate, tyre paths and wet patches reflect at different scales.
+ float puddle=wetness*smoothstep(.44,.68,n2.g*.7+n1.a*.3);
+ roughnessFactor=clamp(roughnessFactor+(n3.b-.5)*wetness*.25-wetness*.09*tracks,.05,1.);
  roughnessFactor=mix(roughnessFactor,.07,max(puddle,wetness*.45));diffuseColor.rgb*=1.-.45*max(puddle,wetness*.4);
  vec3 paint=vec3(0.);float paintMask=0.;
  float worn=.75+.25*n3.r;

@@ -40,7 +40,7 @@ const SPEED_BLUR={
 
 // The frame: straight to the screen on Low; otherwise a half-float,
 // multisampled scene buffer, ambient occlusion (Ultra, MAX), bloom on
-// everything brighter than white (lamps, headlights, tail lights, windows),
+// tagged lights and luminous signs,
 // the speed blur and the tone-mapping output pass.
 export class Post {
  constructor(renderer,scene,camera){this.renderer=renderer;this.scene=scene;this.camera=camera;this.composer=null;this.key='';this.size=new THREE.Vector2();this.exposure=new MotionExposure();}
@@ -57,15 +57,24 @@ export class Post {
   const target=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:q.msaa||0});
   const composer=new EffectComposer(this.renderer,target);composer.setPixelRatio(ratio);composer.setSize(this.size.x,this.size.y);
   composer.addPass(new RenderPass(this.scene,this.camera));
-  if(q.ao){const ao=new GTAOPass(this.scene,this.camera,w,h);ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.85;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});composer.addPass(ao);this.ao=ao;}
-  if(q.bloom){const bloom=new UnrealBloomPass(new THREE.Vector2(w,h),q.bloom,.55,1.05);
+  if(q.bloom){const bloom=new UnrealBloomPass(new THREE.Vector2(w,h),q.bloom*.64,.26,.84);
    // Bloom blurs over the whole frame, so one bad pixel (NaN) would black it
    // out and one sun glint would white it out: drop the first, cap the second
    // (at 8, above every lamp, so lamps keep their glow and glints stay small).
-   const high=bloom.materialHighPassFilter;high.fragmentShader=high.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );','vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\ttexel.rgb = ( any( isnan( texel.rgb ) ) || any( isinf( texel.rgb ) ) ) ? vec3( 0.0 ) : min( texel.rgb, vec3( 8.0 ) );');high.needsUpdate=true;
+   const high=bloom.materialHighPassFilter;high.fragmentShader=high.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );','vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\ttexel.rgb = ( any( isnan( texel.rgb ) ) || any( isinf( texel.rgb ) ) ) ? vec3( 0.0 ) : min( texel.rgb, vec3( 8.0 ) );');
+   // Restrict glow to tagged signs and additive lights, even when the sky
+   // and metallic highlights are brighter. Use peak colour for red LEDs.
+   high.fragmentShader=high.fragmentShader.replace('float v = luminance( texel.xyz );',
+    'float v = max(texel.r,max(texel.g,texel.b))*smoothstep(1.01,1.18,texel.a); texel.a=1.;');
+   high.needsUpdate=true;
    composer.addPass(bloom);this.bloom=bloom;}
+  if(q.ao){const ao=new GTAOPass(this.scene,this.camera,w,h);ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.85;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});composer.addPass(ao);this.ao=ao;}
   composer.addPass(this.blur);
-  composer.addPass(new OutputPass());
+  const output=new OutputPass();
+  // Restore a little midtone colour after the AgX shoulder compresses bright paint.
+  output.material.fragmentShader=output.material.fragmentShader.replace('gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );',
+   'vec3 mapped=AgXToneMapping(gl_FragColor.rgb); gl_FragColor.rgb=pow(clamp(mix(vec3(dot(mapped,vec3(.2126,.7152,.0722))),mapped,1.13),0.,1.),vec3(1.09));');
+  composer.addPass(output);
   this.composer=composer;
  }
  setSize(width,height){if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(width,height);}}
@@ -86,7 +95,7 @@ export class Post {
   }
   renderer.render(this.scene,this.camera);
   if(!this.blur.enabled&&!warm)return;
-  // Low only needs one byte-per-channel copy at the current dynamic
+  // Low and Balanced need one byte-per-channel copy at the current
   // resolution. The framebuffer is already tone mapped and display encoded.
   const {x:w,y:h}=renderer.getDrawingBufferSize(this.size);
   if(this.frame?.image.width!==w||this.frame.image.height!==h){

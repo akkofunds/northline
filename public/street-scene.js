@@ -150,7 +150,7 @@ export function buildStreets(scene,towers){
  const last=new THREE.Vector3(Infinity,0,0);
  let factor=1,lastSize=0,loaded=false;
  return {ready,group,sets,lots,
-  quality(q){factor=q.lowCar ? .66:q.shadows>=2048?1.32:1;last.x=Infinity;},
+  quality(q){factor=q.lean ? .66:q.shadows>=2048?1.32:1;last.x=Infinity;},
   update(camera,night,cityTime){
    phase.value=cityTime%32;
    for(const m of glows)m.emissiveIntensity=.1+night*2.1;

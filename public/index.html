@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1011"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff552a' d='M8 5h6L6 27H0zm9 0h6l-8 22H9zm9 0h6l-8 22h-6z'/%3E%3C/svg%3E"><title>Northline — Midnight Run</title>
 <link rel="preload" href="assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="session.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="load-screen.js"></script><script type="module" src="ui.js"></script></head>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="session.css"><link rel="stylesheet" href="cockpit.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="load-screen.js"></script><script type="module" src="ui.js"></script></head>
 <body class="opening"><div id="world"></div><div class="vignette"></div>
 
 <section id="loader" aria-label="Loading Northline" hidden>
@@ -26,19 +26,25 @@
 
 <main id="menu" inert>
  <div class="menu-side">
-  <div class="logo"><span class="logo-kicker">Midnight Run</span><h1 class="logo-word">NORTHLINE</h1><span class="logo-sub">Tokyo   /   東京</span></div>
-  <nav class="menu-list" aria-label="Main menu">
-   <button id="start" class="primary" data-progress="0%" disabled>Drive · No Hesi</button>
-   <button class="selected" data-tab="drive">Drive setup</button>
-   <button data-tab="garage">Garage</button>
-   <button data-tab="camera">Camera</button>
-   <button data-tab="convoy">Multiplayer</button>
+  <div class="logo"><i class="speed-mark"></i><h1 class="logo-word">NORTHLINE</h1></div>
+  <nav id="dial" aria-label="Main menu">
+   <svg class="rim" viewBox="0 0 400 400" aria-hidden="true">
+    <circle cx="200" cy="200" r="195" fill="none" stroke="white" stroke-opacity=".24" stroke-dasharray="1.15 4.955" stroke-width="6"/>
+    <circle cx="200" cy="200" r="191" fill="none" stroke="white" stroke-opacity=".68" stroke-dasharray="1.5 73.51" stroke-width="13"/>
+    <path id="bearing" d="M151 22 A185 185 0 0 1 249 22 M195 34 L200 39 L205 34" stroke="#ff633d" fill="none" stroke-width="3.5"/>
+   </svg>
+   <button id="start" data-progress="0%" disabled>Drive · No Hesi</button>
+   <button data-tab="drive" aria-label="Drive setup"><svg viewBox="0 0 32 32"><path d="M6 29V5M6 6c7-6 13 6 21 0v14c-9 6-14-6-21 0Z"/><path fill="currentColor" stroke="none" d="M7 6h6v7H7zm6 7 7 2v7l-7-2zm7-5h6v7h-6z"/></svg>Mode</button>
+   <button data-tab="convoy" aria-label="Multiplayer"><svg viewBox="0 0 32 32"><circle cx="12" cy="11" r="5"/><path d="M2 27v-2a10 7 0 0 1 20 0v2M21 6a5 5 0 0 1 0 10M24 19q6 1 6 8"/></svg>Online</button>
+   <button data-tab="camera"><svg viewBox="0 0 32 32"><path d="M4 10h5l3-4h8l3 4h5q2 0 2 2v13q0 2-2 2H4q-2 0-2-2V12q0-2 2-2Z"/><circle cx="16" cy="18" r="6"/></svg>Camera</button>
+   <button data-tab="garage"><svg viewBox="0 0 32 32"><path d="M3 24v-7l4-9q1-2 3-2h12q2 0 3 2l4 9v7zM5 14h22M3 12h2m22 0h2M6 19h5m10 0h5M6 24v3m20-3v3"/></svg>Garage</button>
+   <span class="dial-hint"><kbd>↑</kbd><kbd>↓</kbd> Rotate <i></i><kbd>Enter</kbd> Select</span>
   </nav>
   <div id="load-status" role="status">Loading BMW M4</div>
-  <div class="machine"><small>Selected car</small><b id="machine-name">BMW <em>M4</em></b><span id="machine-trim">Widebody Competition</span><div class="specs" id="machine-specs"><span>RWD</span><span>8-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
+  <div class="machine"><small>Tokyo &nbsp; / &nbsp; Underground</small><b id="machine-name">BMW <em>M4</em></b><span id="machine-trim">Widebody Competition</span><div class="specs" id="machine-specs"><span>RWD</span><span>8-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
  </div>
- <div class="menu-clock" aria-hidden="true"><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
- <aside class="menu-panel">
+ <div class="menu-clock"><span class="funds" data-coins aria-label="Race coins">0</span><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
+ <aside class="menu-panel" hidden><div class="panel-nav"><button id="dial-back">‹ &nbsp; Back</button><button id="dial-go">Drive &nbsp; ↗</button></div>
   <section id="tab-drive" class="setup-panel">
    <div class="section-heading">Select mode</div>
    <div class="mode-picker" aria-label="Game modes">
@@ -99,10 +105,10 @@
  <div id="race-hud" aria-live="polite" hidden></div>
  <div id="leaderboard"></div>
  <section id="dash" data-gear="P" aria-label="Speed and route map">
-  <div class="speedo"><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
+  <div class="speedo"><svg viewBox="0 0 200 200" id="tach" aria-hidden="true"><path d="M48 177A93 93 0 1 1 193 100" fill="none" stroke="#ffffff5c" stroke-width="2"/><path d="M186.3 65.3A93 93 0 0 1 193 100" fill="none" stroke="#ff1863" stroke-width="3.3"/><g id="ticks" text-anchor="middle" font-size="8" font-family="Barlow, sans-serif" font-weight="600"/><path id="needle" d="M98 3h4l-1.4 44h-1.2Z" fill="white"/></svg><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
    <label class="tank">N₂O<progress id="nitro" value="100" max="100" aria-label="Nitro charge"></progress></label>
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
-  <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span></div>
+  <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span><button id="map-name" aria-label="Open map"><b id="map-car">BMW M4</b></button></div>
  </section>
  <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Nitro</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span id="race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
 </div>

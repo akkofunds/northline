@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import {readModel} from './model-fixture.mjs';
 import * as THREE from '../public/assets/three.module.js';
 import {PAINTS,FINISHES,FACTORY_PAINT,DEFAULT_GARAGE,PLATE_LENGTH,cleanPaint,cleanPlate,cleanGarage,loadGarage,saveGarage,paintName,drawPlate,garageRig} from '../public/garage.js';
 import {lowCarMaterials} from '../public/car-materials.js';
@@ -83,14 +83,13 @@ assert.equal(paints[0].color.getHexString(),FACTORY_PAINT.slice(1));
 // The model: the body paint's factory colour is FACTORY_PAINT, and the
 // front plate's face sits inside the band its canvas covers.
 {
- const bytes=fs.readFileSync(new URL('../public/assets/bmw.glb',import.meta.url)),size=bytes.readUInt32LE(12),gltf=JSON.parse(bytes.subarray(20,20+size)),bin=28+size;
- const index=gltf.materials.findIndex(m=>/PaintTNR/.test(m.name)),factor=gltf.materials[index].pbrMetallicRoughness.baseColorFactor;
+ const gltf=(await readModel(new URL('../public/assets/bmw.glb',import.meta.url))).getRoot();
+ const factor=gltf.listMaterials().find(m=>/PaintTNR/.test(m.getName())).getBaseColorFactor();
  assert.equal('#'+new THREE.Color().setRGB(factor[0],factor[1],factor[2],THREE.LinearSRGBColorSpace).getHexString(),FACTORY_PAINT);
- assert(gltf.materials.some(m=>/ManufacturerPlateA_/.test(m.name)),'rear plate material');
- const plateIndex=gltf.materials.findIndex(m=>m.name==='Material');assert(plateIndex>=0,'front plate material');
- const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let u=[Infinity,-Infinity],v=[Infinity,-Infinity],n=0;
- for(const mesh of gltf.meshes)for(const p of mesh.primitives){if(p.material!==plateIndex)continue;const a=gltf.accessors[p.attributes.TEXCOORD_0],view=gltf.bufferViews[a.bufferView];
-  for(let i=0;i<a.count;i++){const at=bin+(view.byteOffset||0)+(a.byteOffset||0)+i*(view.byteStride||8),x=data.getFloat32(at,true),y=data.getFloat32(at+4,true);u=[Math.min(u[0],x),Math.max(u[1],x)];v=[Math.min(v[0],y),Math.max(v[1],y)];n++;}}
+ assert(gltf.listMaterials().some(m=>/ManufacturerPlateA_/.test(m.getName())),'rear plate material');
+ let u=[Infinity,-Infinity],v=[Infinity,-Infinity],n=0;
+ for(const mesh of gltf.listMeshes())for(const p of mesh.listPrimitives()){if(p.getMaterial().getName()!=='Material')continue;const a=p.getAttribute('TEXCOORD_0');
+  for(let i=0;i<a.getCount();i++){const [x,y]=a.getElement(i,[]);u=[Math.min(u[0],x),Math.max(u[1],x)];v=[Math.min(v[0],y),Math.max(v[1],y)];n++;}}
  const [u0,v0,u1,v1]=plates[0].uv;assert(n>0);assert(u[0]>=u0&&u[1]<=u1&&v[0]>=v0&&v[1]<=v1,`front plate UVs ${u} ${v} inside the band`);
  assert((u[1]-u[0])/(u1-u0)>.9&&(v[1]-v[0])/(v1-v0)>.9,'and fill most of it');
 }

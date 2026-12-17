@@ -10,7 +10,7 @@ export function assetIndex(root){
   for(const item of readdirSync(join(root,dir),{withFileTypes:true})){
    const key=dir+'/'+item.name;
    if(item.isDirectory())visit(key);
-   else if(/\.(?:bin|glb|webp|jpg|woff2)$/.test(key)){
+   else if(/\.(?:bin|glb|hdr|webp|jpg|woff2)$/.test(key)){
     const bytes=readFileSync(join(root,key));
     files[key]={rev:createHash('sha256').update(bytes).digest('hex').slice(0,16),size:bytes.length};
    }

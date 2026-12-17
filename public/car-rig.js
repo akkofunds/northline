@@ -1,5 +1,5 @@
 import * as THREE from './assets/three.module.js';
-import {mergeGeometries} from './assets/BufferGeometryUtils.js';
+import {mergeTraffic as mergeGeometries} from './merge-traffic.js';
 import {animateWheels} from './wheels.js';
 import {clusterGeometry} from './geometry-lod.js';
 import {plateMeshes} from './plates.js';

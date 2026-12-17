@@ -29,10 +29,11 @@ export function raceSurface(track){
  const rate=(c,i,t)=>c[i+1]+t*(2*c[i+2]+t*3*c[i+3]);
  const second=(c,i,t)=>2*c[i+2]+6*t*c[i+3];
 
- function section(s){
+ function section(s,out={}){
   const u=s/spacing,k=Math.floor(u),i=index(k)*4,t=u-k;
   const dx=rate(X,i,t),dz=rate(Z,i,t),len=Math.hypot(dx,dz);
-  return {x:value(X,i,t),z:value(Z,i,t),y:value(Y,i,t),bank:value(B,i,t),ux:dx/len,uz:dz/len};
+  out.x=value(X,i,t);out.z=value(Z,i,t);out.y=value(Y,i,t);out.bank=value(B,i,t);
+  out.ux=dx/len;out.uz=dz/len;return out;
  }
 
  // Flat circuits need no closest-point search at the four tyre patches

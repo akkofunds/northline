@@ -41,7 +41,6 @@ export function begin(key,name){
  clearTimeout(fading);active=key;body.classList.remove('ready');
  if(!scenes[key]){
   screen.hidden=true;
-  if(key==='garage')$('world').style.setProperty('--poster','url(assets/ui/poster-'+savedCar+'.jpg)');
   busy(true);
   progress(2,'Loading '+(name||'BMW M4'));
   return;
@@ -63,7 +62,6 @@ export function finish(){
  if(inline){
   busy(false);
   $('load-status').textContent='Ready to drive';
-  if(opening)setTimeout(()=>$('world').style.removeProperty('--poster'),420);
   if(opening&&!params.has('room')&&document.activeElement===body)drive.focus({preventScroll:true});
  }else{
   delete drive.dataset.progress;

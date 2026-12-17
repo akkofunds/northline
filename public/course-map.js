@@ -1,3 +1,4 @@
+import {localMap} from './instruments.js';
 import {RouteMap} from './route-map.js';
 
 // The map follows the same Kaze GP route as lap timing.
@@ -21,6 +22,7 @@ export class CourseMap{
   this.last=performance.now();
   const canvas=this.canvas,c=canvas.getContext('2d'),dpr=RouteMap.prototype.resize.call(this);
   const w=canvas.width,h=canvas.height,full=this.expanded,{x,z}=car.position;
+  if(!full)return localMap(canvas,car,others,this.paths,this.course);
   const hit={};this.course.near(x,z,hit);
   this.label.textContent=full?this.course.lines[0].name.toUpperCase():hit.edge?.line.name.toUpperCase()||'';
   this.next.textContent=(this.course.length/1000).toFixed(2)+' KM';

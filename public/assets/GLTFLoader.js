@@ -1,3 +1,4 @@
+import { MeshoptDecoder } from './meshopt-decoder.js';
 import {
 	AnimationClip,
 	Bone,
@@ -75,7 +76,7 @@ class GLTFLoader extends Loader {
 
 		this.dracoLoader = null;
 		this.ktx2Loader = null;
-		this.meshoptDecoder = null;
+		this.meshoptDecoder = MeshoptDecoder;
 
 		this.pluginCallbacks = [];
 

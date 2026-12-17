@@ -4,10 +4,11 @@ import {deltaS,wrapS,roadIndex} from './track.js';
 // only update the target. Apply small, bounded speed corrections instead
 // of moving a car back to the position in a late packet.
 export class TrafficMotion{
- constructor(){this.tracks=new Map();this.visible=[];}
- sample(cars,age=0){
-  const now=new Map();
-  for(const t of cars){
+ constructor(){this.tracks=new Map();this.spare=new Map();this.visible=[];}
+ sample(cars,age=0,limit=cars.length){
+  const now=this.spare;now.clear();this.visible.length=0;
+  for(let i=0;i<cars.length&&i<limit;i++){
+   const t=cars[i];
    const s=wrapS(t.distance+t.speed*age),x=t.x+(t.vx||0)*Math.min(.28,age);
    let p=this.tracks.get(t.id);
    const error=p?deltaS(s,p.distance):Infinity;
@@ -15,11 +16,11 @@ export class TrafficMotion{
     p={...t,distance:s,x,error:0,cross:0};
    }else{
     const pos=p.distance,lateral=p.x;
-    Object.assign(p,t,{distance:pos,x:lateral,error,cross:x-lateral});
+    Object.assign(p,t);p.distance=pos;p.x=lateral;p.error=error;p.cross=x-lateral;
    }
-   p.since=age;now.set(t.id,p);
+   p.since=age;now.set(t.id,p);this.visible.push(p);
   }
-  this.tracks=now;this.visible=[...now.values()];
+  this.spare=this.tracks;this.tracks=now;
  }
  step(dt){
   const blend=1-Math.exp(-6*dt);

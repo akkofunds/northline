@@ -1,3 +1,4 @@
+import {RGBELoader} from './assets/RGBELoader.js';
 import * as THREE from 'three';
 import {skyAt,lightLevels,skyDirection,TIME_MODES} from './daylight.js';
 
@@ -125,7 +126,28 @@ export function lighting(scene,renderer,light){
  // Environment map from the same sky (and skyline) for reflections.
  const envScene=new THREE.Scene(),envSky=new THREE.Mesh(new THREE.SphereGeometry(100,48,24),material);envScene.add(envSky);
  let envTarget=null;const pmrem=new THREE.PMREMGenerator(renderer);
- function bakeEnvironment(){const old=envTarget;envTarget=pmrem.fromScene(envScene,0,.1,1000);scene.environment=envTarget.texture;old?.dispose();}
+ let hdr=null,requested='',pending=null,physical=false,level=1;
+ function environment(){
+  scene.environment=hdr?.texture??envTarget?.texture;
+  scene.environmentIntensity=hdr?level:state.env;
+ }
+ // Keep the procedural sky visible. High presets light the paint and road
+ // from one local HDR panorama, replacing it only when the light changes.
+ function reflections(enable=physical){
+  physical=enable;
+  const sun=state.sun.elevation;
+  const id=!enable?'':sun<-6?'shanghai_bund':sun<10?'venice_sunset':'kloppenheim_06_puresky';
+  if(requested===id)return pending;
+  requested=id;hdr?.dispose();hdr=null;environment();
+  if(!id)return pending=null;
+  level=sun<-6?.11:sun<10?.48:.54;
+  return pending=new RGBELoader().loadAsync('./assets/'+id+'.hdr').then(texture=>{
+   try{
+    if(requested===id){hdr?.dispose();hdr=pmrem.fromEquirectangular(texture);hdr.texture.name=id;environment();}
+   }finally{texture.dispose();}
+  }).catch(e=>console.warn('Using the live sky for reflections',e));
+ }
+ function bakeEnvironment(){const old=envTarget;envTarget=pmrem.fromScene(envScene,0,.1,1000);environment();old?.dispose();}
 
  let mode='live',baked=null,lastBake=-1e9,lastSky=-1e9;const key={},sunV=[0,0,0],moonV=[0,0,0];
  // What the rest of the game reads: light levels (day, sun, lamps, stars,
@@ -157,14 +179,14 @@ export function lighting(scene,renderer,light){
   light.userData.dir=state.lightDir.clone();light.userData.base=light.intensity;
   if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi;}
   if(scene.fog){scene.fog.color.copy(k.fog);scene.userData.fogDensity=k.fogDensity;scene.fog.density=k.fogDensity*(scene.userData.fogScale||1);}
-  renderer.toneMappingExposure=k.exposure;scene.environmentIntensity=k.env;
+  renderer.toneMappingExposure=k.exposure;state.env=k.env;environment();if(physical)reflections();
   scene.userData.atmosphere={mode,sunDir:uniforms.sunDir.value.clone(),moonDir:uniforms.moonDir.value.clone(),horizon:k.horizon.clone(),glow:k.glow.clone(),windows:L.lamps,levels:L};
   // Bake the reflections again once the sky has moved on (or a minute has gone).
   const sig=[mode,Math.round(s.sun.elevation/.4),Math.round(s.sun.azimuth/1.5),Math.round(s.moon.elevation/1.5)].join();
   if(sig!==baked||now-lastBake>60000){baked=sig;lastBake=now;bakeEnvironment();}
  }
  return {
-  state,
+  state,reflections,
   setCity(enabled){uniforms.towers.value=enabled?1:0;baked=null;lastSky=-1e9;},
   setMode(next){mode=TIME_MODES.includes(next)?next:'live';lastSky=-1e9;baked=null;refresh(Date.now());},
   // The sky follows the clock about once a second.

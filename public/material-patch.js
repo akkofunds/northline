@@ -12,3 +12,12 @@ function install(material){
 export function patch(material,key,fn){let list=lists.get(material);if(!list){list=new Map();lists.set(material,list);}list.set(key,fn);return install(material);}
 export function unpatch(material,key){const list=lists.get(material);if(list&&list.delete(key))install(material);return material;}
 export const patched=(material,key)=>!!lists.get(material)?.has(key);
+
+// In the HDR render target, values above one in alpha identify illuminated
+// surfaces. Additive vehicle lights already accumulate alpha there.
+export function bloomSource(m){
+ return patch(m,'lit-sign',shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
+   '#include <opaque_fragment>\n gl_FragColor.a=2.0;');
+ });
+}

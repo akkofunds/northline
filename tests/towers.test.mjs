@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import {readModel} from './model-fixture.mjs';
+const towers=(await readModel(new URL('../public/assets/skyscrapers.glb',import.meta.url))).getRoot().listMeshes();
+const towerPart=(m,name)=>m.listPrimitives().find(p=>p.getMaterial().getName()===name);
 import test from 'node:test';
 import {TOWER_MODELS,fitTower,sinkCorePositions} from '../public/tower-fit.js';
 
 // The seven towers in the model file: per mesh the glass and core (body)
 // positions and the extras the converter wrote.
 function readTowers(){
- const buf=fs.readFileSync(new URL('../public/assets/skyscrapers.glb',import.meta.url));
- let off=12,json=null,bin=null;
- while(off<buf.readUInt32LE(8)){const len=buf.readUInt32LE(off),type=buf.readUInt32LE(off+4),chunk=buf.subarray(off+8,off+8+len);off+=8+len;if(type===0x4e4f534a)json=JSON.parse(chunk.toString('utf8'));else bin=chunk;}
- const positions=i=>{const a=json.accessors[i],v=json.bufferViews[a.bufferView];assert.equal(a.componentType,5126);assert.ok(!v.byteStride||v.byteStride===12);
-  const start=bin.byteOffset+(v.byteOffset||0)+(a.byteOffset||0);return new Float32Array(bin.buffer.slice(start,start+a.count*12));};
- return json.meshes.map(mesh=>{const part=name=>mesh.primitives.find(p=>json.materials[p.material].name===name);
-  return {name:mesh.name,extras:mesh.extras,glass:positions(part('glass').attributes.POSITION),body:positions(part('body').attributes.POSITION),roof:positions(part('roof').attributes.POSITION)};});
+ return towers.map(m=>{const positions=name=>towerPart(m,name).getAttribute('POSITION').getArray().slice();
+ return {name:m.getName(),extras:m.getExtras(),glass:positions('glass'),body:positions('body'),roof:positions('roof')};});
 }
 function hull(points){
  const pts=[...new Map(points.map(p=>[p.map(v=>v.toFixed(5)).join(),p])).values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -82,13 +79,9 @@ test('a tower fills its lot and keeps believable storeys', ()=>{
 });
 
 test('the glass, grown by each design\'s joint, closes the joints without overlapping', ()=>{
- const buf=fs.readFileSync(new URL('../public/assets/skyscrapers.glb',import.meta.url));
- let off=12,json=null,bin=null;
- while(off<buf.readUInt32LE(8)){const len=buf.readUInt32LE(off),type=buf.readUInt32LE(off+4),chunk=buf.subarray(off+8,off+8+len);off+=8+len;if(type===0x4e4f534a)json=JSON.parse(chunk.toString('utf8'));else bin=chunk;}
- const read=i=>{const a=json.accessors[i],v=json.bufferViews[a.bufferView],n={VEC2:2,VEC3:3,VEC4:4}[a.type],stride=v.byteStride||n*4,start=bin.byteOffset+(v.byteOffset||0)+(a.byteOffset||0),dv=new DataView(bin.buffer),out=[];
-  for(let k=0;k<a.count;k++){const row=[];for(let c=0;c<n;c++)row.push(dv.getFloat32(start+k*stride+c*4,true));out.push(row);}return out;};
- json.meshes.forEach((mesh,type)=>{
-  const g=mesh.primitives.find(p=>json.materials[p.material].name==='glass'),P=read(g.attributes.POSITION),N=read(g.attributes.NORMAL),pane=read(g.attributes._PANE);
+ towers.forEach((mesh,type)=>{
+  const g=towerPart(mesh,'glass'),read=name=>{const a=g.getAttribute(name);return Array.from({length:a.getCount()},(_,k)=>a.getElement(k,[]));};
+  const P=read('POSITION'),N=read('NORMAL'),pane=read('_PANE');
   // Each pane's extent along the facade (the tangent the shader grows it along) and up.
   const panes=new Map();P.forEach((p,k)=>{const key=pane[k][2]+':'+pane[k][3];if(!panes.has(key))panes.set(key,[]);panes.get(key).push(k);});
   const rec=[...panes.values()].map(ks=>{const n=N[ks[0]],t=ks.map(k=>P[k][0]*-n[2]+P[k][2]*n[0]),y=ks.map(k=>P[k][1]);

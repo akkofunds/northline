@@ -1,3 +1,4 @@
+import {contactShadows} from './contact-shadow.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {rallyRoadPaint,pickupPaint,pickupPaintTest} from './traffic-paint.js';
@@ -88,11 +89,16 @@ export class TrafficRenderer {
   this.scene=scene;this.capacity=capacity;this.palette=PALETTE.map(c=>new THREE.Color(c));this.frustum=new THREE.Frustum();this.viewProj=new THREE.Matrix4();this.sphere=new THREE.Sphere(new THREE.Vector3(),5);
   this.models=[];this.meshes=[];this.lampMeshes=[];this.ready=false;this.bmwReady=false;this.low=false;this.range=1100;this.lamps=1;this.night=1;this.poolLevel=1;this.states=new Map();this.clock=0;
   this.matrix=new THREE.Matrix4();this.hub=new THREE.Matrix4();this.turn=new THREE.Matrix4();this.spin=new THREE.Matrix4();this.white=new THREE.Color(1,1,1);this.eye=new THREE.Vector3();this.custom=new Map();
+  this.shadows=contactShadows(scene,capacity);
+  this.bands=Array.from({length:6},()=>[[],[],[],[],[],[],[]]);
+  this.free=Array.from({length:capacity*2},()=>this.newState());
   this.bakedMaterial=streetLitVehicle(bakedMaterial());
   // Every plate in the traffic comes from one atlas (plates.js); the far
   // baked sets have plain ones.
   this.plates=new PlateAtlas();this.plainPlate=new THREE.MeshStandardMaterial({name:'Plain plate',color:'#e4e4de',roughness:.5,metalness:0});
   this.glow=lampGlow(capacity*8);this.pools=lightPools(capacity);scene.add(this.glow,this.pools);
+  this.lightEffects=[this.glow,this.pools];
+  for(const m of this.lightEffects)m.userData.buffers=Object.values(m.geometry.attributes).filter(a=>a.isInstancedBufferAttribute);
  }
  instanced(geometry,material,{shadows=false,colors=false,plate=false}={}){
   if(geometry.attributes.aInstRoad)geometry=geometry.clone();
@@ -237,7 +243,16 @@ export class TrafficRenderer {
   st.matrix.set(rx,ux,-fx,P.x,ry,uy,-fy,P.y,rz,uz,-fz,P.z,0,0,0,1);
   shading(t.distance,t.x,SHADE);st.road.set(SHADE.x,SHADE.s,0,SHADE.mode);st.fwd.set(fx,fy,fz);st.pos.set(P.x,P.y,P.z);
  }
- state(id){let st=this.states.get(id);if(!st){st={pitch:0,roll:0,yaw:0,spin:Math.random()*6,steer:0,vx:0,seen:0,signal:0,signalStart:0,plate:0,matrix:new THREE.Matrix4(),road:new THREE.Vector4(),fwd:new THREE.Vector3(),pos:new THREE.Vector3(),t:null};this.states.set(id,st);}return st;}
+ newState(){return {matrix:new THREE.Matrix4(),road:new THREE.Vector4(),fwd:new THREE.Vector3(),pos:new THREE.Vector3()};}
+ state(id){
+  let st=this.states.get(id);
+  if(!st){
+   st=this.free.pop()??this.newState();
+   st.spin=Math.random()*6;st.pitch=st.roll=st.yaw=st.steer=st.vx=st.seen=st.signal=st.signalStart=st.plate=0;
+   this.states.set(id,st);
+  }
+  return st;
+ }
  // Other players' cars wear the paint they chose in the garage ('#rrggbb').
  paintOf(t){if(!t.paint)return this.palette[t.color||0];let c=this.custom.get(t.paint);
   if(!c){if(this.custom.size>=64)this.custom.clear();c=new THREE.Color(t.paint);this.custom.set(t.paint,c);}return c;}
@@ -290,34 +305,44 @@ export class TrafficRenderer {
  update(list,dt,camera,fogDensity=0){
   if(!this.ready)return;this.clock+=dt;camera.updateMatrixWorld();camera.getWorldPosition(this.eye);
   this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.models.map(()=>[[],[],[],[]]);
+  const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.bands;
+  for(const bands of lists)for(const group of bands)group.length=0;
+  this.shadows.reset();
   this.glow.geometry.instanceCount=0;this.pools.geometry.instanceCount=0;
   for(const t of list){
    let kind=t.kind|0;if((kind===KIND.aventador||kind===KIND.p1)&&!this.models[kind])kind=KIND.bmw;if(kind===KIND.bmw&&!this.bmwReady)kind=KIND.hatch;if(!this.models[kind])continue;
    const st=this.state(t.id);st.t=t;st.seen=this.clock;this.place(t,st,dt);
    // The indicator flashes from the moment it comes on.
    const signal=Math.sign(t.signal||0);if(signal!==st.signal){st.signal=signal;st.signalStart=this.clock;}
-   const d=st.pos.distanceTo(this.eye);if(d>this.range)continue;
+   const d=st.pos.distanceToSquared(this.eye);if(d>this.range*this.range)continue;
    this.sphere.center.copy(st.pos);this.sphere.center.y+=1.2;this.sphere.radius=(kind===KIND.semi?8.6:3.4);
    const visible=this.frustum.intersectsSphere(this.sphere);
    // Lamps and their light on the road show even when the body is off screen.
    if(!t.parked)this.lampsFor(st,this.models[kind].lamps);
    if(!visible)continue;
    st.plate=this.plates.slotFor(t);
-   lists[kind][d<near?0:d<mid?1:d<far?2:3].push(st);
+   if(this.low)this.shadows.add(kind,B,st.yaw,P);
+   const level=d<near*near?0:d<mid*mid?1:d<far*far?2:3;
+   // Even on Low, keep other players' textured paint and plates close up.
+   const full=this.low&&t.player&&d<45*45;
+   lists[kind][full?6:level].push(st);
+   if(level<2&&!t.parked){lists[kind][4].push(st);if(signal)lists[kind][5].push(st);}
   }
-  for(const [id,st] of this.states)if(this.clock-st.seen>2)this.states.delete(id);
+  this.shadows.finish();
+  for(const [id,st] of this.states)if(this.clock-st.seen>2){st.t=null;this.free.push(st);this.states.delete(id);}
   for(const mesh of this.meshes)mesh.count=0;for(const mesh of this.lampMeshes)mesh.count=0;
-  this.models.forEach((model,m)=>{
-   if(!model)return;
+  for(let m=0;m<this.models.length;m++){
+   const model=this.models[m];if(!model)continue;
    for(let level=0;level<4;level++){const l=lists[m][level];if(l.length)for(const entry of model.sets[lod.sets[m][level]])this.write(entry,l);}
    // The lamps themselves up to the textured range; beyond it, their glow.
-   const near=lists[m][0].concat(lists[m][1]).filter(st=>!st.t.parked),lamps=model.lamps;
-   if(near.length){if(lamps.steady)this.writeLamps(lamps.steady,near);const indicating=near.filter(st=>st.signal!==0);if(lamps.signal&&indicating.length)this.writeLamps(lamps.signal,indicating);}
-  });
+   if(lists[m][6].length)for(const entry of model.sets.full)this.write(entry,lists[m][6]);
+   const near=lists[m][4],indicating=lists[m][5],lamps=model.lamps;
+   if(lamps.steady&&near.length)this.writeLamps(lamps.steady,near);
+   if(lamps.signal&&indicating.length)this.writeLamps(lamps.signal,indicating);
+  }
   lampUniforms.lampClock.value=this.clock;lampUniforms.lampNight.value=this.night;lampUniforms.lampFog.value=fogDensity;
   // Empty instanced meshes are skipped entirely instead of issuing empty draws.
   for(const mesh of this.meshes)mesh.visible=mesh.count>0;for(const mesh of this.lampMeshes)mesh.visible=mesh.count>0;
-  for(const mesh of [this.glow,this.pools]){const g=mesh.geometry;for(const a of Object.values(g.attributes))if(a.isInstancedBufferAttribute)a.needsUpdate=true;const strength=this.lamps*(mesh===this.pools?this.poolLevel:1);mesh.visible=g.instanceCount>0&&strength>.005;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=strength;}
+  for(const mesh of this.lightEffects){const g=mesh.geometry;for(const a of mesh.userData.buffers)a.needsUpdate=true;const strength=this.lamps*(mesh===this.pools?this.poolLevel:1);mesh.visible=g.instanceCount>0&&strength>.005;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=strength;}
  }
 }

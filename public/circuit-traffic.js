@@ -277,13 +277,21 @@ export function roughPosition(distance,x,out){if(inCity(distance))return deckPoi
 // The vehicles around a viewer (global distance and offset, on any road),
 // nearest first with the ones ahead counted closer, as light copies; z is
 // how far behind the viewer each one is (negative ahead).
-const F={},P={},picks=[];
-export function nearbyTraffic(fleet,distance,count=TRAFFIC_CONFIG.render,x=0,range=TRAFFIC_CONFIG.renderRange){
+const F={},P={},picks=[],ranked=[],byRank=(a,b)=>a.rank-b.rank;
+// Only the local renderer borrows records. Network callers get independent snapshots.
+export function trafficView(capacity){return {cars:[],pool:Array.from({length:capacity},()=>({}))};}
+export function nearbyTraffic(fleet,distance,count=TRAFFIC_CONFIG.render,x=0,range=TRAFFIC_CONFIG.renderRange,view=null){
+ ranked.length=0;
  frame(distance,F);const ch=Math.cos(F.h),sh=Math.sin(F.h),vx=F.x+ch*x,vz=F.z+sh*x,r2=range*range;let n=0;
  for(const t of fleet){roughPosition(t.distance,t.x,P);const dx=P.x-vx,dz=P.z-vz,dy=(P.y-F.y)*2,d2=dx*dx+dz*dz+dy*dy;if(d2>r2)continue;
-  const ahead=dx*sh-dz*ch,rank=Math.sqrt(d2)*(ahead>0?.55:1);let pick=picks[n];if(!pick)pick=picks[n]={t:null,rank:0,z:0};pick.t=t;pick.rank=rank;pick.z=-ahead;n++;}
- const list=picks.slice(0,n).sort((a,b)=>a.rank-b.rank),out=[];
+  const ahead=dx*sh-dz*ch,rank=Math.sqrt(d2)*(ahead>0?.55:1);let pick=picks[n];if(!pick)pick=picks[n]={t:null,rank:0,z:0};pick.t=t;pick.rank=rank;ranked.push(pick);n++;}
+ const list=ranked.sort(byRank),out=view?view.cars:[];out.length=0;
  // Picked by the nearest sample; placed exactly.
- for(let i=0;i<Math.min(count,n);i++){const t=list[i].t;deckPoint(t.distance,t.x,0,P);const z=-((P.x-vx)*sh-(P.z-vz)*ch);out.push({id:t.id,kind:t.kind,length:t.length,lane:t.lane,x:t.x,vx:t.vx||0,signal:t.signal||0,distance:t.distance,speed:t.speed,color:t.color,braking:t.braking,cruise:t.cruise,acceleration:t.acceleration||0,gap:t.gap,z});}
+ for(let i=0;i<Math.min(count,n);i++){
+  const t=list[i].t,d=view?.pool[i]??{};deckPoint(t.distance,t.x,0,P);
+  d.z=-((P.x-vx)*sh-(P.z-vz)*ch);d.id=t.id;d.kind=t.kind;d.length=t.length;d.lane=t.lane;
+  d.x=t.x;d.vx=t.vx||0;d.signal=t.signal||0;d.distance=t.distance;d.speed=t.speed;d.color=t.color;
+  d.braking=t.braking;d.cruise=t.cruise;d.acceleration=t.acceleration||0;d.gap=t.gap;out.push(d);
+ }
  return out;
 }

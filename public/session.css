@@ -79,10 +79,6 @@ body.ready #loader{opacity:0;pointer-events:none;visibility:hidden}
 @media(prefers-reduced-motion:reduce){.session-photo{animation:none}}
 
 
-/* Open directly in Drive setup. A small still of the selected car
-   covers the empty turntable only while the 3D model is being decoded. */
-#world:after{content:"";position:absolute;inset:0;background:var(--poster,none) center/cover no-repeat;pointer-events:none;opacity:0;transition:opacity .35s}
-body.opening #world:after{opacity:1}
 #start[data-progress]{
  position:relative;overflow:hidden;color:#fff;background:#182030e6;
  box-shadow:inset 0 0 0 1px #acbfd62b;letter-spacing:.035em

@@ -1,3 +1,4 @@
+import {bloomSource} from './material-patch.js';
 import * as THREE from 'three';
 import {ROAD,ROADS,BRIDGE,TUNNELS,JUNCTIONS,basis,deckPoint,frame,auxWidth,isCovered} from './track.js';
 
@@ -44,6 +45,7 @@ export function expressway(scene){
  const cube=new THREE.BoxGeometry(),panel=new THREE.PlaneGeometry(),tube=new THREE.CylinderGeometry(.5,.5,1,8);
  const surfaces=new Map();
  function register(key,geometry,mat,range=440,power){
+  if(power||key==='light')bloomSource(mat);
   surfaces.set(key,{geometry,mat,range,power,count:0,cells:new Map()});
  }
  function print(key,map,power,range=480,geometry=panel,cut=0){
