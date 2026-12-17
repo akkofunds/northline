@@ -92,7 +92,7 @@ for(const r of [3.45,3.53]){
 
 const modes={
  hesi:['No Hesi','Merge onto the Tokyo expressway. Chain close passes through traffic or challenge a rival at speed.'],
- racing:['Racing','Climb the ridge, attack the esses and sprint past the pits. One timed lap solo or with friends.']
+ racing:['Racing','Attack the wooded esses and sprint past the pits. One timed lap solo or with friends.']
 };
 function selectMode(id){
  if(!MODES.includes(id))return;
@@ -367,7 +367,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
  motionRig.reset();orbit.yaw=0;orbit.pitch=CHASE.pitch;orbit.distance=CHASE.distance;started=true;paused=false;editing=false;score=0;combo=1;comboTimer=0;invincible=0;travelled=0;passStates.clear();chaseInit=false;
  cam=Number($('view').value);document.body.classList.add('playing');$('pause-panel').hidden=true;$('start').textContent='Drive';Object.keys(keys).forEach(k=>keys[k]=false);
  if(mode==='racing'){
-  lap=new LapSession(convoy,$('race-hud'));
+  lap=new LapSession(convoy,$('race-hud'),toggleRace);
   if(convoy.code)notice('Press T when ready',3);
   $('race-start').hidden=!convoy.code;
   $('restart').hidden=!!convoy.code;
@@ -382,7 +382,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
    screen.progress(94,'Rendering the first view','Uploading textures');await screen.paint();
    for(let i=0;i<2;i++){
     update(.001,performance.now()/1000);city?.skyline.renderProbe(renderer,scene,camera.position);
-    post.render(.016);await screen.paint();
+    post.render(.016,blurStrength>0);await screen.paint();
    }
    last=performance.now();accumulator=0;$('start').disabled=false;screen.finish();
   }catch(error){console.error(error);convoy.leave();screen.fail('Could not prepare graphics');}
@@ -398,7 +398,7 @@ function recover(){
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  // On a ramp, its lane; in the parking area's lot, where it is.
  const r=roadAt(car.s);if(courseScene)courseScene.course.recover(car);else if(inCity(car.s))recoverStreet(car);else if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,flick:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideArmed:false,slideTime:0,slideDemand:0,flick:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 function raceOthers(){const list=[];for(const [id,p] of convoy.players){const pose=remotePoses.get(id);list.push(pose?{...p,distance:pose.distance,x:pose.x}:p);}return list;}
 function resetGrid(){
@@ -495,6 +495,23 @@ $('plate-text').oninput=()=>{const field=$('plate-text'),text=cleanPlate(field.v
 $('plate-text').onblur=showGarage;$('plate-style').onchange=()=>setGarage({plateStyle:$('plate-style').value});
 // The plates are drawn in Barlow: draw them again once it has loaded.
 showGarage();document.fonts?.load('600 40px Barlow').then(()=>{showGarage();for(const r of Object.values(rides))if(r.applyGarage)r.garage=r.applyGarage(r.garage,true);traffic.plates.draw();}).catch(()=>{});
+let blurStrength=matchMedia('(prefers-reduced-motion: reduce)').matches?0:.65;
+function setBlur(value){
+ blurStrength=clamp(value,0,100)/100;
+ for(const id of ['blur','pause-blur']){
+  $(id).value=Math.round(blurStrength*100);
+  $(id+'-label').textContent=blurStrength?$(id).value+'%':'Off';
+ }
+}
+try{
+ const saved=localStorage.getItem('northline-blur');
+ if(saved!==null&&Number.isFinite(+saved))blurStrength=+saved/100;
+}catch{}
+setBlur(blurStrength*100);
+for(const id of ['blur','pause-blur'])$(id).oninput=()=>{
+ setBlur(Number($(id).value));
+ try{localStorage.setItem('northline-blur',$(id).value);}catch{}
+};
 $('fov').oninput=()=>{$('fov-label').textContent=$('fov').value+'°';};$('motion').oninput=()=>{$('motion-label').textContent=$('motion').value+'%';};$('view').onchange=()=>cam=Number($('view').value);
 $('quick-join').onclick=()=>{if(modelReady&&trafficReady)convoy.joinServer('',$('driver-name').value);};
 $('refresh-servers').onclick=refreshServers;
@@ -780,8 +797,7 @@ function updateCamera(dt,time){
   const shake=courseScene?0:Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
 
  }
- // The edges streak with speed outside (not in the cockpit), with the camera motion setting.
- post.speedBlur(cam===0?0:clamp((speed-22)/45,0,1)*Math.min(1,motion*2));
+ post.speedBlur(speed,car.r,dt,paused||lap?.lock||orbit.dragging?0:blurStrength,cam);
  if(invincible>1.2){camera.position.x+=Math.sin(time*71)*.03*motion;camera.position.y+=Math.cos(time*67)*.015*motion;}
  motionRig.apply(camera,player.matrix,cam,dt);
  // Switch the windshield and cabin with the actual eye position. On
@@ -825,7 +841,14 @@ function update(dt,time){
  if(live){
   recoveryGrace=Math.max(0,recoveryGrace-dt);invincible=Math.max(0,invincible-dt);
   if(lap?.update(dt,car)==='grid')resetGrid();
-  if(lap?.lock){input.throttle=0;input.brake=1;input.reverse=false;}
+  if(lap?.lock){
+   input.throttle=0;input.brake=1;input.reverse=input.handbrake=input.nitro=false;
+   // Stop transmitting motion, smoke and boost once our time is recorded.
+   if(lap.me?.finish||lap.me?.retired||lap.data?.closed){
+    Object.assign(car,{speed:0,u:0,v:0,r:0,ax:0,ay:0,rpm:car.spec.idle,throttle:0,drift:0,spinSpeed:0,
+     wheelSpin:0,tyreSlide:0,nitroActive:false,nitroPower:0,shift:0,boost:0,electric:0});
+   }
+  }
   const contacts=lap?.lock?(keepPose(before,car),[]):physics(dt,input);updateTraffic(dt);contacts.push(...contactsWithTraffic());
   if(run.step(dt,contacts))crash();
   if(!paused&&input.throttle&&Math.abs(car.u)<2.5&&contacts.length){stuckTime+=dt;if(stuckTime>1.5)recover();}else stuckTime=Math.max(0,stuckTime-dt);
@@ -838,11 +861,12 @@ function update(dt,time){
  placeCar(drawnPose(live));
  traffic.update(drawables(),dt,camera,scene.fog.density);
  if(car!==afterfire.car||!live||paused||lap?.lock)afterfire.reset(car);
- plume.update(ride.id,afterfire.packet,dt);
+ plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive);
  for(const [id,pose] of remotePoses){
   const p=convoy.players.get(id),st=traffic.states.get('p'+id);
-  if(st&&p?.flash&&st.pos.distanceTo(camera.position)<100)pose.plume??=exhaust(scene);
-  pose.plume?.update(p?.car,p?.flash||0,dt,st?.matrix);
+  const burning=st&&(p?.flash||p?.nitro)&&st.pos.distanceToSquared(camera.position)<10000;
+  if(burning)pose.plume??=exhaust(scene);
+  pose.plume?.update(p?.car,burning?p.flash||0:0,dt,st?.matrix,burning&&p.nitro);
   if(st&&p){
    const near=st.pos.distanceToSquared(camera.position)<(quality.lowCar?38:76)**2;
    if(near&&p.slide>.12)pose.smoke??=tyreSmoke(scene);
@@ -906,7 +930,11 @@ function hud(){
  if(live||Number.isFinite(st.hour)){const hh=Math.floor(minutes/60),h=hh%12||12;hudText('dash-clock',`${h}:${String(minutes%60).padStart(2,'0')} ${hh<12?'AM':'PM'}`);}
 }
 function frameLoop(now){
- requestAnimationFrame(frameLoop);if(launching){last=now;return;}const raw=Math.max(.001,(now-last)/1000),dt=Math.min(raw,.05);last=now;fps=THREE.MathUtils.damp(fps,1/Math.max(raw,.001),2,dt);
+ requestAnimationFrame(frameLoop);if(launching){last=now;return;}
+ // A 20 FPS display can alternate 33 and 67 ms frames. Keep both in
+ // simulation time, while bounding catch-up after a stall to 20 steps.
+ const raw=Math.max(.001,(now-last)/1000),dt=Math.min(raw,.08);
+ last=now;fps=THREE.MathUtils.damp(fps,1/raw,2,dt);
  if(quality.dynamic&&!quality.post&&started&&!paused&&dynamicResolution.update(raw))renderer.setPixelRatio(pixelRatio());
  update(dt,now/1000);city?.skyline.renderProbe(renderer,scene,camera.position);post.render(dt);
  if(frameCount%30===0){const d=renderer.domElement.dataset,info=renderer.info.render;Object.assign(d,{trafficCount:visible.length,drawCalls:info.calls,triangles:info.triangles,renderRatio:renderer.getPixelRatio(),speed:car.u.toFixed(2),distance:car.s.toFixed(1),x:car.x.toFixed(2),quality:qualityName,peers:convoy.players.size,trafficModels:[...new Set(visible.map(t=>t.kind))].join(','),brakingCars:visible.filter(t=>t.braking).length});}

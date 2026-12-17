@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRelay} from '../relay.mjs';
-import {gridStart} from '../public/course.js';
+import {gp,gridStart} from '../public/course.js';
 import {TrafficMotion} from '../public/traffic-motion.js';
-import {deltaS,ROAD,wrapS} from '../public/track.js';
+import {CITY,deltaS,ROAD,wrapS} from '../public/track.js';
 
 // Deliberately make a fresh handler for each call and serialize cache values.
 // A function instance cannot rely on seeing its previous request in memory.
@@ -101,4 +101,29 @@ test('display motion advances through missed updates, a loop seam and late sampl
  }
  motion.sample([]);
  assert.equal(motion.step(1/60).length,0);
+});
+
+test('two drivers finish through dropped polls and start another round in the same room',async()=>{
+ const {state,call,advance}=setup();
+ const a=await call('join',{mode:'gp'}),b=await call('join',{mode:'gp'});
+ const sample=(p,s)=>{
+  const point=gp.sample(s);
+  return state(p,{ready:1,sentAt:100+s*20,x:point.x,distance:CITY-point.z,speed:50});
+ };
+ await state(b,{ready:1});await state(a,{ready:1});advance(4500);
+ let heat;
+ for(let s=0;s<=6600;s+=25){
+  if(s>3900&&s<4250){advance(500);continue;}
+  await sample(b,s-50);
+  if(s<6400||s>6550)heat=(await sample(a,s)).heat;
+  advance(500);
+ }
+ assert.ok(heat.closed);
+ const [first,second]=heat.rows;
+ assert.equal(first.id,a.id);assert.equal(second.id,b.id);
+ assert.ok(Math.abs(first.finish-(.5+gp.length/50))<.001);
+ assert.ok(Math.abs(second.finish-first.finish-1)<.001);
+ assert.deepEqual((await state(b,{ready:2})).heat.rows.map(r=>r.finish),[first.finish,second.finish]);
+ const next=(await state(a,{ready:2})).heat;
+ assert.equal(next.round,2);assert.equal(next.elapsed,-4);
 });

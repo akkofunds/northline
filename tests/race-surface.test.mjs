@@ -6,7 +6,7 @@ import {CITY,setSurface,basis,deckPoint,surfaceSlope} from '../public/track.js';
 const deg=180/Math.PI;
 {
  const name=track.lines[0].name;
- test(name+' keeps the chassis on the bank over a full lap and across the start seam',t=>{
+ test(name+' keeps the chassis level over a full lap and across the start seam',t=>{
   setSurface(track.height,track.slope);
   t.after(()=>setSurface());
   for(const offset of [-3.5,0,3.5]){

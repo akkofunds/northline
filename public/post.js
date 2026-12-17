@@ -6,16 +6,34 @@ import {GTAOPass} from './assets/jsm/postprocessing/GTAOPass.js';
 import {OutputPass} from './assets/jsm/postprocessing/OutputPass.js';
 import {ShaderPass} from './assets/jsm/postprocessing/ShaderPass.js';
 
-// Speed blur: the edges of the frame streak toward the point the road runs
-// to (centre, in uv), more the further out and the faster the car goes; the
-// middle, where the car and the road ahead are, stays sharp.
+import {MotionExposure} from './performance.js';
+
+// A short, symmetric shutter sweep. Perspective motion grows toward
+// the road edges, with a sideways component when the car rotates.
+// The HUD is rendered separately in HTML. No previous-frame ghosting.
 const SPEED_BLUR={
- uniforms:{tDiffuse:{value:null},amount:{value:0},centre:{value:new THREE.Vector2(.5,.56)},aspect:{value:16/9}},
+ uniforms:{tDiffuse:{value:null},forward:{value:0},turn:{value:0},aspect:{value:16/9},view:{value:2}},
  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform sampler2D tDiffuse;uniform float amount,aspect;uniform vec2 centre;varying vec2 vUv;
+ fragmentShader:`uniform sampler2D tDiffuse;uniform float forward,turn,aspect,view;varying vec2 vUv;
   void main(){
-   vec2 d=vUv-centre;float edge=smoothstep(.2,.8,length(d*vec2(aspect,1.)))*amount;vec4 c=texture2D(tDiffuse,vUv);
-   if(edge>.002){vec2 step=d*edge*.018;for(int i=1;i<8;i++)c+=texture2D(tDiffuse,vUv-step*float(i));c/=8.;}
+   vec4 c=texture2D(tDiffuse,vUv);
+   vec2 d=vUv-vec2(.5,.56);
+   float edge=smoothstep(.13,.74,length(d*vec2(min(2.,aspect),1.)));
+   // Keep the chase car, bonnet and dashboard inside the sharp zone.
+   vec2 car=(vUv-vec2(.5,.32))*vec2(aspect,.93);
+   if(view>1.5)edge*=smoothstep(.24,.44,length(car));
+   else {
+    edge*=smoothstep(.30,.49,vUv.y);
+    if(view<.5)edge*=1.-smoothstep(.29,.47,abs(d.x));
+   }
+   vec2 span=edge*(d*forward*.031-vec2(.012*turn/aspect,0.));
+   if(dot(span,span)>.00000015){
+    for(int i=1;i<=PAIRS;i++){
+     vec2 offset=span*(float(i)/float(PAIRS));
+     c+=texture2D(tDiffuse,vUv+offset)+texture2D(tDiffuse,vUv-offset);
+    }
+    c/=float(2*PAIRS+1);
+   }
    gl_FragColor=c;
   }`
 };
@@ -25,11 +43,16 @@ const SPEED_BLUR={
 // everything brighter than white (lamps, headlights, tail lights, windows),
 // the speed blur and the tone-mapping output pass.
 export class Post {
- constructor(renderer,scene,camera){this.renderer=renderer;this.scene=scene;this.camera=camera;this.composer=null;this.key='';this.size=new THREE.Vector2();}
+ constructor(renderer,scene,camera){this.renderer=renderer;this.scene=scene;this.camera=camera;this.composer=null;this.key='';this.size=new THREE.Vector2();this.exposure=new MotionExposure();}
  configure(q){
   const key=[q.post,q.msaa,q.bloom,q.ao].join();if(key===this.key)return;this.key=key;
-  this.composer?.dispose?.();this.composer=null;this.bloom=null;this.ao=null;this.blur=null;
-  if(!q.post)return;
+  for(const pass of this.composer?.passes||[])pass.dispose?.();
+  if(!this.composer)this.blur?.dispose();
+  this.frame?.dispose();this.frame=null;
+  this.composer?.dispose();this.composer=null;this.bloom=null;this.ao=null;
+  this.blur=new ShaderPass({...SPEED_BLUR,defines:{PAIRS:q.post?4:2}});
+  this.blur.enabled=false;
+  if(!q.post){this.blur.renderToScreen=true;return;}
   this.renderer.getSize(this.size);const ratio=this.renderer.getPixelRatio(),w=Math.round(this.size.x*ratio),h=Math.round(this.size.y*ratio);
   const target=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:q.msaa||0});
   const composer=new EffectComposer(this.renderer,target);composer.setPixelRatio(ratio);composer.setSize(this.size.x,this.size.y);
@@ -41,12 +64,37 @@ export class Post {
    // (at 8, above every lamp, so lamps keep their glow and glints stay small).
    const high=bloom.materialHighPassFilter;high.fragmentShader=high.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );','vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\ttexel.rgb = ( any( isnan( texel.rgb ) ) || any( isinf( texel.rgb ) ) ) ? vec3( 0.0 ) : min( texel.rgb, vec3( 8.0 ) );');high.needsUpdate=true;
    composer.addPass(bloom);this.bloom=bloom;}
-  const blur=new ShaderPass(SPEED_BLUR);blur.enabled=false;composer.addPass(blur);this.blur=blur;
+  composer.addPass(this.blur);
   composer.addPass(new OutputPass());
   this.composer=composer;
  }
  setSize(width,height){if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(width,height);}}
- // How much the edges streak (0 to 1); off (no cost) when still.
- speedBlur(amount){const b=this.blur;if(!b)return;b.enabled=amount>.01;b.uniforms.amount.value=amount;b.uniforms.aspect.value=this.size.x/Math.max(1,this.size.y);}
- render(dt){if(this.composer)this.composer.render(dt);else this.renderer.render(this.scene,this.camera);}
+ speedBlur(speed,yaw=0,dt=.016,strength=0,view=2){
+  const b=this.blur;
+  b.enabled=this.exposure.update(speed,yaw,dt,strength);
+  b.uniforms.forward.value=this.exposure.forward;b.uniforms.turn.value=this.exposure.turn;
+  b.uniforms.aspect.value=this.camera.aspect;b.uniforms.view.value=view;
+ }
+ render(dt,warm=false){
+  const renderer=this.renderer;
+  if(this.composer){
+   const enabled=this.blur.enabled;
+   if(warm)this.blur.enabled=true;
+   this.composer.render(dt);
+   this.blur.enabled=enabled;
+   return;
+  }
+  renderer.render(this.scene,this.camera);
+  if(!this.blur.enabled&&!warm)return;
+  // Low only needs one byte-per-channel copy at the current dynamic
+  // resolution. The framebuffer is already tone mapped and display encoded.
+  const {x:w,y:h}=renderer.getDrawingBufferSize(this.size);
+  if(this.frame?.image.width!==w||this.frame.image.height!==h){
+   this.frame?.dispose();
+   this.frame=new THREE.FramebufferTexture(w,h);
+   this.frame.magFilter=this.frame.minFilter=THREE.LinearFilter;
+  }
+  renderer.copyFramebufferToTexture(this.frame);
+  this.blur.render(renderer,null,{texture:this.frame});
+ }
 }

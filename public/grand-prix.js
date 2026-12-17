@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {forest} from './gp-forest.js';
 import {gp} from './course.js';
-import {hill,gpBox,GP_EDGE,GP_WALL,ridgeTunnel} from './gp-path.js';
+import {gpBox,GP_EDGE,GP_WALL,ridgeTunnel} from './gp-path.js';
 
 const ice=0xf4f7f9,red=0xeb3829,blue=0x1254ad,steel=0x687382,black=0x161d29;
 function canvasMap(w,h,draw){
@@ -120,15 +120,11 @@ export async function buildGP(scene){
   const next=line(s+step);
   const underBridge=[807,2280,4790,6170].some(d=>Math.abs(s-d)<3.25);
   const shade=tunnel?(i%3?0x929bb0:0x828b9d):underBridge?0xb6bed1:ice;
-  // Shorter diagonals keep the asphalt beneath the tyres where the
-  // bank twists on an incline. Retain one continuous texture across it.
-  for(let j=0;j<4;j++){
-   const l=(j-2)*GP_EDGE/2,r=(j-1)*GP_EDGE/2;
-   strip(asphalt,pos(a,l,0),pos(a,r,0),pos(b,l,0),pos(b,r,0),shade,(j+1)/4,step/16,s/16,j/4);
-   const wear=ribbons.get(asphalt).wear;
-   wear.push(.5+(l-here)/26,s/17,.5+(r-here)/26,s/17,
-    .5+(l-next)/26,(s+step)/17,.5+(r-next)/26,(s+step)/17);
-  }
+  // A flat cross section only needs one asphalt quad per segment.
+  road(-GP_EDGE,0,GP_EDGE,0,shade,asphalt,1,step/16,s/16);
+  const wear=ribbons.get(asphalt).wear;
+  for(const r of [-GP_EDGE,GP_EDGE])wear.push(.5+(r-here)/26,s/17);
+  for(const r of [-GP_EDGE,GP_EDGE])wear.push(.5+(r-next)/26,(s+step)/17);
   for(const n of [-1,1]){
    road(n*8.37,.018,n*8.58,.018,ice);
    if(!straight&&i%2===0)road(n*11.06,.056,n*11.25,.056,ice);
@@ -169,7 +165,7 @@ export async function buildGP(scene){
  const heights=land.attributes.position,colors=[];
  for(let i=0;i<heights.count;i++){
   const x=heights.getX(i),z=heights.getZ(i)-450,d=Math.hypot(x,z+470);
-  const far=Math.max(0,d-1200),h=hill(x,z)-3+far*(.13+.057*Math.sin(x*.005+z*.003)+.023*Math.cos(z*.012)+random()*.012);
+  const far=Math.max(0,d-1200),h=-3+far*(.13+.057*Math.sin(x*.005+z*.003)+.023*Math.cos(z*.012)+random()*.012);
   heights.setXYZ(i,x,h,z);tint.set(h>165?0x728da6:h>70?0x466778:far>0?0x395d49:0x708946).multiplyScalar(.86+random()*.14);colors.push(tint.r,tint.g,tint.b);
  }
  land.setAttribute('color',new T.Float32BufferAttribute(colors,3));land.computeVertexNormals();
@@ -286,10 +282,10 @@ export async function buildGP(scene){
    face(p,side*14.18,1.9,3.6,1.45,sign(side<0?'❯❯':'❮❮','#c6291a'),side<0?-.28:Math.PI+.28);
   }
  }
- // Ridge lookout and beacon, visible over the trees on the climb.
+ // Ridge lookout and beacon, visible over the trees along the back straight.
  // Each tier has a wraparound balcony and wide, tapering eaves.
  const tower=gp.section(3065);
- const [tx,,tz]=pos(tower,73,0),base=hill(tx,tz)-3;
+ const [tx,,tz]=pos(tower,73,0),base=-3;
  for(let i=0;i<5;i++){
   const y=base+i*7.8,w=22-i*2;
   instance(plain,cube,tx,y+3.3,tz,w,6.6,w,0,i?0xd6c8a6:0x61493b);
