@@ -48,15 +48,15 @@ test('two drivers must ready, complete the circuit, finish in order and vote for
  assert.equal(tick(0).elapsed,null);
  b.ready=1;assert.equal(tick(1).elapsed,-4);
  let r;
- for(let i=0;i<=1700;i++){
+ for(let i=0;i*4<2*lapLength+30;i++){
   move(a,i*4-9);move(b,i*4-14);r=tick(5+i/10);
   if(r.closed)break;
  }
- assert.ok(r.closed);assert.ok(r.rows[0].finish>48);
+ assert.ok(r.closed);assert.ok(r.rows[0].finish>800);
  assert.ok(r.rows[0].finish<r.rows[1].finish);
- Object.assign(a,gridStart('gp',0),{ready:2});assert.ok(tick(180).closed);
+ Object.assign(a,gridStart('gp',0),{ready:2});assert.equal(tick(830).rematch,1);
  Object.assign(b,gridStart('gp',1),{ready:2});
- r=tick(181);assert.equal(r.round,2);assert.equal(r.elapsed,-4);
+ r=tick(831);assert.equal(r.round,2);assert.equal(r.elapsed,-4);
 });
 test('a reverse stripe crossing or a jump to the finish cannot win',()=>{
  const heat=new Heat(),a=player('a',0);heat.update(0,[a]);

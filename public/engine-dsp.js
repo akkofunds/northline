@@ -280,7 +280,7 @@ class Reflections{
 export class EngineDSP{
  constructor(sampleRate,engine=ENGINES.bmw,seed=1){
   this.sr=sampleRate;this.random=rng(seed);this.texture=rng(seed^0xb391fe23);
-  this.target={rpm:900,throttle:0,boost:0,electric:0,cut:0,cockpit:0,volume:1};
+  this.target={rpm:900,throttle:0,boost:0,nitro:0,electric:0,cut:0,cockpit:0,volume:1};
   this.setEngine(engine);
  }
  setEngine(engine){
@@ -323,7 +323,7 @@ export class EngineDSP{
   this.byIndex=[];for(const c of this.cyl)this.byIndex[c.index]=c;
   this.exhaust=new Exhaust(e,sr,this.texture);this.reflections=new Reflections(sr);
   this.angle=0;this.w=0;
-  this.rpm=e.idle;this.throttle=0;this.boost=0;this.electric=0;this.cockpit=this.target.cockpit;this.volume=0;this.manifold=.3*P_ATM;this.backPressure=P_ATM;this.burning=1;this.heat=0;
+  this.rpm=e.idle;this.throttle=0;this.boost=0;this.nitro=0;this.electric=0;this.cockpit=this.target.cockpit;this.volume=0;this.manifold=.3*P_ATM;this.backPressure=P_ATM;this.burning=1;this.heat=0;
   this.cutWas=0;this.limiter=0;this.bov=0;this.bovT=0;this.bovA=0;this.throttleDrop=0;this.overrunT=0;this.popHold=0;this.pops=0;
   this.whistle=[0,0];this.motor=[0,0];this.wobble=0;this.level=0;this.load=0;
   this.whistleBand=new Biquad();this.hiss=new Biquad().set('bandpass',3600,1.2,0,sr);this.blow=new Biquad();
@@ -359,7 +359,9 @@ export class EngineDSP{
   // Cycle to cycle the burn varies, more so at light load and idle.
   const g=()=>{let s=0;for(let k=0;k<4;k++)s+=r();return (s-2)*1.7;};
   const cov=.018+.07*Math.max(0,1-load)+(this.rpm<e.idle*1.4?.03:0);
-  const Q=fire?m*(1-residual)/afr*LHV*.96*.76*c.burn*(1+cov*g()):0;
+  // The extra charge strengthens each cylinder pulse in the existing
+  // firing order, including its path through the collectors and mufflers.
+  const Q=fire?m*(1-residual)/afr*LHV*.96*.76*c.burn*(1+cov*g())*(1+.22*this.nitro):0;
   const advance=10+22*rev-7*Math.min(1,load)-(e.turbo?5*this.boost:0)+r()*1.5,duration=(40+24*rev)*(1+.25*Math.max(0,1-load))*(1+.06*g());
   const spark=720-advance+4;let P=m*R*T/V0,V=V0,xb=0,work=0,peak=P;c.P[0]=P;
   for(let k=1;k<=steps;k++){const psi=start+k,V1=this.vol(psi>=720?psi-720:psi);
@@ -401,6 +403,8 @@ export class EngineDSP{
   // limiter, let the 14 Hz cycle below switch the fuel back on.
   const limiting=this.rpm>=e.limiter-45&&this.throttle>.3;
   const cut=T.cut>.5&&!limiting,overrun=this.throttle<.06&&this.rpm>e.popRpm;
+  const injection=cut||overrun||limiting?0:Math.max(0,Math.min(1,T.nitro));
+  this.nitro=ease(this.nitro,injection,injection>.001?.025:.015);
   const flow=this.manifold/P_ATM*this.rpm/e.redline;
   this.burning=ease(this.burning,cut||overrun?0:1,.025);
   this.backPressure=P_ATM*(1.02+.28*flow*(.35+.65*this.burning))+(turbo?.85*this.boost*turbo.boost*1e5*(.3+.7*this.burning):0);
@@ -435,7 +439,7 @@ export class EngineDSP{
   // The rush of gas: turbulence in the jet through each exhaust valve (with
   // the flow), at the tailpipes (with the mean flow out) and through a
   // nearly shut throttle.
-  const raspK=mix.rasp*12,tailA=mix.tail*.035*flow*flow*this.burning,throttleA=mix.throttle*60*(1-opening)*rev;
+  const raspK=mix.rasp*12*(1+.22*this.nitro),tailA=mix.tail*.035*flow*flow*this.burning*(1+.52*this.nitro),throttleA=mix.throttle*60*(1-opening)*rev;
   // Interpolate pitch across the block, including the longer blocks
   // of the script processor. A small speed fluctuation is most audible
   // at idle. Scale its excitation to keep its variance independent of sr.
@@ -515,7 +519,7 @@ export class EngineDSP{
    // (The exhaust weighed by the load: on a shut throttle the pulses are
    // short gulps of gas back into the cylinders, not a blowdown.)
    const pulse=this.exhaust.run(load,rev);
-   const direct=pulse+this.exhaust.shake*(1.6+2.6*load+1.3*cockpit);
+   const direct=pulse*(1+.14*this.nitro)+this.exhaust.shake*(1.6+2.6*load+1.3*cockpit+1.1*this.nitro);
    const xk=SX*mix.exhaust*this.weight*(.81+.19*this.burning);
    const xL=exL*xk+direct,xR=exR*xk+direct,iL=inL*SI,iR=inR*SI;
    if(this.meter){const M=this.meter;M.ex+=xL*xL;M.in+=iL*iL;M.block+=knock*knock;M.mech+=mech*mech;M.air+=(air+tones)*(air+tones);M.n++;}

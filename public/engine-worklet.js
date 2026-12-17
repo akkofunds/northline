@@ -1,7 +1,7 @@
 import {EngineDSP} from './engine-dsp.js';
 
 // The engine model (engine-dsp.js) on the audio thread: the game posts the
-// engine's state each frame ({engine, rpm, throttle, boost, electric, cut,
+// engine's state each frame ({engine, rpm, throttle, boost, nitro, electric, cut,
 // cockpit, volume}); the model eases between them as it runs.
 class EngineProcessor extends AudioWorkletProcessor{
  constructor(options){

@@ -144,7 +144,7 @@ for(const [id,e] of Object.entries(ENGINES)){
 // during a shift or on the limiter, and where the listener is.
 for(const id of Object.keys(SPECS)){const car=createCar(0,0,SPECS[id]);assert.equal(engineState(car).engine,id);}
 {const car=createCar(0,0,SPECS.p1);Object.assign(car,{rpm:5000,throttle:.7,boost:.4,electric:.9,shift:0});
- assert.deepEqual(engineState(car,true),{engine:'p1',rpm:5000,throttle:.7,boost:.4,electric:.9,cut:0,cockpit:1,volume:1});
+ assert.deepEqual(engineState(car,true),{engine:'p1',rpm:5000,throttle:.7,boost:.4,nitro:0,electric:.9,cut:0,cockpit:1,volume:1});
  car.shift=.05;assert.equal(engineState(car).cut,1,'mid-shift');car.shift=0;car.rpm=SPECS.p1.limiter;assert.equal(engineState(car).cut,1,'on the limiter');
  assert.equal(engineState({rpm:900,spec:{id:'toString'}}).engine,'bmw');assert.equal(engineState({rpm:900}).engine,'bmw');}
 

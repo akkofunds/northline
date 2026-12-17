@@ -1,3 +1,4 @@
+import {GP_KM,GP_LAPS} from './gp-path.js';
 import {loadCar} from './cars.js';
 
 const $=id=>document.getElementById(id);
@@ -5,7 +6,7 @@ const screen=$('loader'),body=document.body,drive=$('start');
 const savedCar=loadCar();
 const scenes={
  hesi:['expressway','No Hesi   /   01','Tokyo Expressway','Merge left from the covered ramp. Follow the green signs toward the bay.','東京   /   NIGHT RUN'],
- gp:['gp','Racing   /   02','Kaze GP','Brake at the boards before the tight left. Save some grip for the final esses.','6.50 KM   /   1 LAP'],
+ gp:['gp','Racing   /   02','Kaze GP','Watch the braking boards at the end of the back straight. The chicane leads into the west sector.',GP_KM+' KM   /   '+GP_LAPS+' LAPS'],
 };
 const params=new URLSearchParams(location.search);
 export const automatic=params.get('drive')==='1';

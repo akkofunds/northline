@@ -1,23 +1,28 @@
+import {GP_LAPS} from './gp-path.js';
 import {gp} from './course.js';
 import {Heat,lapTime} from './heat.js';
+
+const percent=r=>Math.max(0,Math.min(100,Math.floor(100*r.progress/(gp.length*GP_LAPS))));
 
 // Solo, peer rooms and public rooms all use Heat. Only the authority
 // measures race order. Clients interpolate the clock between packets.
 export class LapSession{
- constructor(convoy,hud,onRestart){
+ constructor(convoy,hud,onRestart,wallet,onAward){
+  this.wallet=wallet;this.onAward=onAward;
   this.net=convoy;this.hud=hud;
   this.head=document.createElement('div');this.head.className='race-head';
   this.count=document.createElement('div');this.count.className='race-count';
   this.board=document.createElement('ol');
   const result=this.result=document.createElement('section');
   result.id='lap-result';result.hidden=true;
-  result.innerHTML='<small>Kaze GP &nbsp; / &nbsp; 6.50 KM</small><h2></h2><strong></strong><p></p><button type="button"></button>';
+  result.innerHTML='<small></small><h2></h2><strong></strong><div class="splits"><span></span><span></span></div>'+
+   '<div class="finish-order" aria-label="Standings"></div><div class="earnings"></div><p></p><button type="button"></button>';
   result.querySelector('button').onclick=onRestart;
   hud.replaceChildren(this.head,this.count,this.board,result);hud.hidden=false;
   this.reset();
  }
  reset(){
-  this.local=new Heat({solo:true});this.time=0;this.online=!!this.net.code;
+  this.claimed=null;this.earned=0;this.parked=0;this.coasting=false;this.coastTime=0;this.local=new Heat({solo:true});this.time=0;this.online=!!this.net.code;
   this.ready=this.online?0:1;this.retire=0;this.elapsed=null;this.lock=true;this.data=this.me=null;this.result.hidden=true;this.summary='';
  }
  action(){
@@ -27,7 +32,7 @@ export class LapSession{
   if(h.closed||h.elapsed===null){
    const next=h.round+Number(h.closed);
    this.ready=this.ready===next?0:next;
-   if(this.ready)return 'grid';
+   if(this.ready){if(h.closed)this.parked=h.round;return 'grid';}
   }else if(!this.me?.finish)this.retire=h.round;
  }
  showResult(h,row,index,voted){
@@ -36,17 +41,57 @@ export class LapSession{
    if(!result.hidden)result.hidden=true;
    this.summary='';return;
   }
-  const key=[row?.finish,index,h.closed,voted,h.count,h.rows.length].join();
+  if(this.online&&row?.prize&&this.claimed!==h.event){
+   this.claimed=h.event;
+   this.earned=this.wallet.collect(this.net.mode,h,row.id);
+   if(this.earned)this.onAward();
+  }
+  const key=[row?.finish,index,h.closed,voted,h.count,h.rematch,h.rows.length,row?.prize].join();
   if(key===this.summary)return;
   this.summary=key;result.hidden=false;
-  const [course,title,time,detail,button]=result.children;
-  course.textContent='KAZE GP   /   '+(this.online?'P'+(index+1)+' OF '+h.rows.length:'SOLO   /   6.50 KM');
-  if(!row)course.textContent='KAZE GP   /   RESULTS';
-  title.textContent=!row?.finish?'Race over':!this.online?'Lap complete':index===0&&h.closed?'Victory':'Finished';
-  time.textContent=row?.finish?lapTime(row.finish):row?'DNF':'';
-  detail.textContent=!h.closed?'Waiting for the other drivers':!this.online?'Lap time  ·  1 of 1':voted?'Ready for the next grid':'Final standings';
+  const [course,title,time,splits,,earnings,detail,button]=result.children;
+  course.textContent='KAZE GP   /   '+(row?.finish?'FINISH':'RESULTS');
+  const place=this.online?'P'+(index+1)+' / '+h.rows.length:'Race complete';
+  title.textContent=row?.finish?place:row?'DNF':'Race over';
+  time.textContent=row?.finish?lapTime(row.finish):'';
+  splits.hidden=!row?.finish;
+  if(row?.finish){
+   splits.firstElementChild.textContent='Lap 1   '+lapTime(row.split);
+   splits.lastElementChild.textContent='Lap 2   '+lapTime(row.finish-row.split);
+  }
+  const paid=this.claimed===h.event&&this.earned;
+  earnings.classList.toggle('paid',!!paid);
+  earnings.textContent=paid?'+'+paid.toLocaleString('en-US')+' coins    ·    '+this.wallet.balance.coins.toLocaleString('en-US')+' total'+(this.wallet.temporary?' (session only)':''):
+   !this.online||h.rows.length<2?'Earn coins with 2+ drivers online':
+   !row?.finish?'Finish both laps to earn coins':row.prize?'Race coins already collected':
+   h.closed?'No qualifying rival this race':h.rows.some(r=>r!==row&&r.split)?'Checking race results…':'Waiting for a rival to finish lap one';
+  const ready=(h.rematch||0)+' / '+h.count+' ready';
+  detail.textContent=!h.closed?'Auto drive  ·  Waiting for finishers':!this.online?'Auto drive  ·  2 laps complete':
+   (index===0&&row?.finish?'Victory':'Final standings')+'  ·  '+ready;
   button.hidden=!h.closed;
-  button.textContent=!this.online?'Restart lap   ·   T':voted?'Cancel rematch   ·   T':'Rematch   ·   T';
+  button.textContent=!this.online?'Restart race   ·   T':voted?'Cancel rematch   ·   T':'Rematch   ·   T';
+ }
+ standings(h,me){
+  // Keep the entire field on the results screen. Update in place as the
+  // times arrive so a driver reading a long list keeps their scroll position.
+  const list=this.result.querySelector('.finish-order');
+  list.hidden=!this.online;
+  if(!this.online)return;
+  while(list.childElementCount>h.rows.length)list.lastChild.remove();
+  for(const [i,r] of h.rows.entries()){
+   let item=list.children[i];
+   if(!item){
+    item=document.createElement('div');
+    item.innerHTML='<b></b><span></span><em></em>';
+    list.appendChild(item);
+   }
+   item.classList.toggle('me',r.id===me);
+   item.classList.toggle('done',!!r.finish);
+   const [place,name,status]=item.children;
+   place.textContent='P'+(i+1);
+   name.textContent=r.id===me?'You':String(r.name).slice(0,18);
+   status.textContent=r.retired?'DNF':r.finish?lapTime(r.finish):'Lap '+(r.split?2:1)+' · '+percent(r)+'%';
+  }
  }
  update(dt,car){
   if(this.online&&!this.net.code){this.reset();return 'grid';}
@@ -57,6 +102,8 @@ export class LapSession{
   const me=this.online?this.net.driverId:'you';
   const index=h.rows.findIndex(r=>r.id===me),row=h.rows[index];
   this.me=row;
+  this.coasting=!!row?.finish&&this.parked!==h.round;
+  this.coastTime=this.coasting?this.coastTime+dt:0;
   const t=this.elapsed=h.elapsed===null?null:h.elapsed+(this.online?Math.min(.35,(performance.now()-h.at)/1000):0);
   this.lock=!row||t===null||t<0||!!row.retired||!!row.finish||h.closed;
   const action=this.online?(h.closed?'Rematch':t===null?'Ready':!row||row.finish||row.retired?'Waiting':'Retire'):'Restart';
@@ -77,14 +124,16 @@ export class LapSession{
   else if(!row)message='Race in progress  ·  Next grid';
   else if(row.retired)message='Retired  ·  Waiting for finish';
   else if(row.finish)message='P'+(index+1)+'   ·   Finish   '+lapTime(row.finish);
-  else message='LAP  1 / 1     '+lapTime(t)+'    ·    '+Math.ceil(Math.max(0,lapLength-row.progress))+' m';
+  else if(row.split&&t-row.split<4)message='FINAL LAP    ·    Lap 1   '+lapTime(row.split);
+  else message='LAP  '+(row.split?2:1)+' / '+GP_LAPS+'    '+lapTime(t)+'   ·   '+Math.ceil(Math.max(0,(row.split?2:1)*lapLength-row.progress))+' m';
   if(this.head.textContent!==message)this.head.textContent=message;
   if(this.time<(this.refresh||0)&&this.time+.2>this.refresh)return;
   this.refresh=this.time+.12;
+  if(!this.result.hidden){this.standings(h,me);return;}
   const rows=h.rows.length>6?h.rows.filter((r,k)=>k<5||r.id===me):h.rows;
   this.board.replaceChildren(...rows.map(r=>{
    const li=document.createElement('li');if(r.id===me)li.className='me';
-   li.textContent=(h.rows.indexOf(r)+1)+'   '+String(r.name).slice(0,18)+'   '+(r.retired?'DNF':r.finish?lapTime(r.finish):Math.floor(Math.max(0,r.progress)/lapLength*100)+'%');
+   li.textContent=(h.rows.indexOf(r)+1)+'   '+String(r.name).slice(0,18)+'   '+(r.retired?'DNF':r.finish?lapTime(r.finish):percent(r)+'%');
    return li;
   }));
  }
