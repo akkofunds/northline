@@ -1,13 +1,13 @@
 import {CITY} from './track.js';
-import {raceCourse} from './course.js';
+import {gp as track} from './course.js';
 
 // The room authority (server, WebRTC host or solo client) owns the
-// countdown and measures progress along the cone-marked race line.
+// countdown and measures progress along the Kaze GP centerline.
 // A lap starts behind the stripe. Backing up subtracts distance.
 export class Heat{
- constructor(pool='racing'){this.pool=pool;this.round=1;this.start=null;this.rows=[];this.closed=false;}
+ constructor(){this.round=1;this.start=null;this.rows=[];this.closed=false;}
  update(now,drivers){
-  const track=raceCourse(this.pool),lapLength=track.length,timeout=this.pool==='gp'?420:180;
+  const lapLength=track.length,timeout=420;
   const ready=drivers.filter(p=>p.ready===this.round);
   if(this.start===null&&drivers.length&&ready.length===drivers.length){
    this.start=now+4;
@@ -21,8 +21,11 @@ export class Heat{
     if(elapsed>timeout){r.retired=true;continue;}
     if(!p||p.retire===this.round){r.retired=true;continue;}
     if(elapsed<0)continue;
+    // A rival polling the room must not consume this driver's time budget.
+    if(p.sentAt&&r.sampleTime>=p.sentAt)continue;
+    r.sampleTime=p.sentAt;
     const h={},d=track.near(p.x,CITY-p.distance,h);
-    if(!h.edge||d>.4)continue;
+    if(!h.edge||d>(h.edge.line.runoff||0)+.4)continue;
     const forward=(h.s-r.progress+lapLength*1.5)%lapLength-lapLength*.5;
     const dt=now-r.last;
     if(Math.abs(forward)>Math.min(115,dt*115+2))continue;

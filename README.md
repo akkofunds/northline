@@ -2,31 +2,31 @@
 
 ![Drive setup during a car download](docs/loading.jpg)
 
-Choose **No Hesi** or **Racing** in Drive setup. Racing opens on **Kaze GP** by default. Select **Seiran** under Race circuit for the original track. Choose a car, then select **Drive**. Use **Esc** to switch modes or circuits while driving. Switching leaves the room and opens the selected world. **Main menu** returns to setup. The SVJ and P1 retain their existing admin restriction.
+Choose **No Hesi** or **Racing** in Drive setup. Racing takes place at **Kaze GP**. Choose a car, then select **Drive**. Use **Esc** to switch modes while driving. Switching leaves the room and opens the selected world. **Main menu** returns to setup. The SVJ and P1 retain their existing admin restriction.
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
 | [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
-| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Follow the [6.50 km course](docs/gp-map.jpg) past the grandstand, up the ridge and through the [wooded esses](docs/ridge-gp.jpg). Watch the braking boards before the tight bends. |
-| [Racing · Seiran](docs/oval.jpg) | [Your painted grid box](docs/grid.png) | Follow the cones for [one 1.95 km lap](docs/infield.jpg) through the banked turn and infield. Keep going past the first coned junction and take the diagonal into the infield at the end of the bank. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Follow the [6.50 km course](docs/gp-map.jpg) past the grandstand, up the ridge and through the [wooded esses](docs/ridge-gp.jpg). Watch the braking boards before the tight bends. The ridge lookout, covered bridges and illuminated tunnel mark the climbing and descending sections. |
 
-Use `?mode=hesi`, `?mode=racing&layout=gp` or `?mode=racing&layout=racing` (Seiran) to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
+Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
 
-Solo races start automatically. Online, press **T** on the grid. When everyone is ready the four-second countdown begins. Reverse distance counts against your lap. The server or private host calculates order and crossing times from driver positions. Press **T** during a multiplayer lap to retire and again on the results screen to request a rematch. A heat closes when all drivers finish or retire, or after seven minutes at Kaze GP and three at Seiran.
+Solo races start automatically. Online, press **T** on the grid. When everyone is ready the four-second countdown begins. Reverse distance counts against your lap. The server or private host calculates order and crossing times from driver positions. Press **T** during a multiplayer lap to retire and again on the results screen to request a rematch. A heat closes when all drivers finish or retire, or after seven minutes.
 
 ## Play locally
 
 Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **Start Game.cmd** does the same. No dependency installation is required.
 
 - Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
-- For a [handbrake drift](docs/drift.jpg), turn with A or D above 11 mph (18 km/h) and tap Space for about a quarter second. Release Space and keep W down to carry the slide. Lift off W and briefly steer the other way to catch the car. B recovers the car and R restarts a solo drive.
+- For a [handbrake drift](docs/drift.jpg), turn with A or D above 11 mph (18 km/h) and tap Space once. A short flick works even with a keyboard. Release Space and keep W down to carry the slide. Lift off W and briefly steer the other way to catch the car. B recovers the car and R restarts a solo drive.
+- Hold **Shift** with the accelerator to use nitro. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and handbrake turns. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - Press C to move smoothly between chase, cockpit and bonnet views.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
 - Drag to orbit and scroll to zoom. V glides back to the centered chase view from any camera.
 - M: open the whole network on the dashboard map (and back).
 - Esc: pause, change graphics or the time of day.
-- Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera, LB / RB indicators.
+- Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera, LB / RB indicators and left stick click for nitro.
 
 In No Hesi, follow the Downtown ramp onto Skyline. Use a signed right-hand exit lane to reach street level.
 
@@ -137,6 +137,8 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Drifting** starts with a pulse of the rear brake. Try a right bend in the M4. Hold W and D, tap Space, then let go of Space and D. Watch the angle on the dashboard. More D will swing the tail farther out. A little A will straighten it. Release A as the car lines up with the exit. On a gamepad, ease the right trigger to trim the angle. With the wheel straight, Space applies the rear brake. S always brakes normally.
 
+Steering into the apex limits rear wheelspin, leaving more grip to tighten the line. Unwind the steering as the exit opens. On Kaze GP you can cross the kerb and use the paved runoff up to the wall. Expect less grip and more drag there. Watch the drift angle at the left of the screen and try a short countersteer before accelerating out.
+
 During a slide, spinning the rear tires uses some of their cornering grip. The rear wheels, engine note and smoke respond to the slip at the tires. The SVJ sends some drive to the front axle, so it tends to pull out of a drift sooner. The game assists with countersteer and limits how fast the car can rotate. The model draws on Stanford’s work on [drift dynamics](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) and [rear wheel speed control](https://ddl.stanford.edu/publications/journal/towards-automated-vehicle-control-beyond-stability-limits-drifting-along).
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
@@ -163,9 +165,9 @@ Traffic count, simulation and physics are identical on every preset; presets cha
 
 On the hosted game, select **Multiplayer → Quick join** or choose a server. For a private drive, create a **Private room**, then open **Esc → Copy invite**. The link selects the mode and circuit and fills the room code. Your friend enters their name and selects **Join room**. Players only need a browser.
 
-The Vercel build includes a same-origin HTTPS room API in `api/game.js`. No Hesi, Kaze GP and Seiran each have a separate set of three public rooms. Hosted public and private rooms hold six drivers each. Sessions use [Vercel Runtime Cache](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) in a single region. They are temporary and can end on cache eviction or after 12 seconds without an update. Requests and cache operations consume hosting usage while players are connected.
+The Vercel build includes a same-origin HTTPS room API in `api/game.js`. No Hesi and Kaze GP each have a separate set of three public rooms. Hosted public and private rooms hold six drivers each. Sessions use [Vercel Runtime Cache](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) in a single region. They are temporary and can end on cache eviction or after 12 seconds without an update. Requests and cache operations consume hosting usage while players are connected.
 
-The first active driver simulates the expressway fleet. Each guest receives a nearby group of cars and predicts their motion between packets. The relay advances race timing from driver positions and selects another active driver if the leader drops. Keep the game in the foreground.
+The first active driver simulates the expressway fleet. Each guest receives a nearby group of cars and predicts their motion between packets. Remote drivers send time-stamped samples with their forward and sideways speeds and rate of rotation. The renderer interpolates a short history of positions. It ignores repeated observations and predicts a short arc across a missing update, easing to a stop during a longer outage. The relay advances race timing from driver positions and selects another active driver if the leader drops. Keep the game in the foreground.
 
 For development, `npm start` runs a standalone host with 20 seats per public room and six per private code. Set `NORTHLINE_RELAY=1` to run the hosted room logic against a local memory store. The included Dockerfile and Render blueprint support a dedicated host. If the room API is unreachable, the browser offers the older four-player WebRTC private rooms, which require a network that permits direct peer connections.
 
@@ -179,11 +181,7 @@ To check a multiplayer drive locally, start the server and join the same public 
 
 ### Racing scenes
 
-Kaze GP uses a procedural route shared by the renderer, physics, minimap, start grid and race clock. The following asset credits apply to Seiran.
-
-[Cartoon Race Track – Oval](https://sketchfab.com/3d-models/cartoon-race-track-oval-f88b33a3a65c4965b03578dc7f4f6eb4) by [RCC Design](https://sketchfab.com/retrovalorem), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original 320,685,440-byte GLB is stored losslessly in `public/assets/oval`. Run `node tools/pack-oval.mjs path/to/source.glb` to regenerate the chunks. The reconstruction test verifies the original SHA-256.
-
-The renderer uses the supplied geometry, trees, lights, scenery and signs. It adapts legacy specular-gloss materials for Three.js and animates the start lights. MAX with an 8192-capable GPU selects the original textures at scene load. Other presets use smaller WebP copies of eight large maps. The driving samples in `oval-path.js` trace the bank and infield meshes, with the grid taken from the painted start positions. The track mesh is unchanged.
+Kaze GP uses a procedural route shared by the renderer, physics, minimap, start grid and race clock. Its trackside vegetation reuses the optimized oak, maple and bush GLBs credited below. The distant woodland uses the lighter grove mesh from the oak file.
 
 This is an independent browser prototype: an original city and road network in the spirit of night-time highway traffic-weaving, not a recreation of any existing game's map. It does not use Assetto Corsa technology, model deformation, accounts or anti-cheat.
 

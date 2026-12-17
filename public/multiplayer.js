@@ -1,4 +1,5 @@
 import {nearbyTraffic} from './circuit-traffic.js';
+import {cleanMotion} from './remote-pose.js';
 import {cleanFlash} from './afterfire.js';
 import {Heat,cleanVote} from './heat.js';
 import {playerX,wrapS} from './track.js';
@@ -9,7 +10,7 @@ import {cleanPaint,cleanSharedPlate,cleanPlateStyle} from './garage.js';
 import {cleanCarId,TOP_SPEED} from './cars.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Another player's driving state, checked before the game uses it.
-function cleanPlayer(p,id,name){return {id,flash:cleanFlash(p.flash),ready:cleanVote(p.ready),retire:cleanVote(p.retire),name:String(name||'Driver').slice(0,18),car:cleanCarId(p.car),x:playerX(p.distance,p.x),distance:wrapS(p.distance),speed:clamp(Number(p.speed)||0,-12,TOP_SPEED),heading:Number.isFinite(Number(p.heading))?clamp(Number(p.heading),-Math.PI,Math.PI):0,steer:clamp(Number(p.steer)||0,-.7,.7),score:Math.max(0,Number(p.score)||0),race:cleanRace(p.race),paint:cleanPaint(p.paint),plate:cleanSharedPlate(p.plate),plateStyle:cleanPlateStyle(p.plateStyle),signal:Math.sign(Number(p.signal)||0),brake:p.brake===true||p.brake===1,seen:performance.now()};}
+function cleanPlayer(p,id,name){return {...cleanMotion(p),id,flash:cleanFlash(p.flash),ready:cleanVote(p.ready),retire:cleanVote(p.retire),name:String(name||'Driver').slice(0,18),car:cleanCarId(p.car),x:playerX(p.distance,p.x),distance:wrapS(p.distance),speed:clamp(Number(p.speed)||0,-12,TOP_SPEED),heading:Number.isFinite(Number(p.heading))?clamp(Number(p.heading),-Math.PI,Math.PI):0,steer:clamp(Number(p.steer)||0,-.7,.7),score:Math.max(0,Number(p.score)||0),race:cleanRace(p.race),paint:cleanPaint(p.paint),plate:cleanSharedPlate(p.plate),plateStyle:cleanPlateStyle(p.plateStyle),signal:Math.sign(Number(p.signal)||0),brake:p.brake===true||p.brake===1,seen:performance.now()};}
 // Public signaling exchanges connection metadata; game snapshots travel via WebRTC.
 export class Convoy {
   constructor(onStatus,onWelcome){this.mode='hesi';this.status=onStatus;this.welcome=onWelcome;this.links=new Map();this.players=new Map();this.peer=null;this.isHost=false;this.slot=0;this.code='';this.snapshot=null;this.lastSend=0;this.name='Driver';this.generation=0;addEventListener('pagehide',()=>this.leave());}
@@ -67,9 +68,18 @@ export class Convoy {
     if(!h||!Array.isArray(h.rows)||h.rows.length>20||!cleanVote(h.round))return;
     this.raceState={...h,rows:h.rows.filter(p=>p&&Number.isFinite(p.progress)&&Number.isFinite(p.finish)),at:performance.now()};
   }
-  tick(now,local,traffic){this.local=local;if(this.serverToken){if(!this.serverBusy&&now-this.lastSend>=(this.relay?160:95)){this.lastSend=now;this.sendServer(local,traffic);}return;}if(!this.peer||now-this.lastSend<100)return;this.lastSend=now;
+  tick(now,local,traffic){
+    this.local=local;
+    const racing=this.mode==='gp';
+    if(this.serverToken){
+      const interval=racing?(this.relay?100:50):(this.relay?160:95);
+      if(!this.serverBusy&&now-this.lastSend>=interval){this.lastSend=now;this.sendServer(local,traffic);}
+      return;
+    }
+    if(!this.peer||now-this.lastSend<(racing?50:100))return;
+    this.lastSend=now;
     if(this.isHost){for(const [id,p]of this.players)if(now-p.seen>10000)this.players.delete(id);const packet={type:'world',seed:local.seed,distance:local.distance,players:[{...local,id:this.peer.id,name:this.name},...this.players.values()]};if(this.mode!=='hesi'){
-      this.heat??=new Heat(this.mode);
+      this.heat??=new Heat();
       packet.heat=this.heat.update(now/1000,packet.players);
       this.receiveHeat(packet.heat);
     }

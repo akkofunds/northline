@@ -13,8 +13,8 @@ export const CARS=Object.freeze({
  p1:Object.freeze({id:'p1',name:'McLaren P1',short:'P1',make:'McLaren',model:'P1',trim:'P1 MSO Hybrid',specs:Object.freeze(['RWD','7-SPEED SSG','3.8L V8 HYBRID']),cockpit:'P1 COCKPIT',admin:true})
 });
 export const CAR_IDS=Object.freeze(Object.keys(CARS));
-// Fastest any driver may report to others (m/s): the SVJ's 351 km/h (the P1's 350), with a little over.
-export const TOP_SPEED=100;
+// Fastest any driver may report to others (m/s): SVJ on nitro plus a small margin.
+export const TOP_SPEED=108;
 // A car id from storage or the network: a known car, or the M4.
 export const cleanCarId=id=>typeof id==='string'&&Object.hasOwn(CARS,id)?id:'bmw';
 
