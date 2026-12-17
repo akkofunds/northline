@@ -113,30 +113,57 @@ body.preparing-car #load-status:before{background:#ff714c}
  #touch{gap:1vw!important}
 }
 
-/* The timing stripe locks this driver's result while the field finishes. */
+/* Leave the chase camera clear during the automatic cooldown drive. */
 #lap-result{
- position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);
- width:min(384px,88vw);padding:22px 28px 20px;overflow:hidden;
- border-radius:12px;border:1px solid #ffffff30;background:linear-gradient(125deg,#171f2bf7,#080b12f5);
- box-shadow:0 14px 48px #04070e55;color:white;pointer-events:auto;text-align:left
+ position:fixed;left:3vw;top:50%;transform:translateY(-50%);width:clamp(290px,28vw,392px);
+ max-height:82vh;overflow:auto;padding:22px 24px 19px;pointer-events:auto;text-align:left;
+ background:linear-gradient(124deg,#192231f5,#080b12f5);border:1px solid #ffffff30;
+ border-radius:12px;box-shadow:0 14px 48px #04070e55;color:white;font-variant-numeric:tabular-nums;
+ animation:finish-entry .46s cubic-bezier(.2,.85,.25,1)
 }
-#lap-result:after{content:'';position:absolute;right:-12px;top:0;width:116px;height:80px;transform:skewX(-18deg);
- background:repeating-conic-gradient(#ffffff24 0 25%,transparent 25% 50%) 0 0/28px 28px;mask-image:linear-gradient(215deg,#000,transparent 74%)}
-#lap-result small{color:#ff7859;font:700 11px var(--sans);letter-spacing:.17em;white-space:pre}
-#lap-result h2{margin:9px 0 5px;text-transform:uppercase;font:italic 900 clamp(24px,4vw,36px)/1 var(--sans);letter-spacing:-.035em}
-#lap-result strong{font:600 32px/1.25 var(--sans);font-variant-numeric:tabular-nums}
-#lap-result p{margin:2px 0 0;color:#bdc8d9;font:500 14px var(--sans)}
-#lap-result button{margin-top:16px;width:100%;padding:11px;background:#eb4620;color:white;font:700 15px var(--sans);border-radius:6px}
+@keyframes finish-entry{from{opacity:0;transform:translate(-26px,-50%)}}
+#lap-result:after{content:'';position:absolute;right:-12px;top:0;width:126px;height:85px;transform:skewX(-18deg);
+ background:repeating-conic-gradient(#ffffff2b 0 25%,transparent 25% 50%) 0 0/28px 28px;mask-image:linear-gradient(215deg,#000,transparent 74%);pointer-events:none}
+#lap-result small{color:#ff845d;font:700 11px var(--sans);letter-spacing:.17em;white-space:pre}
+#lap-result h2{margin:10px 0 6px;text-transform:uppercase;font:italic 900 clamp(24px,2.5vw,36px)/1 var(--sans);letter-spacing:-.035em}
+#lap-result strong{font:600 30px/1.25 var(--sans);font-variant-numeric:tabular-nums}
+#lap-result .splits{display:flex;justify-content:space-between;gap:8px;color:#d0dbe9;font:600 13px var(--sans);white-space:pre;margin:7px 0 15px}
+#lap-result p{margin:12px 0 0;color:#bdc8d9;font:500 13px var(--sans)}
+#lap-result button{margin-top:14px;width:100%;padding:11px;background:#eb4620;color:white;font:700 15px var(--sans);border-radius:6px}
 #lap-result button:hover{background:#ff5630}
-#lap-result[hidden],#lap-result button[hidden]{display:none}
-#race-hud:has(#lap-result:not([hidden])) .race-head{display:none}
-@media(max-height:500px){#lap-result{top:45%;padding:12px 18px}}
-@media(min-width:651px) and (max-width:850px){#lap-result{width:42vw;left:41%}}
-@media(max-width:650px){
- #lap-result{top:55%}
- #race-hud:has(#lap-result:not([hidden])) ol{display:none}
+#lap-result .finish-order{overflow:auto;max-height:min(30vh,220px);scrollbar-width:thin}
+.finish-order>div{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:5px;padding:9px 0;border-top:1px solid #ffffff23;font:600 14px var(--sans)}
+.finish-order span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.finish-order em{font-style:normal;font-variant-numeric:tabular-nums;color:#94a3b8}
+.finish-order .done em{color:white}
+.finish-order .me b,.finish-order .me span{color:#ff845d}
+#lap-result[hidden],#lap-result [hidden],#race-hud:has(#lap-result:not([hidden])) :is(.race-head,ol){display:none}
+@media(prefers-reduced-motion:reduce){#lap-result{animation:none}}
+@media(max-height:540px),(max-width:950px){
+ #lap-result{left:2vw;width:clamp(238px,32vw,284px);padding:14px;max-height:77vh}
+ #lap-result h2{font-size:22px;margin:5px 0}
+ #lap-result strong{font-size:24px}
+ #lap-result .splits{font-size:11px;margin:4px 0 8px;white-space:normal}
+ .finish-order>div{padding:6px 0;font-size:12px}
 }
+@media(max-width:600px){#lap-result{top:56%;left:5vw;width:min(90vw,315px);max-height:62vh}}
 
 .pause-body .blur-setting{grid-column:1/-1}
 .blur-setting output{float:right;color:var(--ink-1)}
 #blur,#pause-blur{accent-color:var(--accent)}
+
+/* Racing rewards and permanent garage purchases. */
+.coin-line,.earnings{display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:7px;background:#ffffff09;padding:10px 12px;margin:12px 0 0;color:#c6cfdd;font:600 13px var(--sans)}
+.coin-line b,.earnings.paid{color:#ffd16e;font-variant-numeric:tabular-nums}
+.coin-line b:before,.earnings.paid:before{content:'';display:inline-block;width:11px;height:11px;background:#f9b63e;border-radius:50%;border:1px solid #ffdf89;box-shadow:inset 0 0 0 2px #bc7217;vertical-align:-1px;margin-right:6px}
+.coin-line b{white-space:nowrap}
+body:not([data-mode=racing]) .gp-credit{display:none}
+.earnings{display:block;line-height:1.3}
+.earnings.paid{background:#f5ac2617}
+.setup-panel #car-pick button{font-size:12px;line-height:1.2;min-width:0}
+#car-pick button:after{content:attr(data-cost);display:block;margin-top:5px;font:600 11px var(--sans);color:#ffd16e}
+#car-pick button[aria-checked=true]:after{color:#4c5664}
+#car-pick button.inspecting{box-shadow:inset 0 0 0 1px #ffce64}
+.setup-panel .car-status button{padding:10px 12px;background:#ffcd64;color:#16130e;font-weight:700}
+#buy-car[hidden]{display:none}
+#buy-car:disabled{background:#2a303b;color:#b2bbcb}

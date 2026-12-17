@@ -108,22 +108,37 @@ test('two drivers finish through dropped polls and start another round in the sa
  const a=await call('join',{mode:'gp'}),b=await call('join',{mode:'gp'});
  const sample=(p,s)=>{
   const point=gp.sample(s);
-  return state(p,{ready:1,sentAt:100+s*20,x:point.x,distance:CITY-point.z,speed:50});
+  return state(p,{ready:1,entrant:p===a?'aaaaaaaa':'bbbbbbbb',sentAt:100+s*20,x:point.x,distance:CITY-point.z,speed:50});
  };
- await state(b,{ready:1});await state(a,{ready:1});advance(4500);
+ await state(b,{ready:1,entrant:'bbbbbbbb'});await state(a,{ready:1,entrant:'aaaaaaaa'});advance(4500);
  let heat;
- for(let s=0;s<=6600;s+=25){
+ for(let s=0;s<=2*gp.length+240;s+=25){
   if(s>3900&&s<4250){advance(500);continue;}
   await sample(b,s-50);
-  if(s<6400||s>6550)heat=(await sample(a,s)).heat;
+  if(Math.abs(s-2*gp.length)>85)heat=(await sample(a,s)).heat;
   advance(500);
  }
  assert.ok(heat.closed);
  const [first,second]=heat.rows;
  assert.equal(first.id,a.id);assert.equal(second.id,b.id);
- assert.ok(Math.abs(first.finish-(.5+gp.length/50))<.001);
+ assert.deepEqual(heat.rows.map(r=>r.prize),[1250,1100]);
+ assert.ok(heat.event);
+ assert.ok(Math.abs(first.finish-(.5+2*gp.length/50))<.001);
  assert.ok(Math.abs(second.finish-first.finish-1)<.001);
  assert.deepEqual((await state(b,{ready:2})).heat.rows.map(r=>r.finish),[first.finish,second.finish]);
  const next=(await state(a,{ready:2})).heat;
  assert.equal(next.round,2);assert.equal(next.elapsed,-4);
+ assert.notEqual(next.event,heat.event);
+});
+
+test('friends see a purchased car with its paint and plate while garage balances stay local',async()=>{
+ const {state,call}=setup();
+ const a=await call('join',{mode:'gp'}),b=await call('join',{mode:'gp'});
+ for(const car of ['aventador','p1','bmw']){
+  const outfit={car,paint:'#fe451a',plate:'RACE25',plateStyle:'black'};
+  await state(a,{...outfit,coins:9999,owned:[car],profile:'local-only'});
+  const friend=(await state(b)).players.find(p=>p.id===a.id);
+  for(const [key,value] of Object.entries(outfit))assert.equal(friend[key],value);
+  for(const key of ['coins','profile','owned'])assert.equal(key in friend,false);
+ }
 });

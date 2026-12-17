@@ -1,13 +1,14 @@
 import {CameraMotion} from './camera-motion.js';
 import {tyreSmoke,skidMarks} from './drift.js';
 import * as screen from './load-screen.js';
-import {ridgeTunnel} from './gp-path.js';
+import {GP_KM,GP_LAPS,ridgeTunnel} from './gp-path.js';
 import {buildGP} from './grand-prix.js';
 import {expressway} from './expressway.js';
 import {Afterfire} from './afterfire.js';
 import {exhaust} from './flames.js';
 import {gridStart,MODES} from './course.js';
 import {CourseMap} from './course-map.js';
+import {cooldownInput} from './cooldown.js';
 import {LapSession} from './lap-session.js';
 import {CITY,setSurface,surfaceSlope} from './track.js';
 import {buildStreets} from './street-scene.js';
@@ -40,7 +41,8 @@ import {Race} from './race.js';
 import {loadGarage,saveGarage,garageRig,PAINTS,P1_INTERIORS,paintName,drawPlate,cleanPlate,GARAGE_DEFAULTS} from './garage.js';
 import {modelLamps,lampMaterial,lampMesh,blink,TurnSignal,BMW_LAMPS,AVENTADOR_LAMPS,P1_LAMPS} from './vehicle-lamps.js';
 import {bmwLampParts,BMW_PLATES} from './bmw-traffic.js';
-import {CARS,isAdmin,unlockAdmin,lockAdmin,mayDrive,loadCar,saveCar} from './cars.js';
+import {CARS,loadCar,saveCar} from './cars.js';
+import {PRICES,Wallet,mayDrive,walletKey} from './wallet.js';
 import {rigAventador,aventadorLampParts,SVJ} from './aventador.js';
 import {rigP1,p1LampParts,P1_MODEL} from './p1.js';
 
@@ -92,7 +94,7 @@ for(const r of [3.45,3.53]){
 
 const modes={
  hesi:['No Hesi','Merge onto the Tokyo expressway. Chain close passes through traffic or challenge a rival at speed.'],
- racing:['Racing','Attack the wooded esses and sprint past the pits. One timed lap solo or with friends.']
+ racing:['Racing','Two timed laps through the east switchbacks, the ridge tunnel and the stadium. Solo or with friends.']
 };
 function selectMode(id){
  if(!MODES.includes(id))return;
@@ -109,12 +111,13 @@ function selectMode(id){
  }
  $('mode-description').textContent=modes[id][1];
  $('room-mode').textContent=id==='racing'?'Kaze GP':modes[id][0];
- $('room-hint').textContent=id==='racing'?'Press T on the grid when everyone is ready.':'Join the same server or share a private invite.';
+ $('room-hint').textContent=id==='racing'?'Press T to ready up. Finish both laps with a rival who completes lap one to earn coins.':'Join the same server or share a private invite.';
  if(!$('start').dataset.retry)$('start').textContent='Drive · '+modes[id][0];
  $('race-start').textContent=id==='racing'?'Ready up':'Roll race';
  $('race-key').innerHTML='<kbd>T</kbd>'+(id==='racing'?'Ready':'Race');
  $('touch-race').textContent=id==='racing'?'Ready':'Race';
- $('restart').textContent=id==='racing'?'Restart lap':'Restart';
+ $('circuit-card').textContent='Kaze GP · '+GP_KM+' km × '+GP_LAPS;
+ $('restart').textContent=id==='racing'?'Restart race':'Restart';
  $('pause-race-key').innerHTML=$('race-key').innerHTML;
  document.querySelector('#tab-convoy .panel-art').style.setProperty('--art','url(assets/ui/'+pool()+'.jpg)');
  refreshServers();
@@ -143,7 +146,7 @@ async function prepare(){
    screen.progress(48,'Loading models','Streets · Towers · Traffic models');
    await Promise.all([wait('Streets',streets.ready),wait('Towers',city.ready),wait('Traffic models',traffic.load())]);
   }else{
-   screen.progress(25,'Loading circuit','Kaze GP · 6.50 km');await screen.paint();
+   screen.progress(25,'Loading circuit','Kaze GP · '+GP_LAPS+' laps of '+GP_KM+' km');await screen.paint();
    courseScene=await buildGP(scene);
    screen.progress(68,'Setting the grid','Timing, floodlights and map');await screen.paint();
    // Keep the track and grid legible at night even on Low,
@@ -206,7 +209,8 @@ const rides={
  aventador:makeRide('aventador',{eye:SVJ.eye,bonnet:SVJ.bonnet,headlamps:SVJ.headlamps,cabinBox:SVJ.cabinBox}),
  p1:makeRide('p1',{eye:P1_MODEL.eye,bonnet:P1_MODEL.bonnet,headlamps:P1_MODEL.headlamps,cabinBox:P1_MODEL.cabinBox})
 };
-let admin=isAdmin(),ride=rides.bmw,wanted=loadCar(undefined,admin),carLOD=null,carLow=null,modelReady=false,trafficReady=false,bmwDone=null;
+const wallet=new Wallet();
+let shopping=null,ride=rides.bmw,wanted=loadCar(undefined,wallet.balance),carLOD=null,carLow=null,modelReady=false,trafficReady=false,bmwDone=null;
 const bmwReady=new Promise(resolve=>bmwDone=resolve);
 const makeCanvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const makeTexture=canvas=>{const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;};
@@ -220,7 +224,7 @@ async function readyToDrive(){if(!modelReady)return;
  // After the traffic BMWs are taken from the model, so they keep their own paint and plates.
  const m4=rides.bmw;m4.applyGarage=garageRig({paints:m4.paints,plates:m4.plates,makeCanvas,makeTexture});m4.garage=m4.applyGarage(m4.garage);
  bmwDone();
- if(wanted!=='bmw'&&mayDrive(wanted,admin)){
+ if(wanted!=='bmw'&&mayDrive(wanted,wallet.balance)){
   screen.progress(64,'Loading '+CARS[wanted].short,'Restoring your garage');
   try{await loadModel(wanted,true);}catch(e){console.error(e);wanted='bmw';$('car-status').textContent='Saved car unavailable. Using the BMW M4.';}
  }
@@ -289,7 +293,7 @@ function remoteModel(id){if(remoteModels.has(id))return;remoteModels.add(id);loa
 // Drive another car: it takes the last one's place on the road with its own
 // physics, sound, cockpit and garage (the SVJ and the P1 load the first time).
 function useRide(id){
- if(!mayDrive(id,admin))id='bmw';wanted=saveCar(id);const next=rides[id];
+ shopping=null;if(!mayDrive(id,wallet.balance))id='bmw';wanted=saveCar(id);const next=rides[id];
  if(!next.ready){
   $('car-status').textContent=`Loading the ${CARS[id].name}…`;
   screen.begin('car',CARS[id].short);
@@ -299,7 +303,6 @@ function useRide(id){
  const changed=next!==ride;ride=next;for(const r of Object.values(rides))r.parts.visible=r.hubs.visible=r===ride;
  const [hx,hy,hz]=ride.headlamps;headlights.forEach((l,i)=>l.position.set((i?1:-1)*hx,hy,hz));
  if(changed||car.spec!==SPECS[id])car=started?swapCar(car,SPECS[id]):createCar(car.s,car.x,SPECS[id]);
- $('car-status').textContent=CARS[id].admin?`${CARS[id].short} unlocked on this browser.`:(admin?'Admin cars unlocked on this browser.':'The SVJ and the P1 are for admins for now.');
  showGarage();
 }
 
@@ -367,7 +370,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
  motionRig.reset();orbit.yaw=0;orbit.pitch=CHASE.pitch;orbit.distance=CHASE.distance;started=true;paused=false;editing=false;score=0;combo=1;comboTimer=0;invincible=0;travelled=0;passStates.clear();chaseInit=false;
  cam=Number($('view').value);document.body.classList.add('playing');$('pause-panel').hidden=true;$('start').textContent='Drive';Object.keys(keys).forEach(k=>keys[k]=false);
  if(mode==='racing'){
-  lap=new LapSession(convoy,$('race-hud'),toggleRace);
+  lap=new LapSession(convoy,$('race-hud'),toggleRace,wallet,showWallet);
   if(convoy.code)notice('Press T when ready',3);
   $('race-start').hidden=!convoy.code;
   $('restart').hidden=!!convoy.code;
@@ -465,17 +468,44 @@ function colourPicker(field,palette){
 }
 const showPaint=colourPicker('paint',PAINTS),showInterior=colourPicker('interior',P1_INTERIORS);
 for(const b of $('paint-finish').children)b.onclick=()=>setGarage({finish:b.dataset.finish});
-// A locked car asks for the admin password, then drives that car.
-let adminCar='aventador';
-for(const b of $('car-pick').children)b.onclick=()=>{const id=b.dataset.car;if(mayDrive(id,admin)){$('admin-form').hidden=true;useRide(id);}else{adminCar=id;$('admin-form').hidden=false;$('car-status').textContent=`The ${CARS[id].short} is for admins. Enter the admin password.`;$('admin-password').focus();}};
-$('admin-form').onsubmit=e=>{e.preventDefault();const field=$('admin-password');
- if(unlockAdmin(field.value)){admin=true;field.value='';$('admin-form').hidden=true;useRide(adminCar);}
- else{field.value='';$('car-status').textContent='That is not the admin password.';field.focus();}};
-// Locks the admin cars on this browser again (a shared computer): back in the M4.
-$('admin-lock').onclick=()=>{lockAdmin();admin=false;$('admin-form').hidden=true;useRide(ride.id);$('car-status').textContent='Admin cars locked on this browser.';};
+function showWallet(){
+ const {coins}=wallet.balance;
+ for(const el of document.querySelectorAll('[data-coins]'))el.textContent=coins.toLocaleString('en-US');
+ const id=shopping,button=$('buy-car'),status=$('car-status');
+ button.hidden=!id;
+ if(!id){
+  status.textContent=wallet.temporary?'Browser storage is unavailable. Coins last for this session.':'Finish both laps online with a rival who completes at least one lap. Earn 1,000–1,250 coins.';
+  return;
+ }
+ const price=PRICES[id],short=CARS[id].short,missing=price-coins;
+ button.disabled=missing>0;
+ button.textContent=missing>0?'Locked':'Buy '+short;
+ status.textContent=missing>0?short+' · '+missing.toLocaleString('en-US')+' more coins. Finish online GP races with 2+ drivers.':
+  'Spend '+price.toLocaleString('en-US')+' coins to own the '+short+'?';
+}
+for(const b of $('car-pick').children)b.onclick=()=>{
+ const id=b.dataset.car;
+ if(mayDrive(id,wallet.refresh()))useRide(id);
+ else{shopping=id;showGarage();}
+};
+$('buy-car').onclick=()=>{
+ const id=shopping;
+ if(!id)return;
+ if(wallet.buy(id)||mayDrive(id,wallet.balance))useRide(id);
+ else showGarage();
+};
+addEventListener('storage',e=>{
+ if(e.key===walletKey){wallet.refresh();if(mayDrive(shopping,wallet.balance))shopping=null;showGarage();}
+});
 function showGarage(){
  const g=ride.garage,info=CARS[ride.id],picked=CARS[wanted]?wanted:ride.id;
- for(const b of $('car-pick').children){b.setAttribute('aria-checked',String(b.dataset.car===picked));b.dataset.locked=String(!mayDrive(b.dataset.car,admin));}$('admin-lock').hidden=!admin;
+ for(const b of $('car-pick').children){
+  const id=b.dataset.car,owned=mayDrive(id,wallet.balance);
+  b.setAttribute('aria-checked',String(id===picked));
+  b.dataset.cost=owned?'Owned':PRICES[id].toLocaleString('en-US')+' coins';
+  b.classList.toggle('inspecting',id===shopping);
+ }
+ showWallet();
  $('car-label').textContent=CARS[picked].name;$('garage-car').textContent='Your '+info.short;
  $('machine-name').replaceChildren(info.make+' ',Object.assign(document.createElement('em'),{textContent:info.model}));$('machine-trim').textContent=info.trim;
  $('machine-specs').replaceChildren(...info.specs.map(t=>Object.assign(document.createElement('span'),{textContent:t})));
@@ -787,7 +817,10 @@ function updateCamera(dt,time){
   motionRig.orbit(orbit,CHASE,dt);
   const distance=orbit.distance+.85*driftView;
   const h=Math.sin(orbit.pitch)*distance+.55,back=Math.cos(orbit.pitch)*distance,ahead=CHASE.ahead*clamp(1-(orbit.pitch-CHASE.pitch)*2,0,1);
-  tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw);camera.position.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
+  const tour=lap?.coastTime||0;
+  const pan=tour&&!orbit.dragging&&performance.now()-orbit.lastLook>2600?
+   .34*Math.sin(tour*.27)*Math.min(1,tour*.5):0;
+  tmp.copy(chaseDir).applyAxisAngle(carUp,orbit.yaw+pan);camera.position.copy(carPos).addScaledVector(tmp,-back).addScaledVector(carUp,h);
   if(!orbit.dragging&&!motionRig.center&&performance.now()-orbit.lastLook>2600){
    orbit.yaw=Math.atan2(Math.sin(orbit.yaw),Math.cos(orbit.yaw))*Math.exp(-dt*1.6);
   }
@@ -797,7 +830,7 @@ function updateCamera(dt,time){
   const shake=courseScene?0:Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
 
  }
- post.speedBlur(speed,car.r,dt,paused||lap?.lock||orbit.dragging?0:blurStrength,cam);
+ post.speedBlur(speed,car.r,dt,paused||(lap?.lock&&!lap.coasting)||orbit.dragging?0:blurStrength,cam);
  if(invincible>1.2){camera.position.x+=Math.sin(time*71)*.03*motion;camera.position.y+=Math.cos(time*67)*.015*motion;}
  motionRig.apply(camera,player.matrix,cam,dt);
  // Switch the windshield and cabin with the actual eye position. On
@@ -812,7 +845,8 @@ function updateCamera(dt,time){
 // ---------------------------------------------------------------- other drivers
 const remotePoses=new Map(),hash=s=>{let h=0;for(const c of String(s))h=(Math.imul(h,31)+c.charCodeAt(0))|0;return Math.abs(h);};
 function updatePeers(dt,now){
- convoy.tick(now,{sentAt:now,lateral:car.v,yawRate:car.r,slide:car.drift,nitro:car.nitroActive,x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld?.seed??SEED,flash:afterfire.cooldown>0?afterfire.packet:0,ready:lap?.ready||0,retire:lap?.retire||0,race:race.packet(),car:ride.id,paint:ride.garage.paint,plate:ride.garage.plate,plateStyle:ride.garage.plateStyle,signal:turnSignal.side,brake:braking},fleet);
+ const entrant=lap&&convoy.code?(hash(convoy.code+wallet.profile)>>>0).toString(16).padStart(8,'0'):null;
+ convoy.tick(now,{sentAt:now,entrant,lateral:car.v,yawRate:car.r,slide:car.drift,nitro:car.nitroActive,x:car.x,distance:car.s,speed:car.u,heading:car.psi,steer:car.steer,score,seed:driveWorld?.seed??SEED,flash:afterfire.cooldown>0?afterfire.packet:0,ready:lap?.ready||0,retire:lap?.retire||0,race:race.packet(),car:ride.id,paint:ride.garage.paint,plate:ride.garage.plate,plateStyle:ride.garage.plateStyle,signal:turnSignal.side,brake:braking},fleet);
  for(const [id,p] of convoy.players){let pose=remotePoses.get(id);if(!pose){pose={x:p.x,distance:p.distance,heading:p.heading,steer:0};remotePoses.set(id,pose);}
   advanceRemote(pose,p,dt,now);
  }
@@ -841,15 +875,16 @@ function update(dt,time){
  if(live){
   recoveryGrace=Math.max(0,recoveryGrace-dt);invincible=Math.max(0,invincible-dt);
   if(lap?.update(dt,car)==='grid')resetGrid();
-  if(lap?.lock){
+  if(lap?.coasting)Object.assign(input,cooldownInput(car));
+  else if(lap?.lock){
    input.throttle=0;input.brake=1;input.reverse=input.handbrake=input.nitro=false;
    // Stop transmitting motion, smoke and boost once our time is recorded.
-   if(lap.me?.finish||lap.me?.retired||lap.data?.closed){
+   if(lap.me?.retired||lap.data?.closed){
     Object.assign(car,{speed:0,u:0,v:0,r:0,ax:0,ay:0,rpm:car.spec.idle,throttle:0,drift:0,spinSpeed:0,
      wheelSpin:0,tyreSlide:0,nitroActive:false,nitroPower:0,shift:0,boost:0,electric:0});
    }
   }
-  const contacts=lap?.lock?(keepPose(before,car),[]):physics(dt,input);updateTraffic(dt);contacts.push(...contactsWithTraffic());
+  const contacts=lap?.lock&&!lap.coasting?(keepPose(before,car),[]):physics(dt,input);updateTraffic(dt);contacts.push(...contactsWithTraffic());
   if(run.step(dt,contacts))crash();
   if(!paused&&input.throttle&&Math.abs(car.u)<2.5&&contacts.length){stuckTime+=dt;if(stuckTime>1.5)recover();}else stuckTime=Math.max(0,stuckTime-dt);
   const moved=inCity(car.s)?Math.max(0,car.u)*dt:deltaS(car.s,lastS);if(Math.abs(moved)<60)travelled+=Math.max(0,moved);lastS=car.s;

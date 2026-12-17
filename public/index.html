@@ -43,9 +43,10 @@
    <div class="section-heading">Select mode</div>
    <div class="mode-picker" aria-label="Game modes">
     <button data-mode="hesi" aria-pressed="true"><span>01</span><b>No Hesi</b><small>Tokyo Expressway</small></button>
-    <button data-mode="racing" aria-pressed="false"><span>02</span><b>Racing</b><small id="circuit-card">Kaze GP · 6.50 km</small></button>
+    <button data-mode="racing" aria-pressed="false"><span>02</span><b>Racing</b><small id="circuit-card">Kaze GP · 2 laps</small></button>
    </div>
    <p id="mode-description" class="help"></p>
+   <div class="coin-line gp-credit"><span>Race online · 2+ drivers earn coins</span><b data-coins>0</b></div>
    <div class="drive-options"><label>Graphics<select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
    <label>Time of day<select id="time-of-day"><option value="live" selected>Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
    </div>
@@ -53,10 +54,10 @@
   </section>
   <section id="tab-garage" class="setup-panel" hidden>
    <figure class="plate-art"><div class="plate-stage"><canvas id="plate-preview" width="512" height="256" role="img" aria-label="Your number plate"></canvas></div><figcaption><small>GARAGE</small><b id="garage-car">Your M4</b></figcaption></figure>
+   <div class="coin-line"><span>Race coins</span><b data-coins>0</b></div>
    <label id="car-heading">Car <output id="car-label">BMW M4 Competition</output></label>
    <div id="car-pick" class="segmented cars" role="radiogroup" aria-labelledby="car-heading"><button type="button" role="radio" data-car="bmw">BMW M4</button><button type="button" role="radio" data-car="aventador">Aventador SVJ</button><button type="button" role="radio" data-car="p1">McLaren P1</button></div>
-   <form id="admin-form" class="admin-form" hidden><label>Admin password<input id="admin-password" type="password" autocomplete="off" spellcheck="false" maxlength="64"></label><button type="submit">Unlock</button></form>
-   <div class="car-status"><p id="car-status" class="help" role="status">The SVJ is for admins for now.</p><button type="button" id="admin-lock" aria-label="Lock admin cars on this browser" hidden>Lock</button></div>
+   <div class="car-status"><p id="car-status" class="help" role="status"></p><button id="buy-car" type="button" hidden>Unlock</button></div>
    <label id="paint-heading">Paint <output id="paint-label">Factory teal</output></label>
    <div id="paint-swatches" class="swatches" role="radiogroup" aria-labelledby="paint-heading"><input id="paint-custom" type="color" value="#073e3d" title="Custom colour" aria-label="Custom colour"></div>
    <label id="finish-heading">Finish</label>

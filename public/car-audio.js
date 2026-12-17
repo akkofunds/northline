@@ -39,8 +39,15 @@ export class CarAudio {
   const tyre=noise(),squealA=ctx.createBiquadFilter(),squealB=ctx.createBiquadFilter();squealA.type=squealB.type='bandpass';squealA.frequency.value=1150;squealA.Q.value=9;squealB.frequency.value=1720;squealB.Q.value=7;const tyreGain=ctx.createGain();tyreGain.gain.value=0;tyre.connect(squealA).connect(tyreGain);tyre.connect(squealB).connect(tyreGain);tyreGain.connect(master);this.tyreGain=tyreGain;this.squealA=squealA;
   const wind=noise(),windFilter=ctx.createBiquadFilter();windFilter.type='lowpass';windFilter.frequency.value=800;const windGain=ctx.createGain();windGain.gain.value=0;wind.connect(windFilter).connect(windGain).connect(master);this.windGain=windGain;this.windFilter=windFilter;
   const road=noise(),roadFilter=ctx.createBiquadFilter();roadFilter.type='lowpass';roadFilter.frequency.value=160;roadFilter.Q.value=.7;const roadGain=ctx.createGain();roadGain.gain.value=0;road.connect(roadFilter).connect(roadGain).connect(master);this.roadGain=roadGain;
-  const gas=ctx.createBiquadFilter();gas.type='bandpass';gas.frequency.value=2160;gas.Q.value=.83;
-  this.nitro=ctx.createGain();this.nitro.gain.value=0;noise().connect(gas).connect(this.nitro).connect(master);
+  // Separate the brief high-pressure valve sound from the deeper rush
+  // of the intake. Reuse the same two sources across all gear changes.
+  const jet=()=>{
+   const filter=ctx.createBiquadFilter(),level=ctx.createGain();
+   filter.type='bandpass';filter.Q.value=.86;level.gain.value=0;
+   noise().connect(filter).connect(level).connect(master);
+   return {frequency:filter.frequency,gain:level.gain};
+  };
+  this.nitro=jet();this.induction=jet();
   // Traffic going past, panned to its side.
   const pass=noise(),passFilter=ctx.createBiquadFilter();passFilter.type='bandpass';passFilter.frequency.value=700;passFilter.Q.value=.8;const passGain=ctx.createGain();passGain.gain.value=0;const pan=ctx.createStereoPanner();pass.connect(passFilter).connect(passGain).connect(pan).connect(master);this.passGain=passGain;this.passFilter=passFilter;this.pan=pan;
   // Impacts.
@@ -73,10 +80,14 @@ export class CarAudio {
  impact(strength){if(!this.ready)return;const t=this.ctx.currentTime,g=this.hitGain.gain;g.cancelScheduledValues(t);g.setValueAtTime(Math.min(1.2,.25+strength*.08),t);g.exponentialRampToValueAtTime(.0008,t+.35);}
  update(car,{active=true,dt=1/60}={}){
   if(!this.ready)return;const t=this.ctx.currentTime,set=(p,v,k=.05)=>p.setTargetAtTime(v,t,k);
-  set(this.master.gain,active&&!this.muted?.9:0,.08);if(!active)return;
-  this.engine?.post(engineState(car,this.cockpit));
+  set(this.master.gain,active&&!this.muted?.9:0,.08);
   const speed=Math.abs(car.u),inside=this.cockpit;
-  set(this.nitro.gain,(car.nitroPower||0)*(inside?.19:.37),.04);
+  const jet=nitroSound(car,inside,active&&!this.muted);
+  set(this.nitro.gain,jet.hiss,jet.hiss?.013:.026);
+  set(this.induction.gain,jet.rush,jet.rush?.048:.035);
+  if(!active)return;
+  set(this.nitro.frequency,jet.high,.025);set(this.induction.frequency,jet.low,.04);
+  this.engine?.post(engineState(car,inside));
   set(this.tyreGain.gain,Math.min(1,car.tyreSlide)**1.5*.5,.05);set(this.squealA.frequency,1050+Math.min(1,car.tyreSlide)*250,.1);
   const v=Math.min(1,speed/85);set(this.windGain.gain,v*v*(inside?.28:.48),.1);set(this.windFilter.frequency,500+v*1400,.1);
   set(this.roadGain.gain,Math.min(1,speed/40)*(inside?.33:.28),.1);
@@ -100,6 +111,18 @@ export function tunnelResponse(ctx,random=Math.random){
   for(let i=0;i<n;i++){const t=i/sr,k=.5*Math.exp(-t/.09)+.03;z+=(random()*2-1-z)*k;d[i]+=t<.011?0:z*Math.exp(-t/.26)*.35*Math.min(1,(t-.011)/.02);}}
  return buf;
 }
+// Pressure builds with actual flow. The initial valve burst dies away as
+// the intake fills, and each upshift briefly interrupts both layers.
+export function nitroSound(car,inside=false,active=true){
+ const flow=active&&car.nitroActive?1:0;
+ const power=Math.min(1,Math.max(0,car.nitroPower||0));
+ const rev=Math.min(1,(car.rpm||0)/(car.spec?.redline||8000));
+ return {
+  high:(inside?1420:2370)+rev*930+1250*(1-power),low:330+rev*520,
+  hiss:flow*(inside?.48:1)*(.29+.34*(1-power)),
+  rush:flow*(inside?.74:1)*power*(.3+.24*rev)
+ };
+}
 // The engine's level in the mix.
 export const ENGINE_LEVEL=1.6;
 // What the synth needs from the car: its engine, revs, throttle, boost, the
@@ -110,6 +133,6 @@ export function engineState(car,cockpit=false){
  // A brief rev match on a downshift. Leave the driver's pedal alone.
  const down=car.shift>0&&car.shiftTo<car.gear&&!car.reverse&&spec.shiftTime?.[1]>0;
  const blip=down ? .52*Math.sin(Math.PI*car.shift/spec.shiftTime[1]) : 0;
- return {engine:Object.hasOwn(ENGINES,spec.id??'')?spec.id:'bmw',rpm,throttle:Math.max(car.throttle||0,blip),boost:car.boost||0,electric:car.electric||0,
+ return {engine:Object.hasOwn(ENGINES,spec.id??'')?spec.id:'bmw',rpm,throttle:Math.max(car.throttle||0,blip),boost:car.boost||0,nitro:car.nitroActive?car.nitroPower:0,electric:car.electric||0,
   cut:(car.shift>0&&!down)||rpm>=(spec.limiter??Infinity)-20?1:0,cockpit:cockpit?1:0,volume:1};
 }

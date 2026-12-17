@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {forest} from './gp-forest.js';
 import {gp} from './course.js';
-import {gpBox,GP_EDGE,GP_WALL,ridgeTunnel} from './gp-path.js';
+import {gpBox,GP_EDGE,GP_WALL,TUNNEL_IN,TUNNEL_OUT,ridgeTunnel} from './gp-path.js';
 
 const ice=0xf4f7f9,red=0xeb3829,blue=0x1254ad,steel=0x687382,black=0x161d29;
 function canvasMap(w,h,draw){
@@ -109,6 +109,8 @@ export async function buildGP(scene){
   }
   ribbons.clear();
  }
+ const bridges=[915,3120,4850,6480,8380,9710,11710,13280,15790];
+ const apexes=[802,1110,1254,1426,1672,2086,2738,3420,3842,5038,5242,5812,6312,6718,7694,9174,9384,9624,10050,11044,11402,12330,12914,13362,13536,13872,14282,14860,15442,15668,15816];
  const count=Math.ceil(gp.length/3),step=gp.length/count;
  const section=i=>gp.section(i*step);
  const line=s=>4.85*Math.tanh(118*gp.curvature(s)-59*gp.curvature(s-115)-59*gp.curvature(s+115));
@@ -118,7 +120,7 @@ export async function buildGP(scene){
   const road=(x,y,X,Y,col,mat=stripes,u=1,v=1,t=0)=>strip(mat,pos(a,x,y),pos(a,X,Y),pos(b,x,y),pos(b,X,Y),col,u,v,t);
   const tunnel=ridgeTunnel(s);
   const next=line(s+step);
-  const underBridge=[807,2280,4790,6170].some(d=>Math.abs(s-d)<3.25);
+  const underBridge=bridges.some(d=>Math.abs(s-d)<3.25);
   const shade=tunnel?(i%3?0x929bb0:0x828b9d):underBridge?0xb6bed1:ice;
   // A flat cross section only needs one asphalt quad per segment.
   road(-GP_EDGE,0,GP_EDGE,0,shade,asphalt,1,step/16,s/16);
@@ -161,11 +163,11 @@ export async function buildGP(scene){
   }
   here=next;a=b;if(i%100===99||i===count-1)flush();
  }
- const land=new T.PlaneGeometry(5800,5500,148,148);land.rotateX(-Math.PI/2);
+ const land=new T.PlaneGeometry(7400,6500,160,148);land.rotateX(-Math.PI/2);
  const heights=land.attributes.position,colors=[];
  for(let i=0;i<heights.count;i++){
-  const x=heights.getX(i),z=heights.getZ(i)-450,d=Math.hypot(x,z+470);
-  const far=Math.max(0,d-1200),h=-3+far*(.13+.057*Math.sin(x*.005+z*.003)+.023*Math.cos(z*.012)+random()*.012);
+  const x=heights.getX(i),z=heights.getZ(i)-820,d=Math.hypot(x-90,(z+820)*1.65);
+  const far=Math.max(0,d-2510),h=-3+far*(.13+.057*Math.sin(x*.005+z*.003)+.023*Math.cos(z*.012)+random()*.012);
   heights.setXYZ(i,x,h,z);tint.set(h>165?0x728da6:h>70?0x466778:far>0?0x395d49:0x708946).multiplyScalar(.86+random()*.14);colors.push(tint.r,tint.g,tint.b);
  }
  land.setAttribute('color',new T.Float32BufferAttribute(colors,3));land.computeVertexNormals();
@@ -191,16 +193,17 @@ export async function buildGP(scene){
    }
   }
  }
- gantry(32,'KAZE   /   GP',true);gantry(1480,'NORTHLINE');gantry(3380,'RIDGE   /   02');gantry(5300,'KAZE   /   03');
- for(const s of [536,1140,1640,1930,2490,2960,3970,4410,4960,5620]){
+ gantry(32,'KAZE   /   GP',true);gantry(1810,'EAST   /   BOWL');gantry(5440,'KAZE   /   02');
+ gantry(7900,'NORTHLINE');gantry(10180,'RIDGE');gantry(11240,'KAZE   /   03');gantry(15110,'STADIUM');
+ for(const s of [690,1150,1570,2600,3320,3730,4940,5720,6190,6570,7530,9080,9910,10950,11300,12210,12790,13270,13760,14200,14720,15350]){
   for(const d of [150,100,50]){
    const p=gp.section(s-d),side=gp.curvature(s+65)>0?-1:1;
    bar(p,side*15.2,1.6,.14,3.2,.14,steel);
    face(p,side*14.94,3.35,2.32,1.8,sign(String(d),'#f6f8fa','#142440'));
   }
  }
- // Ridge gallery portals. The roof follows the road grade.
- for(const s of [3430,3690]){
+ // Ridge gallery portals.
+ for(const s of [TUNNEL_IN,TUNNEL_OUT]){
   const p=gp.section(s);
   for(const n of [-1,1]){
    bar(p,n*18,4.5,5,11,8.2,0x919699);
@@ -210,9 +213,9 @@ export async function buildGP(scene){
   bar(p,0,10.2,5,3.5,44,0x9da0a3);
   bar(p,0,11.95,5.2,.52,44.5,blue);
  }
- face(gp.section(3427.36),0,10,15,2.25,sign('KAZE   /   RIDGE'));
+ face(gp.section(TUNNEL_IN-2.64),0,10,15,2.25,sign('KAZE   /   RIDGE'));
  // Crossover footbridges, stair towers and blue glazing.
- for(const s of [807,2280,4790,6170]){
+ for(const s of bridges){
   const p=gp.section(s);
   for(const n of [-1,1]){
    bar(p,n*18.2,5.7,6.3,12,6.5,0x939ca4);
@@ -223,10 +226,10 @@ export async function buildGP(scene){
   bar(p,0,9.1,3.5,3.3,33,0x284866);
   bar(p,0,10.92,4.66,.42,33,ice);
   for(let j=-7;j<=7;j++)bar(p,j*2,9.1,3.74,3.3,.14,steel);
-  face(gp.section(s-2.18),0,8.45,12,2.2,sign('NORTHLINE',s===2280?'#b52514':'#112238'));
+  face(gp.section(s-2.18),0,8.45,12,2.2,sign('NORTHLINE',s===4850?'#b52514':'#112238'));
  }
  // Braking references on both the approach and the inside apex.
- for(const s of [613,1238,1430,1816,2090,2620,3130,4095,4490,5050,5720,5960]){
+ for(const s of apexes){
   const side=gp.curvature(s)>0?1:-1;
   for(let j=-1;j<=1;j++){
    const p=gp.section(s+j*2.5);
@@ -241,7 +244,7 @@ export async function buildGP(scene){
   const p=gp.section(352.4);
   face(p,-20,21.7-i*2.15,4.7,1.87,sign(['GP','01','02','03','04','05','06','07'][i],i?'#132239':'#c9371d'));
  }
- for(const s of [400,1140,1690,2460,2910,3900,4390,5340,5650,6150]){
+ for(const s of [400,1140,1690,2460,2910,3900,4390,5340,5650,6150,7240,8040,8800,9500,10930,11600,12500,13200,14510,15200]){
   const side=gp.curvature(s+60)>0?-1:1;
   for(let j=0;j<6;j++){
    const p=gp.section(s+j*7),r=side*16.1;
@@ -275,7 +278,7 @@ export async function buildGP(scene){
   }
  }
  // Broad direction bands on the outside of slower corners.
- for(const s of [605,1260,1390,1810,2060,2630,3140,4160,4500,5060,5740,5970]){
+ for(const s of apexes){
   const side=gp.curvature(s)>0?-1:1;
   for(let k=-3;k<=3;k++){
    const p=gp.section(s+k*10);
@@ -284,7 +287,7 @@ export async function buildGP(scene){
  }
  // Ridge lookout and beacon, visible over the trees along the back straight.
  // Each tier has a wraparound balcony and wide, tapering eaves.
- const tower=gp.section(3065);
+ const tower=gp.section(7775);
  const [tx,,tz]=pos(tower,73,0),base=-3;
  for(let i=0;i<5;i++){
   const y=base+i*7.8,w=22-i*2;
@@ -306,7 +309,7 @@ export async function buildGP(scene){
  instance(plain,cube,tx,base+43,tz,.56,8,.56,0,0xd5a94a);
  for(let i=0;i<6;i++)instance(glow,cube,tx,base+42+i*.63,tz,2.1-i*.27,.25,2.1-i*.27,0,0xf8bb51);
  // A wheel beyond the first turn provides a sight line from the pit exit.
- const wheel=new T.Group();wheel.position.set(797,59,-83);wheel.rotation.y=-1.14;root.add(wheel);
+ const wheel=new T.Group();wheel.position.set(966,59,32);wheel.rotation.y=-1.14;root.add(wheel);
  const disc=new T.Group();wheel.add(disc);
  for(const radius of [47,50]){
   const ring=new T.Mesh(new T.TorusGeometry(radius,.54,5,80),new T.MeshBasicMaterial({color:ice}));disc.add(ring);

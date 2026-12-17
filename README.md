@@ -2,18 +2,18 @@
 
 ![Drive setup during a car download](docs/loading.jpg)
 
-Choose **No Hesi** or **Racing** in Drive setup. Racing takes place at **Kaze GP**. Choose a car, then select **Drive**. Use **Esc** to switch modes while driving. Switching leaves the room and opens the selected world. **Main menu** returns to setup. The SVJ and P1 retain their existing admin restriction.
+Choose **No Hesi** or **Racing** in Drive setup. Racing takes place at **Kaze GP**. Choose a car, then select **Drive**. Use **Esc** to switch modes while driving. Switching leaves the room and opens the selected world. **Main menu** returns to setup. Every driver starts with the M4. Earn race coins to buy the SVJ and P1 in the Garage.
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
 | [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
-| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Follow the [6.50 km course](docs/gp-map.jpg) past the grandstand, through the tunnel and into the [wooded esses](docs/ridge-gp.jpg). Watch the braking boards before the tight bends. The racing surface and paved runoff are level from start to finish. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The east switchbacks, wooded esses, tunnel and western hairpins lead back to the grandstand. Watch the braking boards before tight bends. The track and paved runoff are level throughout. |
 
 Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
 
 Solo races start automatically and have no time limit. Online, press **T** on the grid. When everyone is ready, the four-second countdown begins. Reversing subtracts distance from your lap. The server or private host calculates order and crossing times from driver positions.
 
-Cross the stripe after a full lap to see your time and position. Press **T** to restart solo. Online, **T** retires you during the race and votes for a rematch after the race ends. Online races close when everyone finishes or retires, or after seven minutes.
+The first crossing after a full lap records your split. The second ends the race. The car continues on autopilot as the [results panel](docs/gp-finish.jpg) shows both lap times, your total and the live standings. Press **T** to restart solo. Online, **T** retires you during the race and votes for a rematch when the results are final. Online races close when everyone finishes or retires, or after 30 minutes.
 
 ## Play locally
 
@@ -22,7 +22,7 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
 - Lift off W mid-turn to coast through a corner. Rear grip recovers as you lift during a drift.
 - For a [handbrake drift](docs/drift.jpg), turn with A or D above 11 mph (18 km/h) and tap Space once. A short flick works even with a keyboard. Release Space and keep W down to carry the slide. Lift off W and briefly steer the other way to catch the car. B recovers the car and R restarts a solo drive.
-- Hold **Shift** with the accelerator to use nitro. Blue exhaust jets show when boost is flowing, including on other drivers’ cars. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and handbrake turns. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
+- Hold **Shift** with the accelerator to use nitro. Listen for the opening hiss and rising intake note. You can see boost jets on other drivers’ cars too. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and handbrake turns. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - Press C to move smoothly between chase, cockpit and bonnet views.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
@@ -59,13 +59,21 @@ The key art in `public/assets/ui/` was rendered in the game itself. The in-game 
 
 ![Garage: car, paint, finish and number plates](docs/garage.jpg)
 
-- **Car:** the BMW M4 Competition, the Lamborghini Aventador SVJ or the McLaren P1 (the SVJ and the P1 are for admins for now). Choosing either asks for the admin password once; after that both are unlocked in this browser until you press **Lock**. Each loads the first time it is picked, or when a friend turns up in one (about 7 MB for the SVJ, 16 MB for the P1 MSO), and takes the M4's place, also mid-drive: same speed and heading, its own physics, engine sound, cockpit and lamps.
+- **Car** — Choose the BMW M4 Competition or select a locked car to see its price. Use the purchase button to buy and equip it. Each car has its own physics, engine sound, cockpit and lights. Friends see your chosen model, paint colour and plate even if they haven’t bought that car.
 - **Paint:** twelve colours (the model's own teal, white, black, greys, silver, red, yellow, orange, blue, violet and green) or any colour from the rainbow swatch's picker, in a metallic, gloss or matte finish.
 - **P1 interior** — Pick Graphite (the default), Ivory, Saddle, Carmine, McLaren orange, MSO blue or a custom colour. While the picker has focus, the garage shows the cockpit. The seats, dashboard, doors and steering wheel change together. This setting stays in your browser and leaves the body, carbon and exterior accents alone.
 - **Number plates** — Choose up to eight capitals, digits, spaces or dashes on a white or black NORTHLINE plate. The M4 has plates front and rear. The SVJ and P1 have a rear plate only. The M4's front plate replaces the model's own plate, which carried the modeller's watermark. The P1's US-size plate (305 × 152 mm) sits under its tail lamps.
 - Each car has its own garage, saved in this browser. The SVJ starts in red gloss and the P1 in McLaren orange, each with your M4's plate. Other drivers in a private room or on a public server see which car you drive, its paint and your plates (your text, in your style). Only a known car, a plain `#rrggbb` colour and plate text cleaned to what a plate can hold are accepted from the network.
 
-**About the admin lock:** the password is kept in the page as base64, which is an encoding, not encryption. Anyone who reads the page's source can decode it, and anyone who edits the page in their browser can unlock the car. It keeps the SVJ and the P1 out of casual hands, nothing more. The rooms server accepts either car from any driver; a real lock needs the server to check the password and to refuse the cars from players it has not unlocked.
+### Race coins
+
+Finish both laps of Kaze GP online. At least one other driver from the starting grid must complete a lap with a different browser profile. Solo races, No Hesi, unfinished races, a parked second car and two tabs in the same browser earn nothing.
+
+- Each lap is worth 300 coins. Both lap rewards and a 400-coin finish bonus are paid together at the flag once the room confirms eligibility and placement.
+- First place gets an extra 250 coins. Second gets an extra 100. Each finish pays once, even if you reopen the results.
+- The SVJ costs 4,500 coins (4–5 finishes) and the P1 costs 6,500 (6–7 from zero). The M4 is free.
+
+Coins, purchases and the selected car use local storage on this site in this browser profile. Clearing site data removes that progress. If storage is blocked, purchases and earnings last for the session. The room determines the payout from race progress. The local balance and ownership can be edited in the browser, so they are unsuitable for competitive account enforcement.
 
 ## The No Hesi network
 
@@ -122,7 +130,7 @@ Traffic slows for the turnaround loops and the ring's tighter corners. Nearby ve
 
 ## Exhaust afterfire
 
-[Compare the three bursts](docs/afterfire.png). The M4 has two pairs of outlets, the SVJ two raised pipes and the P1 a single broad outlet. In all three, sustained load followed by a rapid lift or a loaded upshift can produce a short flame. The shader integrates a turbulent, tapered volume at each nozzle with a blue base and an amber tip. A burst lasts 170 to 193 milliseconds. The effect follows the throttle and gear changes that drive the engine sound. Friends receive a burst event with each new ignition, independent of their render rate. It has no effect on acceleration.
+The M4 has two pairs of outlets, the SVJ two raised pipes and the P1 a single broad outlet. In all three, sustained load followed by a rapid lift or a loaded upshift can produce a short flame. The M4 and SVJ bursts taper from blue at the nozzle to amber at the tip. The [P1 exhaust](docs/p1-exhaust.png) has a longer white core surrounded by gold and orange turbulence. A burst lasts 170 to 193 milliseconds. The effect follows the throttle and gear changes that drive the engine sound. Friends receive a burst event with each new ignition, independent of their render rate. It has no effect on acceleration.
 
 This is a tuned-exhaust interpretation. [Science ABC](https://www.scienceabc.com/innovation/how-do-cars-shoot-flames-from-their-exhaust) describes residual fuel burning in a hot exhaust. Haltech explains [shift torque reduction](https://support.haltech.com/portal/en/kb/articles/torque-reduction) and [ignition cut and fuel in the exhaust](https://support.haltech.com/portal/en/kb/articles/traction-control-user-s-guide). Heat thresholds, colours and burst durations are game settings.
 

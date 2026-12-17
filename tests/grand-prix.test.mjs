@@ -7,7 +7,7 @@ import {Heat} from '../public/heat.js';
 import {createRelay} from '../relay.mjs';
 
 test('Kaze GP is a continuous flat circuit with a staggered grid',()=>{
- assert.ok(gp.length>6500&&gp.length<6510);
+ assert.ok(gp.length>16180&&gp.length<16200);
  const grid=new Set();
  for(let i=0;i<20;i++){
   const [stripe,z]=gpBox(i),p=gridStart('gp',i);
@@ -29,14 +29,17 @@ test('Kaze GP is a continuous flat circuit with a staggered grid',()=>{
  assert.ok(left>50&&right>50);
 });
 
-test('one full GP lap, including a slow ridge sector, finishes at the stripe',()=>{
+test('two full laps with a first-lap split and a second-lap finish',()=>{
  const heat=new Heat(),driver={id:'a',ready:1,...gridStart('gp')};
  assert.equal(heat.update(0,[driver]).elapsed,-4);
- for(let s=0;s<gp.length+10;s+=5){
+ for(let s=0;s<2*gp.length+10;s+=5){
   const p=gp.sample(s);driver.x=p.x;driver.distance=CITY-p.z;
   const data=heat.update(4.4+s/25,[driver]);
-  if(s<gp.length)assert.ok(!data.closed);
-  else {assert.ok(data.closed&&data.rows[0].finish>250);return;}
+  const row=data.rows[0];
+  if(s<gp.length)assert.equal(row.split,0);
+  else assert.ok(Math.abs(row.split-.4-gp.length/25)<1e-5);
+  if(s<2*gp.length)assert.ok(!data.closed&&!row.finish);
+  else {assert.ok(data.closed&&Math.abs(row.finish-.4-2*gp.length/25)<1e-5);return;}
  }
  assert.fail('no finish');
 });
@@ -52,7 +55,7 @@ test('public and private GP sessions cannot mix with No Hesi',async()=>{
  assert.equal(state.heat.elapsed,-4);assert.equal(state.fleet,null);
 });
 
-test('solo laps can exceed seven minutes and an exact stripe hit records the time once',()=>{
+test('solo races can exceed thirty minutes and an exact stripe hit records the time once',()=>{
  const heat=new Heat({solo:true}),driver={id:'me',ready:1,...gridStart('gp')};
  heat.update(0,[driver]);
  function sample(s){
@@ -60,10 +63,10 @@ test('solo laps can exceed seven minutes and an exact stripe hit records the tim
   driver.x=p.x;driver.distance=CITY-p.z;
   return heat.update(5+s/10,[driver]);
  }
- for(let s=0;s<gp.length-1;s+=10)assert.equal(sample(s).closed,false);
- assert.equal(sample(gp.length-.01).closed,false);
- const end=sample(gp.length);
+ for(let s=0;s<2*gp.length-1;s+=10)assert.equal(sample(s).closed,false);
+ assert.equal(sample(2*gp.length-.01).closed,false);
+ const end=sample(2*gp.length);
  assert.equal(end.closed,true);
- assert.ok(Math.abs(end.rows[0].finish-1-gp.length/10)<1e-6);
- assert.equal(sample(gp.length+3).rows[0].finish,end.rows[0].finish);
+ assert.ok(Math.abs(end.rows[0].finish-1-2*gp.length/10)<1e-6);
+ assert.equal(sample(2*gp.length+3).rows[0].finish,end.rows[0].finish);
 });

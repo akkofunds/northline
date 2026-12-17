@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import {register} from 'node:module';
 import * as THREE from '../public/assets/three.module.js';
 import {modelGeometry} from './model-fixture.mjs';
 import {LAMP,modelLamps,AVENTADOR_LAMPS} from '../public/vehicle-lamps.js';
-import {CARS,CAR_IDS,TOP_SPEED,cleanCarId,checkAdmin,isAdmin,unlockAdmin,lockAdmin,mayDrive,loadCar,saveCar} from '../public/cars.js';
+import {CARS,CAR_IDS,TOP_SPEED,cleanCarId,loadCar,saveCar} from '../public/cars.js';
 import {GARAGE_DEFAULTS,DEFAULT_GARAGE,loadGarage,saveGarage} from '../public/garage.js';
 import {SPECS,AVENTADOR,CAR,createCar,swapCar} from '../public/car-physics.js';
 import {KIND,LENGTHS,WIDTHS,MASSES} from '../public/traffic-config.js';
@@ -100,26 +99,14 @@ const layout=geometry=>{const p=geometry.attributes.position,part=geometry.attri
 
 // The garage's cars match the physics, and the SVJ is better than the M4.
 assert.deepEqual([...CAR_IDS].sort(),Object.keys(SPECS).sort());assert.deepEqual([...CAR_IDS].sort(),Object.keys(GARAGE_DEFAULTS).sort());
-assert.equal(CARS.aventador.admin,true);assert.equal(CARS.bmw.admin,false);assert(TOP_SPEED*3.6>354,'other drivers may report the SVJ\'s top speed');
+assert(TOP_SPEED*3.6>354,'other drivers may report the SVJ\'s top speed');
 assert(AVENTADOR.cylinders===12&&CAR.cylinders===6,'the engine sound fires twelve cylinders, or six');
 assert.equal(cleanCarId('aventador'),'aventador');for(const bad of ['__proto__','toString','Aventador',null,undefined,7,{}])assert.equal(cleanCarId(bad),'bmw',String(bad));
 
-// The admin lock: the password is kept as base64 (not in the page as typed),
-// unlocks the SVJ in this browser, and locks again.
-{const source=fs.readFileSync(new URL('../public/cars.js',import.meta.url),'utf8'),stored=/ADMIN_PASSWORD='([^']+)'/.exec(source)[1],password=Buffer.from(stored,'base64').toString();
- assert(!source.includes(password),'the password is only in base64');assert(checkAdmin(password));
- for(const wrong of ['',password.toLowerCase(),password+' ',stored,'é😀',null,undefined])assert(!checkAdmin(wrong),'refuses '+wrong);
- const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
- assert(!isAdmin(storage));assert.equal(loadCar(storage),'bmw');assert(mayDrive('bmw',false)&&!mayDrive('aventador',false)&&mayDrive('aventador',true)&&!mayDrive('toString',true));
- assert.equal(unlockAdmin('nope',storage),false);assert.equal(store.size,0,'nothing kept for a wrong password');
- saveCar('aventador',storage);assert.equal(loadCar(storage),'bmw','locked: the SVJ is not driven');
- assert(unlockAdmin(password,storage));assert(isAdmin(storage));assert(![...store.values()].includes(password),'kept in base64');assert.equal(loadCar(storage),'aventador');
- store.set('northline-admin','QWtrbz==');assert(!isAdmin(storage),'a made-up key does not unlock');unlockAdmin(password,storage);
- lockAdmin(storage);assert(!isAdmin(storage));assert.equal(loadCar(storage),'bmw');
- assert.equal(saveCar('<b>',storage),'bmw');assert.equal(loadCar(storage,true),'bmw');
- const broken={getItem(){throw Error('denied');},setItem(){throw Error('denied');},removeItem(){throw Error('denied');}};
- assert(!isAdmin(broken));assert.equal(loadCar(broken),'bmw');assert(unlockAdmin(password,broken),'still unlocks for this visit');lockAdmin(broken);assert.equal(saveCar('aventador',broken),'aventador');
- assert(!isAdmin(null)&&loadCar(null)==='bmw');}
+// Selection alone cannot unlock a car.
+{const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v))};
+ saveCar('aventador',storage);assert.equal(loadCar(storage),'bmw');
+ assert.equal(saveCar('<b>',storage),'bmw');assert.equal(loadCar(null),'bmw');}
 
 // A garage for each car: the SVJ starts in red gloss with the M4's
 // plate, and each keeps its own.
@@ -138,4 +125,4 @@ assert.equal(cleanCarId('aventador'),'aventador');for(const bad of ['__proto__',
  assert(svj.gear>=3&&svj.gear<=5&&svj.rpm>=AVENTADOR.idle&&svj.rpm<=AVENTADOR.redline,`gear ${svj.gear} at ${Math.round(svj.rpm)} rpm`);
  const back=swapCar(createCar(0,0,AVENTADOR),CAR);assert.equal(back.gear,1);assert.equal(back.u,0);}
 
-console.log('PASS Aventador SVJ: real size and wheels, rig (steering, rolling, calipers, steering wheel, glazing), own lamps, the cockpits\' cabin light, other drivers\' copies, admin lock in base64, a garage for each car, changing cars on the road');
+console.log('PASS Aventador SVJ: real size and wheels, rig (steering, rolling, calipers, steering wheel, glazing), own lamps, the cockpits\' cabin light, other drivers\' copies, race unlocks, a garage for each car, changing cars on the road');

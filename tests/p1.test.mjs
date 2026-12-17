@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import {register} from 'node:module';
 import * as THREE from '../public/assets/three.module.js';
 import {modelGeometry} from './model-fixture.mjs';
 import {LAMP,modelLamps,lampMaterial,flashes,P1_LAMPS} from '../public/vehicle-lamps.js';
-import {CARS,CAR_IDS,TOP_SPEED,cleanCarId,mayDrive,unlockAdmin,lockAdmin,loadCar,saveCar} from '../public/cars.js';
+import {CARS,CAR_IDS,TOP_SPEED,cleanCarId,loadCar,saveCar} from '../public/cars.js';
 import {GARAGE_DEFAULTS,loadGarage,saveGarage,garageRig,P1_INTERIORS} from '../public/garage.js';
 import {SPECS,P1,AVENTADOR,createCar,stepCar,maxCornering} from '../public/car-physics.js';
 import {KIND,LENGTHS,WIDTHS,MASSES} from '../public/traffic-config.js';
@@ -142,14 +141,13 @@ const layout=geometry=>{const p=geometry.attributes.position,part=geometry.attri
  assert(Math.abs(LENGTHS[KIND.p1]-4.59)<.01&&Math.abs(WIDTHS[KIND.p1]-1.95)<.01&&MASSES[KIND.p1]===P1.mass);
  const triangles=parts.reduce((n,p)=>n+(p.geometry.index?.count??p.geometry.attributes.position.count)/3,0);assert(triangles<60000,`${triangles} triangles for each other P1`);}
 
-// In the garage: for admins (the same lock as the SVJ), its own paint.
-assert(CAR_IDS.includes('p1'));assert.equal(CARS.p1.admin,true);assert.equal(CARS.p1.name,'McLaren P1');assert.equal(cleanCarId('p1'),'p1');
-assert(mayDrive('p1',true)&&!mayDrive('p1',false));assert(TOP_SPEED*3.6>=349,'other drivers may report its top speed');
+// In the garage: a race unlock with its own paint.
+assert(CAR_IDS.includes('p1'));assert.equal(CARS.p1.name,'McLaren P1');assert.equal(cleanCarId('p1'),'p1');
+assert(TOP_SPEED*3.6>=349,'other drivers may report its top speed');
 assert.deepEqual(GARAGE_DEFAULTS.p1,{...GARAGE_DEFAULTS.p1,paint:'#ff6a13',finish:'gloss'});
-{const source=fs.readFileSync(new URL('../public/cars.js',import.meta.url),'utf8'),password=Buffer.from(/ADMIN_PASSWORD='([^']+)'/.exec(source)[1],'base64').toString();
+{
  const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
  saveCar('p1',storage);assert.equal(loadCar(storage),'bmw','locked: the P1 is not driven');
- assert(unlockAdmin(password,storage));assert.equal(loadCar(storage),'p1');lockAdmin(storage);assert.equal(loadCar(storage),'bmw');
  assert.deepEqual(loadGarage(storage,'p1'),{...GARAGE_DEFAULTS.p1},'its own garage');
  const existing={plate:'MSO',paint:'#a8121a',finish:'matte',plateStyle:'black'};
  store.set('northline-garage-p1',JSON.stringify(existing));
@@ -182,4 +180,4 @@ assert.deepEqual(GARAGE_DEFAULTS.p1,{...GARAGE_DEFAULTS.p1,paint:'#ff6a13',finis
  const hybrid=pull(P1),petrol=pull({...P1,electric:null});
  assert(hybrid.electric>.9&&hybrid.boost<.2,`the motor at full push (${hybrid.electric.toFixed(2)}) before the boost (${hybrid.boost.toFixed(2)})`);assert(hybrid.ax>petrol.ax*1.25,`it pulls ${hybrid.ax.toFixed(2)} m/s2, ${petrol.ax.toFixed(2)} without the motor`);}
 
-console.log('PASS McLaren P1 MSO: raised rear wing, real size and wheels, rig (steering, rolling, calipers, steering wheel, glazing, plates), its own lamps (C-strips, roof brake lamp, eyebrow blades), the cockpit\'s cabin light, other drivers\' copies, admin lock, its garage, McLaren\'s performance figures and the electric motor');
+console.log('PASS McLaren P1 MSO: raised rear wing, real size and wheels, rig (steering, rolling, calipers, steering wheel, glazing, plates), its own lamps (C-strips, roof brake lamp, eyebrow blades), the cockpit\'s cabin light, other drivers\' copies, race unlocks, its garage, McLaren\'s performance figures and the electric motor');

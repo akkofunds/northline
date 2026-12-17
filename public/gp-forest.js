@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {assetURL} from './load-screen.js';
+import {TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
 import {gp} from './course.js';
 
 // The packed oak contains a second, low-detail mesh for the forest canopy.
@@ -43,10 +44,10 @@ export async function forest(root){
   (bush?shrubs:trees).push({x,z,matrix,kind,color});
  }
  for(let s=0;s<gp.length;s+=5+random()*4){
-  if(s<370||s>gp.length-230||s>3420&&s<3700)continue;
-  const p=gp.section(s),ridge=s>1980&&s<4740;
+  if(s<370||s>gp.length-230||s>TUNNEL_IN-12&&s<TUNNEL_OUT+12)continue;
+  const p=gp.section(s),ridge=s>5530&&s<11110;
   for(const side of [-1,1]){
-   const view=side>0&&s>2600&&s<3330||side<0&&s>4450&&s<5030;
+   const view=side>0&&s>7360&&s<8120||side<0&&s>1050&&s<1320||side<0&&s>12100&&s<13100;
    if(!view){
     const fall=ridge&&random()<.72||random()<.18;
     if(random()<.85)plant(p,side*(23+random()*12),1.05+random()*.77,fall?'maple':'oak',fall);
