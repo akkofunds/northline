@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {forest} from './gp-forest.js';
 import {gp} from './course.js';
-import {gpBox,GP_EDGE,GP_WALL,TUNNEL_IN,TUNNEL_OUT,ridgeTunnel} from './gp-path.js';
+import {gpTurns,gpBox,GP_EDGE,GP_WALL,TUNNEL_IN,TUNNEL_OUT,ridgeTunnel} from './gp-path.js';
 
 const ice=0xf4f7f9,red=0xeb3829,blue=0x1254ad,steel=0x687382,black=0x161d29;
 function canvasMap(w,h,draw){
@@ -119,7 +119,7 @@ export async function buildGP(scene){
   ribbons.clear();
  }
  const bridges=[915,3120,4850,6480,8380,9710,11710,13280,15790];
- const apexes=[802,1110,1254,1426,1672,2086,2738,3420,3842,5038,5242,5812,6312,6718,7694,9174,9384,9624,10050,11044,11402,12330,12914,13362,13536,13872,14282,14860,15442,15668,15816];
+ const apexes=gpTurns.filter(t=>Math.abs(t.angle)>.82).map(t=>t.apex);
  const count=Math.ceil(gp.length/3),step=gp.length/count;
  const section=i=>gp.section(i*step);
  const line=s=>4.85*Math.tanh(118*gp.curvature(s)-59*gp.curvature(s-115)-59*gp.curvature(s+115));
@@ -204,9 +204,10 @@ export async function buildGP(scene){
  }
  gantry(32,'KAZE   /   GP',true);gantry(1810,'EAST   /   BOWL');gantry(5440,'KAZE   /   02');
  gantry(7900,'NORTHLINE');gantry(10180,'RIDGE');gantry(11240,'KAZE   /   03');gantry(15110,'STADIUM');
- for(const s of [690,1150,1570,2600,3320,3730,4940,5720,6190,6570,7530,9080,9910,10950,11300,12210,12790,13270,13760,14200,14720,15350]){
+ for(const {entry:s,angle} of gpTurns){
+  if(Math.abs(angle)<1.08||ridgeTunnel(s))continue;
   for(const d of [150,100,50]){
-   const p=gp.section(s-d),side=gp.curvature(s+65)>0?-1:1;
+   const p=gp.section(s-d),side=angle>0?-1:1;
    bar(p,side*15.2,1.6,.14,3.2,.14,steel);
    face(p,side*14.94,3.35,2.32,1.8,sign(String(d),'#f6f8fa','#142440'));
   }

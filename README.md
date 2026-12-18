@@ -7,7 +7,7 @@ Choose **Mode** on the right dial to switch between **No Hesi** and **Racing** a
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
 | [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
-| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The east switchbacks, wooded esses, tunnel and western hairpins lead back to the grandstand. Watch the braking boards before tight bends. The track and paved runoff are level throughout. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. The track and paved runoff are level throughout. |
 
 Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
 
@@ -21,15 +21,15 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 
 - Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
 - Lift off W mid-turn to coast through a corner. Rear grip recovers as you lift during a drift.
-- For a [handbrake drift](docs/drift.jpg), turn with A or D above 11 mph (18 km/h) and tap Space once. A short flick works even with a keyboard. Release Space and keep W down to carry the slide. Lift off W and briefly steer the other way to catch the car. B recovers the car and R restarts a solo drive.
-- Hold **Shift** with the accelerator to use nitro. Listen for the opening hiss and rising intake note. You can see boost jets on other drivers’ cars too. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and handbrake turns. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
+- To [drift](docs/drift.jpg), hold **Space** while turning above 11 mph (18 km/h). Use W for power and A or D to adjust the slide. Release Space to regain grip. B recovers the car and R restarts a solo drive.
+- Hold **Shift** with the accelerator to use nitro. Listen for the opening hiss and rising intake note. You can see boost jets on other drivers’ cars too. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and drift mode. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - Press C to move smoothly between chase, cockpit and bonnet views.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
 - Drag to orbit and scroll to zoom. V glides back to the centered chase view from any camera.
-- M: open the whole network on the dashboard map (and back).
+- Press M or click the minimap to open the full map. Close it with M, Esc or a click. The session continues while you look at the map.
 - Esc: pause, change graphics or the time of day.
-- Gamepads and wheels (standard mapping): left stick steers, right / left trigger accelerate / brake, A or B handbrake, X reverse, Y camera, LB / RB indicators and left stick click for nitro.
+- On a standard gamepad, steer with the left stick, accelerate and brake with the triggers, and hold A or B for drift mode. X reverses, Y changes camera, LB and RB signal turns and a left stick click activates nitro.
 
 In No Hesi, follow the Downtown ramp onto Skyline. Use a signed right-hand exit lane to reach street level.
 
@@ -43,8 +43,8 @@ The menu shows the current car between the navigation and setup panels. Choose a
 | **City map (M)** | **Pause** |
 | ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
 
-- The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. The centre button shows loading progress while the model, saved paint and shaders are prepared.
-- [No Hesi](docs/expressway-loading.jpg) and each [racing circuit](docs/gp-loading.jpg) have their own loading screens. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
+- The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. A [startup screen](docs/startup.jpg) shows progress until the model, saved paint and shaders are ready. The centre button tracks any later car swaps.
+- [No Hesi](docs/expressway-loading.jpg) and [Kaze GP](docs/gp-loading.jpg) have their own loading screens. The map outline follows the actual course. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
 - On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
 - Select graphics in Mode and adjust your view under Camera. The menu clock shows Central Time.
 - Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
@@ -77,7 +77,7 @@ Coins, purchases and the selected car use local storage on this site in this bro
 
 ## The No Hesi network
 
-The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and the darker lines trace the expressways. Filled dots mark entrances and hollow dots mark exits. The small map highlights the local route in cyan.
+The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and brighter lines trace the expressways. Both maps show the route ahead in cyan, including the next merge. The expanded map shows entrances as solid green dots and exits as rings.
 
 - **The Bayshore Line** (21.3 mi, 34.3 km round) runs along the coast from the harbour in the west to East Bay: two 3-lane carriageways side by side (eastbound and westbound) on one deck with a concrete barrier down the middle, so traffic on the far carriageway is the oncoming side. Its bends are long and fast (1,000–2,400 m radius). At each end, out over the water, a turnaround takes it onto the other carriageway: the road swings right, sweeps round a wide left loop of 320 m radius (about 2.7 km from one carriageway to the other) and swings right again, so you carry speed round instead of crawling through a hairpin.
 - **The Inner Ring** (6.0 mi, 9.7 km round) circles Downtown one way (anticlockwise on the map): three lanes 12 m up on a viaduct, tighter corners (360–600 m radius) that want a lift or a touch of the brakes at Bayshore speeds, and a 1.8 km tunnel under the park on its north side.
@@ -144,11 +144,11 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Engine sound** comes from a real-time simulation of each car. Every cylinder is built from the engine's dimensions (bore, stroke, con rod, compression ratio, valve sizes, lift and timing) and fires in the real order (the M4's S58 straight-six 1-5-3-6-2-4, the SVJ's V12 1-7-4-10-2-8-6-12-3-9-5-11, the P1's flat-plane V8 1-5-3-7-4-8-2-6). Each cycle it breathes through its valves, burns its charge (a Wiebe heat release) and blows down into its exhaust port as the valve opens: that pulse, sharp at full load, soft on a closed throttle and nothing but pumped air in the fuel cut, is the sound. The pulses travel as pressure waves through each cylinder's primary, the collectors (each bank its own), the turbines, catalysts, pipes and silencers to the tailpipes, which radiate them; the intake works the same way in reverse. The pressure at each exhaust valve also drives a short pulse with its own timing and strength. Each car has a different low resonance and high-frequency rasp. Short reflections reach the two ears at different times. The rev bar and sound rise together as the clutch takes up, fall during an upshift and blip on a downshift. The throttle, boost and gear come from the car's physics, and the power the model's cylinders make at the rated revs comes out a little above each engine's rated output (8–25%, about what friction takes). On top of that: the turbos' whistle, spool and blow-off valve (with the P1's flutter), the P1's electric motor and inverter whine, unburnt fuel popping in the hot exhaust as you lift off and fading as it cools, the cut of a full-throttle upshift and the limiter bouncing the revs. From the cockpit the exhaust is muffled and boomier and the engine behind you comes forward; in the tunnels, under the double deck and between the cuttings' walls the sound echoes back. It runs on the audio thread (an AudioWorklet) where the game is served over HTTPS or from localhost, and in a script processor elsewhere. Tyre squeal, wind, road roar, passing traffic and the indicator relay play around it.
 
-**Steering** responds progressively. Tap for a lane correction or hold the key to turn in harder. With assists enabled, the steering rack moves faster on committed turns and has about 6.6° of extra lock at low speed. Cornering grip increases with steering effort. Bend assist can ease the throttle and brake when approaching a tight corner. Brake before fast entries to leave grip for the turn.
+**Steering** responds progressively. Tap for a lane correction or hold the key to turn in harder. With assists enabled, the steering rack moves faster on committed turns and has about 11.2° of extra lock at low speed. Cornering grip increases with steering effort. Bend assist can ease the throttle and brake when approaching a tight corner. Brake before fast entries to leave grip for the turn.
 
-**Drifting** starts with a pulse of the rear brake. Try a right bend in the M4. Hold W and D, tap Space, then let go of Space and D. Watch the angle on the dashboard. More D will swing the tail farther out. A little A will straighten it. Release A as the car lines up with the exit. On a gamepad, ease the right trigger to trim the angle. With the wheel straight, Space applies the rear brake. S always brakes normally.
+**Drifting** works while you hold Space or the controller’s drift button. In the M4, hold W and D through a right turn and add Space. Release D to reduce the angle or briefly press A to catch the rear. Hold A longer to link into a left bend. Release Space to straighten smoothly, even if W stays down. Space alone leaves a straight-running car coasting. S brakes normally.
 
-Steering into the apex limits rear wheelspin, leaving more grip to tighten the line. Unwind the steering as the exit opens. On Kaze GP you can cross the kerb and use the paved runoff up to the wall. Expect less grip and more drag there. Watch the drift angle at the left of the screen and try a short countersteer before accelerating out.
+Steering into the apex limits rear wheelspin, leaving more grip to tighten the line. Unwind the steering as the exit opens. On Kaze GP you can cross the kerb and use the paved runoff up to the wall. Expect less grip and more drag there. Watch the drift angle below the car and try a short countersteer before accelerating out.
 
 During a slide, spinning the rear tires uses some of their cornering grip. The rear wheels, engine note and smoke respond to the slip at the tires. The SVJ sends some drive to the front axle, so it tends to pull out of a drift sooner. The game assists with countersteer and limits how fast the car can rotate. The model draws on Stanford’s work on [drift dynamics](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) and [rear wheel speed control](https://ddl.stanford.edu/publications/journal/towards-automated-vehicle-control-beyond-stability-limits-drifting-along).
 
@@ -166,13 +166,13 @@ Adjust **Motion blur** in Camera or Pause on any preset. It defaults to 65% (off
 
 | Preset | What it adds |
 | --- | --- |
-| **Low** | Fixed 1× pixel ratio, soft contact shadows under cars, lightweight motion blur, shorter traffic and scenery ranges. |
-| **Balanced** | Same 1× resolution and contact shadows with headlights on the road, the outer city and more distant traffic. |
+| **Low** | Native resolution, soft contact shadows under cars, lightweight motion blur, shorter traffic and scenery ranges. |
+| **Balanced** | Native resolution and contact shadows with headlights on the road, the outer city and more distant traffic. |
 | **High** | AgX tone mapping, HDR environment lighting, clearcoat matched to the paint finish, 2048 directional shadows, 4× MSAA, selective lamp and sign bloom, damp asphalt and glass reflections. |
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights and longer sight lines. |
-| **MAX** | 1.5× supersampling on top of device pixel ratio capped at 2, eight nearby lights, the wettest road and the longest view distance. |
+| **MAX** | Eight nearby lights, the wettest road and the longest view distance. |
 
-All presets use the same full player model, textures, traffic simulation and physics. Low and Balanced disable real-time shadow maps. Traffic uses pooled transforms and instanced meshes with distance limits. Frame rate depends on the device, resolution and browser.
+Every preset uses the display’s device pixel ratio, including fractional scaling. The full player model, textures, traffic simulation and physics stay the same. Low and Balanced request antialiasing from the browser. High through MAX use multisampling in the post-processing pass. Low and Balanced disable real-time shadow maps. Traffic uses pooled transforms and instanced meshes with distance limits. Frame rate depends on the device, resolution and browser.
 
 ## Multiplayer
 

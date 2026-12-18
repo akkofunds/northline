@@ -36,7 +36,7 @@ let sharedClouds;
 // One draw call, no per-frame allocation. Emit along the actual contact
 // paths between rendered frames, including when a device misses a frame.
 export function tyreSmoke(scene){
- const count=144,g=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry(2,2);
+ const count=224,g=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry(2,2);
  g.index=quad.index;g.setAttribute('position',quad.attributes.position);
  function field(name,n){
   const attribute=new T.InstancedBufferAttribute(new Float32Array(count*n),n);
@@ -51,55 +51,67 @@ export function tyreSmoke(scene){
    attribute vec3 source,wake;
    attribute vec4 puff;
    varying vec2 uvSmoke;
-   varying vec3 effect;
+   varying vec4 effect;
    varying float viewFade;
    void main(){
     float age=puff.x;
     if(age>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
     float strength=puff.y,seed=puff.z,side=puff.w;
-    float growth=sqrt(age+.01);
-    vec3 centre=source+wake*(1.-exp(-age*3.));
-
-    vec3 flow=mat3(viewMatrix)*wake;
-    float width=(.12+growth*(1.02+seed*.78)+age*1.58)*(.74+.47*strength);
-    float height=width*(.41+.28*seed+.18*age);
-    // Vortices from the two rear corners curl in opposite directions.
-    centre.y+=height*.65+age*age*(.65+.88*seed);
-    centre.xz+=age*.48*vec2(sin(age*7.+seed*9.),cos(age*6.+side*seed*4.));
+    // Alternating low sheets of rubber dust and rising lobes roll out of
+    // each contact patch. The initial velocity decays in world space.
+    float sheet=1.-step(.32,seed);
+    float growth=1.-exp(-2.65*age);
+    vec3 centre=source+wake*(1.-exp(-age*4.));
+    float swirl=seed*19.+age*5.;
+    centre.xz+=growth*vec2(sin(swirl),cos(swirl))*(.27+seed*.76);
+    float radius=(.27+growth*(3.3+seed*1.64)+.46*(1.-exp(-38.*age)))*(.66+.46*strength);
+    float height=radius*mix(.53+seed*.35,.255,sheet);
+    centre.y+=height*.75+age*age*(.35+seed*2.9);
     vec4 view=viewMatrix*vec4(centre,1.);
-    viewFade=smoothstep(.9,3.8,-view.z);
-    vec2 local=position.xy;
-    local.x+=local.y*(.32*side+.25*sin(12.*seed+age*3.));
-    view.xy+=local*vec2(width*(1.18+.28*abs(flow.x)),height);
-    uvSmoke=position.xy;
-    effect=vec3(age,strength,seed);
+    // Thin the plume near the chase camera so the road remains readable.
+    viewFade=smoothstep(1.65,5.8,-view.z);
+    if(viewFade<=.005){gl_Position=vec4(2.,2.,2.,1.);return;}
+    vec2 p=position.xy;
+    vec3 flow=mat3(viewMatrix)*wake;
+    p.x+=p.y*(.24*side+.24*sin(swirl));
+    view.xy+=p*vec2(radius*(1.12+.07*abs(flow.x)+.54*sheet),height);
+    uvSmoke=position.xy;effect=puff;
     gl_Position=projectionMatrix*view;
    }`,
   fragmentShader:`
    uniform sampler2D clouds;
    uniform float daylight;
    varying vec2 uvSmoke;
-   varying vec3 effect;
+   varying vec4 effect;
    varying float viewFade;
    void main(){
-    float age=effect.x,seed=effect.z;
-    vec2 p=uvSmoke;
-    vec2 offset=vec2(seed,fract(seed*13.7));
-    vec2 flow=offset+vec2(.09,-.19)*age;
-    vec4 curl=texture2D(clouds,p*.33+flow);
-    vec2 q=p+(curl.rg-.5)*(.72+.4*age);
-    vec4 folds=texture2D(clouds,q*.67+offset.yx+vec2(-age*.09,age*.12));
-    vec4 wisps=texture2D(clouds,q*vec2(1.48,2.3)+folds.gb*.28+flow.yx);
-    float density=curl.b*.36+folds.a*.28+folds.r*.12+wisps.g*.24;
-    float edge=1.-smoothstep(.55,1.,max(abs(p.x),abs(p.y)));
-    float mist=smoothstep(.04,.78,density+.07-.41*dot(q,q));
-    float strands=smoothstep(.22,.65,density+.4*(wisps.b-.5)-.38*abs(q.y+.16));
-    float life=smoothstep(0.,.03,age)*(1.-smoothstep(.18,.98,age));
-    float opacity=(mist*.68+strands*.32)*edge*life*(.12+.275*effect.y)*viewFade;
-    vec3 light=mix(vec3(.17,.24,.35),vec3(.70,.75,.81),daylight);
-    light*=.65+.40*density+.20*p.y+.15*age;
-    light.r+=.18*(1.-daylight)*(1.-smoothstep(.0,.18,age));
-    gl_FragColor=vec4(light,opacity);
+    float age=effect.x,strength=effect.y,seed=effect.z,side=effect.w;
+    vec2 p=uvSmoke,offset=vec2(seed*5.,seed*15.7);
+    // Warp broad lobes before sampling the smaller eddies. Shear pulls
+    // the upper edge outwards, leaving strands along the ground.
+    vec2 drift=vec2(side*age*.16,-age*.27);
+    vec4 curl=texture2D(clouds,p*.37+offset+drift);
+    vec2 q=p+(curl.rg-.5)*.86;
+    vec2 f=q*.76+(curl.ba-.5)*.28+offset.yx+drift.yx;
+    vec4 folds=texture2D(clouds,f);
+    vec4 detail=texture2D(clouds,q*vec2(1.7,2.4)+folds.gb*.35+offset+drift);
+    float n=.50*curl.b+.32*folds.a+.18*detail.g;
+    float limit=max(abs(p.x),abs(p.y));
+    float edge=(1.-smoothstep(.66,.997,limit))*smoothstep(-.98,-.63,p.y);
+    float cloud=smoothstep(.11,.52,n-.34*dot(q,q)+.22*(detail.b-.45));
+    float density=edge*cloud;
+    if(density<.008)discard;
+    float life=smoothstep(0.,.008,age)*(1.-smoothstep(.29,.99,age));
+    float opacity=density*life*(.13+.52*strength)*viewFade;
+    // Warm sunlit rims above a cooler, shaded core. Uncorrelated noise
+    // in the fourth channel cuts wisps across the denser rolling layer.
+    float relief=texture2D(clouds,f+vec2(-.027,.055)).a-folds.a;
+    float light=clamp(.42+.40*p.y+1.2*(n-.43)+1.05*relief+.36*(detail.r-.5),0.,1.);
+    vec3 colour=mix(vec3(.10,.135,.19),vec3(1.,.98,.92),light);
+    colour*=mix(vec3(.16,.215,.32),vec3(1.),daylight);
+    colour.r+=.22*(1.-daylight)*(1.-smoothstep(0.,.19,age));
+    gl_FragColor=vec4(colour,opacity);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`
  });
@@ -108,22 +120,22 @@ export function tyreSmoke(scene){
  const wind=new T.Vector3(),right=new T.Vector3();
  let index=0,since=0,heat=0,previous=null,continuing=false;
  const update=(car,matrix,dt,low,night)=>{
-  const size=low?80:count;
+  const size=low?136:count;
   if(previous!==car||g.instanceCount!==size){
    for(let i=0;i<count;i++)state.setX(i,2);
    mesh.visible=false;index=0;heat=0;continuing=false;previous=car;g.instanceCount=size;
   }
   const lateral=car.v-car.spec.cgToRear*car.r;
   const sliding=Math.hypot(lateral,.6*Math.max(0,car.spinSpeed));
-  const work=car.drift*T.MathUtils.smoothstep(sliding,1.3,10);
-  heat=T.MathUtils.damp(heat,work,work>heat?6:3.5,dt);
+  const work=car.drift*T.MathUtils.smoothstep(sliding,1.5,9.5);
+  heat=T.MathUtils.damp(heat,work,work>heat?8:3.5,dt);
   const emit=heat>.04&&sliding>1.2&&car.u>4;
   if(!emit&&!mesh.visible){continuing=false;return;}
   let live=false;
   for(let i=0;i<size;i++){
    const age=state.getX(i);
    if(age>=1)continue;
-   state.setX(i,age+dt/(1.2+.59*state.getZ(i)));live=true;
+   state.setX(i,age+dt/(1.78+.86*state.getZ(i)));live=true;
   }
   if(emit){
    for(let j=0;j<2;j++)feet[j].set((j-.5)*car.spec.track,.085,car.spec.cgToRear).applyMatrix4(matrix);
@@ -131,9 +143,9 @@ export function tyreSmoke(scene){
     for(let j=0;j<2;j++)last[j].copy(feet[j]);
     since=0;
    }
-   const interval=low ? .045 : .025;
+   const interval=low ? .039 : .024;
    right.setFromMatrixColumn(matrix,0);
-   wind.setFromMatrixColumn(matrix,2).multiplyScalar(-.087*car.u).addScaledVector(right,.24*lateral);
+   wind.setFromMatrixColumn(matrix,2).multiplyScalar(-.105*car.u).addScaledVector(right,.175*lateral);
    since+=dt;
    while(since>=interval){
     since-=interval;
@@ -141,9 +153,9 @@ export function tyreSmoke(scene){
      const side=j*2-1,seed=Math.random();
      point.lerpVectors(last[j],feet[j],1-since/dt);
      source.setXYZ(index,point.x,point.y,point.z);
-     point.copy(wind).addScaledVector(right,side*(.36+seed*.95)).multiplyScalar(.74+.44*Math.random());
+     point.copy(wind).addScaledVector(right,side*(.56+seed*1.72)).multiplyScalar(.74+.44*Math.random());
      wake.setXYZ(index,point.x,point.y,point.z);
-     state.setXYZW(index,since/1.25,heat,seed,side);
+     state.setXYZW(index,since/(1.78+.86*seed),heat,seed,side);
      index=(index+1)%size;live=true;
     }
     source.needsUpdate=wake.needsUpdate=true;
