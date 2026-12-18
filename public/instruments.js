@@ -38,20 +38,8 @@ export function localMap(canvas,car,others,paths,gp){
   c.stroke(paths.loops);c.lineWidth=.014*w/zoom;c.stroke(paths.ramps);
   if(inCity(car.distance))c.stroke(paths.streets);
  }
- const s=gp?look.s:car.distance,road=gp?null:ROADS[roadIndex(s)];
- if(gp||road&&!inCity(s)){
-  c.beginPath();c.moveTo(x,z);
-  const local=gp?0:localS(s),merge=gp?null:merges.get(road.index);
-  for(let d=6;d<=(gp?1050:540);d+=6){
-   if(gp)gp.sample(s+d,point);
-   else if(!road.closed&&local+d>=road.length){
-    if(!merge)break;
-    const next=ROADS[merge.road],along=local+d-road.length;
-    deckPoint(next.start+((merge.s+along)%next.length),Math.max(0,11-along*.2),0,point);
-   }else deckPoint(road.start+((local+d)%road.length),0,0,point);
-   c.lineTo(point.x,point.z);
-  }
-  c.lineWidth=.014*w/zoom;c.strokeStyle='#40eaff';c.stroke();
+ if(traceRoute(c,car,gp,gp?1050:540,6)){
+  c.lineWidth=.014*w/zoom;c.strokeStyle="#40eaff";c.stroke();
  }
  for(const o of others){
   if(Math.abs(o.x-x)>500||Math.abs(o.z-z)>500)continue;
@@ -65,4 +53,25 @@ export function localMap(canvas,car,others,paths,gp){
  c.translate(cx,cy);c.scale(w/200,w/200);
  c.beginPath();c.moveTo(0,-13);c.lineTo(10,9);c.lineTo(0,5);c.lineTo(-10,9);c.closePath();
  c.strokeStyle='#10141b';c.lineWidth=3;c.stroke();c.fill();c.resetTransform();
+}
+
+// Both map scales follow the same road through the next merge.
+export function traceRoute(c,car,gp,length,step){
+ const {x,z}=car.position;
+ const s=gp?look.s:car.distance,road=gp?null:ROADS[roadIndex(s)];
+ if(gp||road&&!inCity(s)){
+  c.beginPath();c.moveTo(x,z);
+  const local=gp?0:localS(s),merge=gp?null:merges.get(road.index);
+  for(let d=step;d<=length;d+=step){
+   if(gp)gp.sample(s+d,point);
+   else if(!road.closed&&local+d>=road.length){
+    if(!merge)break;
+    const next=ROADS[merge.road],along=local+d-road.length;
+    deckPoint(next.start+((merge.s+along)%next.length),Math.max(0,11-along*.2),0,point);
+   }else deckPoint(road.start+((local+d)%road.length),0,0,point);
+   c.lineTo(point.x,point.z);
+  }
+  return true;
+ }
+ return false;
 }

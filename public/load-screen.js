@@ -1,13 +1,38 @@
-import {GP_KM,GP_LAPS} from './gp-path.js';
+import {GP_KM,GP_LAPS,gpPath} from './gp-path.js';
 import {loadCar} from './cars.js';
 
 const $=id=>document.getElementById(id);
 const screen=$('loader'),body=document.body,drive=$('start');
 const savedCar=loadCar();
 const scenes={
- hesi:['expressway','No Hesi   /   01','Tokyo Expressway','Merge left from the covered ramp. Follow the green signs toward the bay.','東京   /   NIGHT RUN'],
- gp:['gp','Racing   /   02','Kaze GP','Watch the braking boards at the end of the back straight. The chicane leads into the west sector.',GP_KM+' KM   /   '+GP_LAPS+' LAPS'],
+ hesi:['No Hesi','Tokyo Expressway','Tokyo Bay  /  Live traffic'],
+ gp:['Racing','Kaze GP',GP_KM+' km  /  '+GP_LAPS+' laps']
 };
+// Trace the actual centreline as the session loads. No splash image download.
+async function trace(key){
+ const svg=$('load-trace'),line=$('load-line'),outline=$('load-outline');
+ line.removeAttribute('d');outline.removeAttribute('d');
+ let loX=Infinity,loZ=Infinity,hiX=-Infinity,hiZ=-Infinity,d='';
+ function point(x,z,first){
+  loX=Math.min(loX,x);loZ=Math.min(loZ,z);hiX=Math.max(hiX,x);hiZ=Math.max(hiZ,z);
+  d+=(first?'M':'L')+Math.round(x)+' '+Math.round(z);
+ }
+ if(key==='gp'){
+  for(let i=0;i<gpPath.length;i+=4)point(gpPath[i][0],gpPath[i][1],!i);
+  d+='Z';
+ }else{
+  const {ROADS,ROAD_SAMPLES}=await import('./track.js');
+  if(active!==key)return;
+  for(const r of ROADS){
+   const a=ROAD_SAMPLES[r.index];
+   for(let i=0;i<a.count;i+=12)point(a.x[i],a.z[i],!i);
+   if(r.closed)d+='Z';
+  }
+ }
+ svg.setAttribute('viewBox',[loX,loZ,hiX-loX,hiZ-loZ].join(' '));
+ svg.setAttribute('stroke-width',(hiX-loX)*(key==='gp'?.0068:.0036));
+ line.setAttribute('d',d);outline.setAttribute('d',d);
+}
 const params=new URLSearchParams(location.search);
 export const automatic=params.get('drive')==='1';
 let active='',fading,assets={},openingCar=automatic;
@@ -16,7 +41,7 @@ export const paint=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimat
 function busy(on){
  body.classList.toggle('preparing-car',on);
  drive.disabled=on;
- // The mode and graphics controls can be used while loading.
+ // Keep the dial usable for a later vehicle swap while Drive is disabled.
  $('tab-garage').inert=$('tab-convoy').inert=on;
  document.querySelector('[data-tab=garage]').disabled=on;
  if(!on)delete drive.dataset.progress;
@@ -30,57 +55,49 @@ export function progress(value,label,detail=''){
   drive.dataset.progress=percent;
   const restoring=active==='garage'&&savedCar!=='bmw'&&value<64;
   $('load-status').textContent=restoring?'Preparing garage':label;
-  return;
+  if(active==='car')return;
  }
  $('loader-status').textContent=label;
  $('load-detail').textContent=detail;
  $('load-progress').value=value;
  $('load-value').textContent=percent;
+ $('load-line').style.strokeDashoffset=100-value;
+ $('load-line').style.setProperty('--remaining',(100-value)+'%');
 }
 export function begin(key,name){
  clearTimeout(fading);active=key;body.classList.remove('ready');
- if(!scenes[key]){
-  screen.hidden=true;
-  busy(true);
-  progress(2,'Loading '+(name||'BMW M4'));
-  return;
+ screen.classList.remove('failed');$('retry').hidden=true;
+ if(key==='car'){
+  screen.hidden=true;busy(true);progress(2,'Loading '+name);return;
  }
- const [photo,tag,title,tip,meta]=scenes[key];
  screen.hidden=false;screen.dataset.stage=key;
  $('menu').inert=true;
- screen.classList.remove('failed');
- screen.style.setProperty('--photo','url(assets/ui/'+photo+'.jpg)');
+ if(key==='garage'){
+  busy(true);progress(2,'Opening garage','Preparing Northline');return;
+ }
+ const [tag,title,meta]=scenes[key];
  $('load-title').textContent=title;$('load-kicker').textContent=tag;
- $('loader-tip').textContent=tip;$('load-tag').textContent=meta;$('retry').hidden=true;
- progress(2,'Opening session','Checking local files');
+ $('load-tag').textContent=meta;
+ trace(key).catch(()=>{});progress(2,'Opening session','Checking local files');
 }
 export function finish(){
- const opening=active==='garage';
- const inline=opening||active==='car';
- body.classList.remove('opening');
- body.classList.add('ready');
- if(inline){
-  busy(false);
-  $('load-status').textContent='Ready to drive';
-  if(opening&&!params.has('room')&&document.activeElement===body)drive.focus({preventScroll:true});
- }else{
-  delete drive.dataset.progress;
-  progress(100,'Ready','Session ready');
+ const opening=active==='garage',car=active==='car';
+ if(!car){
+  progress(100,'Ready',opening?'Garage ready':'Session ready');
   $('menu').inert=false;
-  fading=setTimeout(()=>{if(!active)screen.hidden=true;},410);
+  fading=setTimeout(()=>{if(!active)screen.hidden=true;},350);
  }
- active='';
+ body.classList.remove('opening');body.classList.add('ready');
+ if(opening||car){
+  busy(false);$('load-status').textContent='Ready to drive';
+  if(opening&&!params.has('room')&&document.activeElement===body)drive.focus({preventScroll:true});
+ }
+ delete drive.dataset.progress;active='';
 }
 export function fail(label,retry=()=>location.reload()){
- if(active==='garage'){
-  delete drive.dataset.progress;
-  $('load-status').textContent=label;
-  drive.disabled=false;drive.dataset.retry='true';drive.textContent='Retry';drive.onclick=retry;
-  return;
- }
  clearTimeout(fading);screen.hidden=false;body.classList.remove('ready');
  screen.classList.add('failed');$('retry').hidden=false;$('retry').onclick=retry;
- $('loader-status').textContent=label;$('load-detail').textContent='Check the connection and try again.';
+ $('loader-status').textContent=label;$('load-detail').textContent='Check your connection and try again.';
 }
 export function assetURL(url){
  if(!url.startsWith('./assets/')&&!url.startsWith('assets/'))return url;

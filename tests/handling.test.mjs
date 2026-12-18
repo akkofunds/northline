@@ -25,12 +25,12 @@ for(const spec of Object.values(SPECS)){
    if(u>=20)assert.ok(Math.abs(angle(street))<6);
   }
  });
- test(spec.id+' handbrake supports a sustained slide in both directions and a clean release',()=>{
+ test(spec.id+' drift mode supports a sustained slide in both directions and a clean release',()=>{
   for(const side of [-1,1]){
    const c=rolling(spec,30);
    drive(c,.18,{steer:side,throttle:1});
-   drive(c,1.2,{steer:side,handbrake:true,throttle:1});
-   assert.ok(angle(c)*side>16&&angle(c)*side<32);
+   drive(c,1.2,{steer:side,driftMode:true,throttle:1});
+   assert.ok(angle(c)*side>32&&angle(c)*side<44);
    assert.ok(c.u>18&&c.r*side>0);
    drive(c,1.4,{throttle:.4});
    assert.ok(Math.abs(angle(c))<2&&Math.abs(c.r)<.12);
@@ -41,7 +41,7 @@ for(const spec of Object.values(SPECS)){
   for(const side of [-1,1]){
    const c=rolling(spec,30);
    drive(c,.18,{steer:side,throttle:1});
-   drive(c,1.3,{handbrake:true,steer:side,throttle:1});
+   drive(c,1.3,{driftMode:true,steer:side,throttle:1});
    const entry=side*angle(c),power={...c},counter={...c};
    drive(c,.1,{});
    assert.ok(side*angle(c)>.9*entry&&side*c.r>0,'no immediate reversal');
@@ -54,50 +54,46 @@ for(const spec of Object.values(SPECS)){
    assert.ok(Math.abs(c.slipRear)<.01&&Math.abs(c.r)<.02&&c.rearLoss===0);
   }
  });
- test(spec.id+' throttle carries a flick after Space is released and opposite lock catches it',()=>{
+ test(spec.id+' holds a power slide, trims with the throttle and catches on Space release',()=>{
   for(const side of [-1,1]){
-   const c=rolling(spec,25);
+   const c=rolling(spec,30);
    drive(c,.18,{steer:side,throttle:1});
    const grip={...c};
    drive(grip,1.48,{steer:side,throttle:1});
    assert.ok(Math.abs(angle(grip))<5&&grip.drift===0);
-   drive(c,.12,{steer:side,throttle:1,handbrake:true});
-   assert.ok(c.spinSpeed<0,'handbrake slows rear wheels even at full throttle');
-   drive(c,.16,{steer:side,throttle:1,handbrake:true});
+   drive(c,.62,{steer:side,throttle:1,driftMode:true});
+   assert.ok(c.spinSpeed>0,'rear wheels driven through the slide');
    const lift={...c},trim={...c},counter={...c},deeper={...c};
-   drive(c,1.2,{throttle:1});
-   drive(trim,1.2,{throttle:.8,analog:true});
-   drive(lift,1.2,{});
-   drive(counter,1.2,{steer:-side,throttle:1});
-   drive(deeper,1.2,{steer:side,throttle:1});
-   assert.ok(side*angle(c)>15&&side*angle(c)<30);
+   drive(c,1.2,{driftMode:true,throttle:1});
+   drive(trim,1.2,{driftMode:true,throttle:.56,analog:true});
+   drive(lift,1.6,{throttle:1});
+   drive(counter,.6,{driftMode:true,steer:-side,throttle:1});
+   drive(deeper,1.2,{driftMode:true,steer:side,throttle:1});
+   assert.ok(side*angle(c)>17&&side*angle(c)<32);
    assert.ok(side*c.steer<-.1&&side*c.r>0,'wheels countersteer as body rotates');
-   assert.ok(c.spinSpeed>2&&c.wheelSpin>.05);
-   assert.ok(indicatedRpm(c)>indicatedRpm({...c,spinSpeed:0})+200);
-   assert.ok(side*angle(deeper)>side*angle(c)+4);
+   assert.ok(c.spinSpeed>1&&c.wheelSpin>.04);
+   assert.ok(indicatedRpm(c)>indicatedRpm({...c,spinSpeed:0})+100);
+   assert.ok(side*angle(deeper)>side*angle(c)+6);
    assert.ok(side*angle(trim)>3&&side*angle(trim)<side*angle(c)-3);
-   assert.ok(Math.abs(angle(counter))<3&&Math.abs(angle(lift))<2);
+   assert.ok(side*angle(counter)<side*angle(c)&&Math.abs(angle(lift))<2);
    assert.equal(lift.spinSpeed,0);
    assert.ok(lift.wheelSpin<.01&&lift.drift<.01);
   }
  });
- test(spec.id+' a second handbrake pull can link opposite slides',()=>{
-  const c=rolling(spec,25);
-  drive(c,.18,{steer:1,throttle:1});
-  drive(c,.28,{steer:1,throttle:1,handbrake:true});
-  drive(c,1.2,{throttle:1});
-  assert.ok(angle(c)>15);
-  drive(c,.72,{steer:-1,throttle:1,handbrake:true});
-  drive(c,.85,{throttle:1});
-  assert.ok(angle(c)<-10&&c.steer>0&&c.r<0);
-  drive(c,1.5,{});
+ test(spec.id+' can link opposite slides without releasing Space',()=>{
+  const c=rolling(spec,28);
+  drive(c,1.1,{steer:1,throttle:1,driftMode:true});
+  assert.ok(angle(c)>30);
+  drive(c,1.6,{steer:-1,throttle:1,driftMode:true});
+  assert.ok(angle(c)<-28&&c.steer>0&&c.r<0);
+  drive(c,1.7,{});
   assert.ok(Math.abs(angle(c))<1&&Math.abs(c.r)<.03&&c.drift===0);
  });
  test(spec.id+' a brief tap of Space produces less slip than a sustained slide',()=>{
   for(const speed of [15,30,50]){
    const c=rolling(spec,speed);
    drive(c,.18,{steer:1,throttle:1});
-   drive(c,.15,{steer:1,throttle:1,handbrake:true});
+   drive(c,.15,{steer:1,throttle:1,driftMode:true});
    for(let i=0;i<36;i++){
     drive(c,1/24,{});
     assert.ok(Math.abs(angle(c))<15);
@@ -105,10 +101,11 @@ for(const spec of Object.values(SPECS)){
    assert.ok(Math.abs(c.slipRear)<.01&&c.drift<.01);
   }
  });
- test(spec.id+' straight handbrake does not kick the tail out and S never shifts to reverse',()=>{
+ test(spec.id+' straight Space does not slow the car or kick the tail out and S never shifts to reverse',()=>{
   const c=rolling(spec,24);
-  drive(c,.75,{handbrake:true});
-  assert.ok(c.u<23&&c.drift===0&&c.r===0);
+  const coast={...c};drive(coast,.75,{});
+  drive(c,.75,{driftMode:true});
+  assert.ok(c.u===coast.u&&c.drift===0&&c.r===0);
   drive(c,5,{brake:1});
   assert.ok(!c.reverse&&Math.abs(c.u)<.1);
   drive(c,.9,{reverse:true});assert.ok(c.reverse&&c.u<0);
@@ -132,14 +129,14 @@ for(const spec of Object.values(SPECS)){
    assert.ok(car.r*steer>0,'still turns after lifting');
   }
  });
- test(spec.id+' unwinds a handbrake slide with steering held and stays caught on throttle',()=>{
+ test(spec.id+' unwinds a drift with steering held and stays caught on throttle',()=>{
   for(const steer of [-1,1]){
    const car=rolling(spec,35);
    drive(car,.2,{steer,throttle:1});
-   drive(car,.4,{steer,throttle:1,handbrake:true});
+   drive(car,.4,{steer,throttle:1,driftMode:true});
    assert.ok(angle(car)*steer>10);
    drive(car,1.5,{steer});
-   assert.equal(car.slideArmed,false);
+   assert.equal(car.slideTime,0);
    assert.ok(Math.abs(angle(car))<4);
    drive(car,1,{steer,throttle:1});
    assert.equal(car.drift,0);

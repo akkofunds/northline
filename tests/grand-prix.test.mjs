@@ -2,12 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CITY} from '../public/track.js';
 import {gp,gridStart} from '../public/course.js';
-import {gpBox} from '../public/gp-path.js';
+import {gpBox,gpTurns} from '../public/gp-path.js';
 import {Heat} from '../public/heat.js';
 import {createRelay} from '../relay.mjs';
 
 test('Kaze GP is a continuous flat circuit with a staggered grid',()=>{
  assert.ok(gp.length>16180&&gp.length<16200);
+ let end=0;
+ for(const turn of gpTurns){
+  assert.ok(turn.entry-end>=59.99,'space to straighten between bends');
+  assert.ok(Math.abs(turn.angle)<=110*Math.PI/180);
+  assert.ok(turn.radius>=90);
+  end=turn.exit;
+ }
  const grid=new Set();
  for(let i=0;i<20;i++){
   const [stripe,z]=gpBox(i),p=gridStart('gp',i);

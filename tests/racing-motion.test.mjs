@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCar,stepCar,swapCar,SPECS} from '../public/car-physics.js';
+import {gpTurns} from '../public/gp-path.js';
 import {gp,gridStart} from '../public/course.js';
 import {CITY,ROAD,deltaS,wrapS} from '../public/track.js';
 import {Heat} from '../public/heat.js';
@@ -26,7 +27,7 @@ for(const spec of Object.values(SPECS)){
   drive(car,3,gas);assert.ok(car.gear>3);assert.equal(car.nitro,0);assert.equal(car.nitroActive,false);
   drive(car,1,{throttle:1});assert.ok(car.nitro<.06);
   drive(car,23,{throttle:.6});assert.equal(car.nitro,1);
-  for(const input of [{throttle:1,brake:1},{throttle:1,handbrake:true},{throttle:0}]){
+  for(const input of [{throttle:1,brake:1},{throttle:1,driftMode:true},{throttle:0}]){
    const c=rolling(spec,input.throttle===0?22:30);
    drive(c,.3,{nitro:true,...input});
    assert.equal(c.nitro,1);
@@ -34,19 +35,36 @@ for(const spec of Object.values(SPECS)){
   const stopped=createCar(0,0,spec);drive(stopped,.12,gas);assert.equal(stopped.nitro,1);
   drive(stopped,2,{reverse:true,nitro:true});assert.equal(stopped.nitro,1);
  });
- test(spec.id+' a quick Space flick holds a steerable slide on the throttle',()=>{
+ test(spec.id+' can drift through the fourth Kaze corner and unwind before the next turn',()=>{
+  const bend=gpTurns[3],entry=gp.section(bend.entry),hit={};
+  const car=rolling(spec,35.5);
+  car.s=CITY-entry.z;car.x=entry.x;car.psi=Math.atan2(entry.ux,-entry.uz);
+  const input={sport:true,steer:Math.sign(bend.angle),throttle:1,driftMode:true};
+  let peak=0;
+  for(let i=0;i<240*6;i++){
+   stepCar(car,input,1/240,flat);
+   assert.ok(gp.near(car.x,CITY-car.s,hit)<-car.spec.width/2,'stay inside the kerb');
+   peak=Math.max(peak,Math.abs(angle(car)));
+   if(hit.s>bend.apex+24)input.steer=0;
+   if(hit.s>bend.exit)break;
+  }
+  assert.ok(hit.s>=bend.exit&&peak>30&&peak<48);
+  drive(car,1.6,{throttle:1});
+  assert.ok(Math.abs(angle(car))<2&&car.drift<.01);
+ });
+ test(spec.id+' holding Space tightens the line and restores nitro',()=>{
   for(const steer of [-1,1]){
    const c=rolling(spec,30);c.nitro=.25;
    drive(c,.13,{steer,throttle:1});
-   drive(c,.08,{steer,throttle:1,handbrake:true});
+   drive(c,.48,{steer,throttle:1,driftMode:true});
    const inside={...c},coast=rolling(spec,30);coast.nitro=c.nitro;
-   drive(c,1.55,{throttle:1});drive(inside,1.55,{steer,throttle:1});drive(coast,1.55,{throttle:1});
+   drive(c,1.55,{driftMode:true,throttle:1});drive(inside,1.55,{driftMode:true,steer,throttle:1});drive(coast,1.55,{throttle:1});
    assert.ok(angle(c)*steer>10);
    assert.ok(angle(inside)*steer>angle(c)*steer+5);
    assert.ok(c.nitro>coast.nitro+.025);
    const radius=x=>Math.hypot(x.u,x.v)/Math.abs(x.r);
    assert.ok(radius(inside)<radius(c)*.93,'pressing into the turn tightens the line');
-   drive(c,.18,{steer:-steer});drive(c,1,{});
+   drive(c,.18,{steer:-steer});drive(c,1.5,{});
    assert.ok(Math.abs(angle(c))<1&&Math.abs(c.r)<.04);
   }
  });

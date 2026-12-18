@@ -5,14 +5,14 @@ assert.deepEqual(QUALITY_NAMES,['low','balanced','high','ultra','max']);
 for(let i=1;i<QUALITY_NAMES.length;i++){const a=QUALITY[QUALITY_NAMES[i-1]],b=QUALITY[QUALITY_NAMES[i]];
  for(const k of ['shadows','traffic','trafficRange','worldRange','cityRange','lampLights','bloom','wet','towerGlass','towerFrames','reflections'])assert(b[k]>=a[k],`${QUALITY_NAMES[i]}.${k} >= ${QUALITY_NAMES[i-1]}.${k}`);
  assert(renderScale(b,2)>=renderScale(a,2));}
-// Low: no HDR effects, no shadows, fixed 1x resolution, the full car and the near city only.
-assert.equal(QUALITY.low.post,false);assert.equal(QUALITY.low.shadows,0);assert.equal(renderScale(QUALITY.low,2),1);assert.equal(QUALITY.low.lean,true);assert.equal(QUALITY.low.outerCity,false);
-// MAX: supersampled, ambient occlusion, the sharpest shadows, wet roads, the whole city.
-assert(renderScale(QUALITY.max,1)>1);assert.equal(QUALITY.max.ao,true);assert.equal(QUALITY.max.shadows,4096);assert(QUALITY.max.wet>QUALITY.ultra.wet);
+// Low: no HDR effects, no shadows, native resolution, the full car and the near city only.
+assert.equal(QUALITY.low.post,false);assert.equal(QUALITY.low.shadows,0);assert.equal(renderScale(QUALITY.low,2),2);assert.equal(QUALITY.low.lean,true);assert.equal(QUALITY.low.outerCity,false);
+// MAX: ambient occlusion, the sharpest shadows, wet roads, the whole city.
+for(const q of Object.values(QUALITY))for(const dpr of [1,1.25,1.5,2,3])assert.equal(renderScale(q,dpr),dpr);assert.equal(QUALITY.max.ao,true);assert.equal(QUALITY.max.shadows,4096);assert(QUALITY.max.wet>QUALITY.ultra.wet);
 
 // Dynamic resolution remains a separately tested opt-in controller.
 import {DynamicResolution,MotionExposure} from '../public/performance.js';
-for(const q of [QUALITY.low,QUALITY.balanced]){assert.equal(q.shadows,0);assert.equal(q.physical,false);assert.equal(renderScale(q,3),1);assert(!q.dynamic);}
+for(const q of [QUALITY.low,QUALITY.balanced]){assert.equal(q.shadows,0);assert.equal(q.physical,false);assert.equal(renderScale(q,3),3);assert(!q.dynamic);}
 for(const q of [QUALITY.high,QUALITY.ultra,QUALITY.max]){assert(q.physical&&q.shadows&&q.wet&&q.bloom);}
 const device=full=>scale=>Math.max(1/60,scale*scale/full),drive=(d,frame,seconds)=>{let changes=0;for(let t=0;t<seconds;){const dt=frame(d.scale);t+=dt;if(d.update(dt))changes++;}return changes;};
 {const d=new DynamicResolution({min:.6}),chromebook=device(30);drive(d,chromebook,20);

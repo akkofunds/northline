@@ -4,21 +4,18 @@
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="session.css"><link rel="stylesheet" href="cockpit.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="load-screen.js"></script><script type="module" src="ui.js"></script></head>
 <body class="opening"><div id="world"></div><div class="vignette"></div>
 
-<section id="loader" aria-label="Loading Northline" hidden>
- <div class="session-photo"></div>
- <div class="load-brand"><i class="speed-mark"></i> NORTHLINE</div>
- <div class="load-tag" id="load-tag">東京 &nbsp; / &nbsp; JAPAN</div>
+<section id="loader" data-stage="garage" aria-label="Loading Northline">
+ <div class="load-brand"><i></i>NORTHLINE</div>
  <div class="load-caption">
-  <span class="load-kicker" id="load-kicker">NORTHLINE &nbsp; / &nbsp; TOKYO</span>
-  <h1 id="load-title">Midnight Run</h1>
-  <p id="loader-tip">Choose a car and set up your drive.</p>
+  <span id="load-kicker"></span>
+  <h1 id="load-title"></h1>
+  <p id="load-tag"></p>
  </div>
- <div class="load-foot">
-  <div class="load-meter"><div><span id="loader-status" role="status">Opening garage</span><strong id="load-value">0%</strong></div>
-   <progress id="load-progress" aria-label="Loading progress" max="100" value="0"></progress>
-   <div class="load-meta"><small id="load-detail">Preparing the garage</small><button id="retry" hidden>Retry</button></div>
-  </div>
-  <div id="load-control"><kbd>Space</kbd> Tap as you turn<kbd>W</kbd> Hold to drift</div>
+ <svg id="load-trace" aria-hidden="true"><path id="load-outline"/><path id="load-line" pathLength="100"/></svg>
+ <div class="load-meter">
+  <div><span id="loader-status" role="status">Opening garage</span><strong id="load-value">0%</strong></div>
+  <progress id="load-progress" aria-label="Loading progress" max="100" value="0"></progress>
+  <div><small id="load-detail">Preparing Northline</small><button id="retry" hidden>Retry</button></div>
  </div>
 </section>
 
@@ -108,7 +105,7 @@
   <div class="speedo"><svg viewBox="0 0 200 200" id="tach" aria-hidden="true"><path d="M48 177A93 93 0 1 1 193 100" fill="none" stroke="#ffffff5c" stroke-width="2"/><path d="M186.3 65.3A93 93 0 0 1 193 100" fill="none" stroke="#ff1863" stroke-width="3.3"/><g id="ticks" text-anchor="middle" font-size="8" font-family="Barlow, sans-serif" font-weight="600"/><path id="needle" d="M98 3h4l-1.4 44h-1.2Z" fill="white"/></svg><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
    <label class="tank">N₂O<progress id="nitro" value="100" max="100" aria-label="Nitro charge"></progress></label>
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
-  <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><span id="map-label">NORTHLINE FWY</span><button id="map-toggle" aria-label="Toggle full circuit map" aria-expanded="false">M</button></div><span id="map-next"></span><button id="map-name" aria-label="Open map"><b id="map-car">BMW M4</b></button></div>
+  <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><i></i><span id="map-label"></span><span id="map-detail"></span><button id="map-toggle" aria-label="Close map" aria-expanded="false"><kbd>M</kbd> Close</button></div><div class="map-foot"><span id="map-next"></span><div class="map-key"><span>You</span><span>Drivers</span><span id="map-route-key">Route</span></div></div><button id="map-name" aria-label="Open map"><b id="map-car">BMW M4</b></button></div>
  </section>
  <footer><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Nitro</span><span><kbd>C</kbd>Camera</span><span><kbd>M</kbd>Map</span><span><kbd>V</kbd>Recenter</span><span id="race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Reset</span><span><kbd>Esc</kbd>Pause</span><button id="sound">Sound on</button></footer>
 </div>

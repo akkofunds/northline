@@ -26,6 +26,6 @@ export function cooldownInput(car,out={}){
  }
  const error=target-v;
  out.sport=out.analog=true;out.steer=steer;out.throttle=clamp(.13+error*.13,0,.52);
- out.brake=clamp((-error-1)*.088,0,.49);out.handbrake=out.nitro=out.reverse=false;
+ out.brake=clamp((-error-1)*.088,0,.49);out.driftMode=out.nitro=out.reverse=false;
  return out;
 }
