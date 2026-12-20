@@ -22,6 +22,7 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Accelerate with W / Up, steer with A / D or Left / Right, and brake with S / Down. Holding the brake at a stop keeps the car stationary. Hold Q to reverse.
 - Lift off W mid-turn to coast through a corner. Rear grip recovers as you lift during a drift.
 - To [drift](docs/drift.jpg), hold **Space** while turning above 11 mph (18 km/h). Use W for power and A or D to adjust the slide. Release Space to regain grip. B recovers the car and R restarts a solo drive.
+- In **Tuning** or **Pause**, choose **Drift momentum**. The default **Assisted** setting helps hold speed while you stay on the gas. **Natural** lets the tires scrub speed as you slide. Both settings save on this device. Braking, lifting and running onto grass still slow the car.
 - Hold **Shift** with the accelerator to use nitro. Listen for the opening hiss and rising intake note. You can see boost jets on other drivers’ cars too. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and drift mode. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
 - Press C to move smoothly between chase, cockpit and bonnet views.
@@ -46,7 +47,7 @@ The menu shows your car in a live garage. Use the dial or the tabs to choose a r
 - The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. A [startup screen](docs/startup.jpg) shows progress until the model, saved paint and shaders are ready. The centre button tracks any later car swaps.
 - [No Hesi](docs/expressway-loading.jpg) and [Kaze GP](docs/gp-loading.jpg) have their own loading screens. The map outline follows the actual course. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
 - On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
-- Use **Mode** for graphics and **Tuning** for drift angle, camera and motion blur. Switch sections directly with the tabs. The menu clock shows Central Time.
+- Use **Mode** for graphics and **Tuning** for drift angle, momentum, camera and motion blur. Switch sections directly with the tabs. The menu clock shows Central Time.
 - Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
 - **HUD** shows points, combo and distance in No Hesi. Kaze GP shows the lap, running time, distance to the line and a lap progress bar. The standings appear in multiplayer. The speedometer arc follows engine RPM and turns red near the limiter.
 - Open Pause to change modes, adjust graphics, copy a room invite or return to the main menu.
@@ -152,6 +153,8 @@ Set **Target drift angle** in [Tuning](docs/tuning.jpg) or Pause. The slider run
 
 The number below the car measures the angle between the car’s heading and its direction of travel. The front wheels countersteer as the slide develops. The gearbox holds its gear under power in a deep slide so the drop in forward speed alone won’t trigger a downshift. Going beyond the white lines costs grip and adds drag.
 
+The rear wheel controller compares tire speed with the speed along the car’s path. This keeps power available even when the car is nearly sideways. Assisted mode offsets a limited amount of drag in the direction of travel and adds cornering force while you steer. It fades as you straighten the car. Natural mode keeps the steering and yaw assistance but removes those two extra forces.
+
 During a slide, spinning the rear tires uses some of their cornering grip. The rear wheels, engine note and smoke respond to the slip at the tires. The SVJ sends some drive to the front axle, so it tends to pull out of a drift sooner. The game assists with countersteer and limits how fast the car can rotate. The model draws on Stanford’s work on [drift dynamics](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) and [rear wheel speed control](https://ddl.stanford.edu/publications/journal/towards-automated-vehicle-control-beyond-stability-limits-drifting-along).
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
@@ -171,10 +174,12 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **Low** | Native resolution, soft contact shadows under cars, lightweight motion blur, shorter traffic and scenery ranges. |
 | **Balanced** | Native resolution and contact shadows with headlights on the road, the outer city and more distant traffic. |
 | **High** | AgX tone mapping, HDR environment lighting, clearcoat matched to the paint finish, 2048 directional shadows, 4× MSAA, selective lamp and sign bloom, damp asphalt and glass reflections. |
-| **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights and longer sight lines. |
-| **MAX** | Eight nearby lights, a satin finish on damp asphalt and the longest view distance. |
+| **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
+| **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
 
-Kaze and the expressway share one linear noise texture for road grain. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
+Kaze and the expressway share one linear noise texture for road grain. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze and draw nearby grass beside the forest guardrails in one batch. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
+
+The sky combines two moving cloud layers with lighting based on the sun’s position. Ultra and MAX add a local cubemap to the clearcoat of the car you drive. All six faces load before driving, then one face updates per frame. The map is 64 px per face on Ultra and 128 px on MAX. Lower presets skip this extra render pass.
 
 Every preset uses the display’s device pixel ratio, including fractional scaling. The full player model, textures, traffic simulation and physics stay the same. Low and Balanced request antialiasing from the browser. High through MAX use multisampling in the post-processing pass. Low and Balanced disable real-time shadow maps. Traffic uses pooled transforms and instanced meshes with distance limits. Frame rate depends on the device, resolution and browser.
 

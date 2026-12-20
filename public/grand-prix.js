@@ -356,7 +356,7 @@ export async function buildGP(scene){
  batches.clear();
  for(const o of groups)if(!o.isInstancedMesh)o.geometry.computeBoundingSphere();
  let range=1300,low=false;
- return {course:gp,quality:q=>{low=q.lean;range=low?560:1350;
+ return {root,course:gp,quality:q=>{low=q.lean;range=low?560:1350;
   if(Boolean(asphalt.defines.DETAIL)!==q.physical){
    if(q.physical)asphalt.defines.DETAIL=1;else delete asphalt.defines.DETAIL;
    asphalt.needsUpdate=true;

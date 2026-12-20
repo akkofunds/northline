@@ -173,6 +173,18 @@ body.playing #hud footer #sound{white-space:nowrap}
 #pause-panel .pause-tuning{margin:20px 0 0;color:#ff8763;font:600 11px/1 var(--sans);letter-spacing:.19em;text-transform:uppercase}
 #pause-panel .pause-graphics{margin-top:10px;padding-top:0;border:none}
 #pause-panel .pause-graphics.blur-setting{grid-column:auto}
+#pause-panel .pause-graphics.carry-setting{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+#pause-panel .carry-setting select{flex:1;margin:0;min-width:12em}
+@media(max-height:760px){
+ #menu #tab-camera label{margin-top:10px}
+ #menu #tab-camera .angle-setting{padding:10px 0 6px}
+ #menu #tab-camera .angle-setting+.help{margin-bottom:9px}
+ #menu #tab-camera input[type=range]{margin-top:4px}
+}
+@media(max-width:420px){
+ #pause-panel .pause-graphics.carry-setting{display:block}
+ #pause-panel .carry-setting select{margin-top:7px}
+}
 #pause-panel .pause-side{padding:var(--p)}
 #pause-panel .pause-keys{gap:17px 10px;font-size:11px;color:#ccd8e3}
 #pause-panel .pause-keys b{color:var(--flame)}

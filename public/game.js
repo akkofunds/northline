@@ -1,3 +1,4 @@
+import {RoadReflections} from './road-reflections.js';
 import {physicalPaint,finishCoat} from './paint.js';
 import {instruments} from './instruments.js';
 import {driveDial} from './dial.js';
@@ -72,6 +73,7 @@ if(!TIME_MODES.includes(savedTime))savedTime=null;
 let timeMode=savedTime||'night';
 const sky=lighting(scene,renderer,moon);sky.setMode(timeMode);
 const post=new Post(renderer,scene,camera);
+const roadReflections=new RoadReflections();
 
 // ---------------------------------------------------------------- the city
 let corridor=null,launching=false;
@@ -318,10 +320,11 @@ function applyQuality(){
  if(quality.shadows){moon.shadow.mapSize.set(quality.shadows,quality.shadows);const r=quality.shadows>=4096?60:quality.shadows>=2048?48:36;Object.assign(moon.shadow.camera,{left:-r,right:r,top:r,bottom:-r});moon.shadow.camera.updateProjectionMatrix();}
  if(moon.shadow.map){moon.shadow.map.dispose();moon.shadow.map=null;}
  for(const r of Object.values(rides))if(r.ready)finishCoat(r,quality.physical);
+ roadReflections.configure(courseScene?.root||world?.group,quality,ride);
  post.configure(quality);post.setSize(innerWidth,innerHeight);
  city?.quality(quality);streets?.quality(quality);courseScene?.quality?.(quality);traffic.range=quality.trafficRange;traffic.low=quality.lean;traffic.lamps=quality.glow;
  nightUniforms.wetness.value=quality.wet;nightUniforms.quality.value=QUALITY_LEVEL.indexOf(qualityName);
- scene.userData.fogScale=qualityName==='low'?1.5:1;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
+ scene.userData.fogScale=courseScene?(quality.lean?4:2.9):qualityName==='low'?1.5:1;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
  // Shader programs depend on the number of lights: switched only here.
  for(const l of headlights)l.visible=quality.headlights;
 }
@@ -374,6 +377,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
    // controls stay locked while the first real frames upload textures.
    update(.001,performance.now()/1000);
    await renderer.compileAsync(scene,camera);
+   roadReflections.render(renderer,scene,carPos,ride);
    screen.progress(94,'Rendering the first view','Uploading textures');await screen.paint();
    for(let i=0;i<2;i++){
     update(.001,performance.now()/1000);city?.skyline.renderProbe(renderer,scene,camera.position);
@@ -393,7 +397,7 @@ function recover(){
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  // On a ramp, its lane; in the parking area's lot, where it is.
  const r=roadAt(car.s);if(courseScene)courseScene.course.recover(car);else if(inCity(car.s))recoverStreet(car);else if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,commit:0,slideDemand:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,commit:0,arcHold:0,slideDemand:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 const opponents=[];
 function raceOthers(){
@@ -528,6 +532,17 @@ $('plate-text').oninput=()=>{const field=$('plate-text'),text=cleanPlate(field.v
 $('plate-text').onblur=showGarage;$('plate-style').onchange=()=>setGarage({plateStyle:$('plate-style').value});
 // The plates are drawn in Barlow: draw them again once it has loaded.
 showGarage();document.fonts?.load('600 40px Barlow').then(()=>{showGarage();for(const r of Object.values(rides))if(r.applyGarage)r.garage=r.applyGarage(r.garage,true);traffic.plates.draw();}).catch(()=>{});
+let driftCarry=true;
+const carryControls=['drift-carry','pause-carry'];
+function setCarry(value){
+ driftCarry=value!=='natural';
+ for(const id of carryControls)$(id).value=driftCarry?'hold':'natural';
+}
+try{setCarry(localStorage.getItem('northline-drift-carry'));}catch{}
+for(const id of carryControls)$(id).onchange=()=>{
+ setCarry($(id).value);
+ try{localStorage.setItem('northline-drift-carry',$(id).value);}catch{}
+};
 let driftAngle=80;
 const angleControls=['drift-angle','pause-angle'];
 function setAngle(value){
@@ -919,7 +934,7 @@ const fleetKinds=new Set(),audioFrame={};
 const garageRides=Object.values(rides),ambient=scene.children.find(o=>o.isHemisphereLight);
 function update(dt,time){
  frameCount++;
- input.driftAngle=driftAngle;
+ input.driftAngle=driftAngle;input.driftCarry=driftCarry;
  input.throttle=input.brake=input.steer=0;
  input.analog=input.driftMode=input.nitro=input.reverse=false;
  if(started&&!paused&&!editing&&!launching){const pad=gamepad();input.throttle=keys.w||keys.arrowup?1:0;input.brake=keys.s||keys.arrowdown?1:0;input.steer=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);input.driftMode=!!keys[' '];input.reverse=!!keys.q;input.nitro=!!keys.shift;
@@ -1039,7 +1054,9 @@ function frameLoop(now){
  // simulation time, while bounding catch-up after a stall to 20 steps.
  const raw=Math.max(.001,(now-last)/1000),dt=Math.min(raw,.08);
  last=now;fps=THREE.MathUtils.damp(fps,1/raw,2,dt);
- update(dt,now/1000);city?.skyline.renderProbe(renderer,scene,camera.position);post.render(dt);
+ update(dt,now/1000);city?.skyline.renderProbe(renderer,scene,camera.position);
+ if(started&&(!paused||roadReflections.dirty))roadReflections.render(renderer,scene,carPos,ride);
+ post.render(dt);
  if(frameCount%30===0){
   const d=renderer.domElement.dataset,info=renderer.info.render;let brakingCount=0;fleetKinds.clear();
   for(const t of visible){fleetKinds.add(t.kind);if(t.braking)brakingCount++;}

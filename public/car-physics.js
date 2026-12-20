@@ -160,7 +160,7 @@ const sign=v=>v<0?-1:1;
 export function createCar(s=0,x=0,spec=CAR){
  return {spec,s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,gear:1,rpm:spec.idle,boost:0,shift:0,shiftTo:1,reverse:false,
   electric:0,ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
-  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideTime:0,commit:0,slideDemand:0,rearLoss:0,spinSpeed:0,nitro:1,nitroActive:false,nitroPower:0,nitroWait:0};
+  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideTime:0,commit:0,arcHold:0,slideDemand:0,rearLoss:0,spinSpeed:0,nitro:1,nitroActive:false,nitroPower:0,nitroWait:0};
 }
 // What the car's speed would be at a given rpm in a gear.
 const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*Math.PI);
@@ -279,6 +279,9 @@ export function stepCar(car,input,dt,road){
  // Meter rear torque under load to retain cornering grip. Feeding in
  // steering buys a tighter line, while unwinding lets the car accelerate.
  const corner=drift*Math.max(0,into);
+ // Let the cornering force decay with the rear slip on exit. A direct
+ // countersteer still cancels it immediately for linked bends.
+ car.arcHold=!drift?0:skid||counter>.05?Math.max(0,into):car.arcHold*Math.exp(-dt*2.15);
  const agility=1+turn*.43*(1-drift)+.39*corner;
  let target;
  if(assist){
@@ -426,14 +429,17 @@ export function stepCar(car,input,dt,road){
   const friction=slip>1e-6?tyreCurve(Math.atan(slip),C.rearStiffness)/slip:0;
   const wheelForce=longR*friction*slipX;
   if(fxr>0&&drift){
-   const budget=.42-.17*corner;
-   fxr*=1-drift*clamp((slipX-budget)*7,0,1);
+   // Aim for tread speed relative to the path. At high slip angles the
+   // driven wheels still have to carry the sideways speed of the car.
+   const targetSpeed=travel*(1.32-.12*corner);
+   const over=(car.u+car.spinSpeed-targetSpeed)/travel;
+   fxr*=1-drift*clamp(over*8,0,1);
   }
   // spinSpeed is tyre surface speed minus road speed (m/s). Approximate
   // the wheel and reflected engine inertia as an equivalent mass (kg).
   const inertia=85+ratio*ratio*7;
   const reserve=Math.max(0,C.limiter/wheelRpm(1,ratio,C)-car.u);
-  car.spinSpeed=clamp(car.spinSpeed+(fxr-wheelForce)*dt/inertia,-car.u,Math.min(.85*travel,reserve));
+  car.spinSpeed=clamp(car.spinSpeed+(fxr-wheelForce)*dt/inertia,-car.u,Math.min(1.4*travel,reserve));
   const mix=skid?1:drift;
   fxr+=(wheelForce-fxr)*mix;
   fyr+=(capR*friction*slipY-fyr)*mix;
@@ -467,7 +473,22 @@ export function stepCar(car,input,dt,road){
  }
  // --- Equations of motion.
  const cd=Math.cos(delta),sd=Math.sin(delta);
- const fx=fxf*cd-fyf*sd+fxr+resist-escDrag,fy=fyf*cd+fxf*sd+fyr;
+ let fx=fxf*cd-fyf*sd+fxr+resist-escDrag,fy=fyf*cd+fxf*sd+fyr;
+ // Drift momentum assist operates on tyre forces in the direction of
+ // travel. Never restore speed after an impact or oppose gravity or brakes.
+ if(assist&&input.driftCarry!==false&&drift>.01&&throttle>0&&brakeIn===0&&!car.reverse&&car.u>0&&travel>5){
+  const tx=car.u/travel,ty=car.v/travel;
+  const grip=drift*clamp((Math.abs(beta)-.04)/.2,0,1)*(1-roadAt.runoff);
+  const supply=grip*Math.min(throttle,car.throttle)*clamp((C.topSpeed-travel)/8,0,1);
+  const loss=clamp(-(fx*tx+fy*ty),0,.67*fz);
+  // Keeping more speed also requires more lateral grip. With lock still
+  // applied, bring the sideways component up toward the car's grip limit.
+  const arc=side*(fy*tx-fx*ty);
+  const target=m*Math.min(1.44*G,maxCornering(travel,C)*1.24);
+  const turnIn=side*car.arcHold*clamp(target-arc,0,.65*fz);
+  fx+=supply*(loss*tx-turnIn*ty);
+  fy+=supply*(loss*ty+turnIn*tx);
+ }
  const du=fx/m+car.v*car.r+gu,dv=fy/m-car.u*car.r+gv;
  let dr=(a*(fyf*cd+fxf*sd)-b*fyr+yawAid+underYaw)/C.inertia;
  // At the limit the bend assist can brake hard enough to unload the

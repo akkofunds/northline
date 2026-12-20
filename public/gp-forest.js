@@ -4,6 +4,46 @@ import {assetURL} from './load-screen.js';
 import {gpTurns,forestPass,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
 import {gp} from './course.js';
 
+// A patch is aligned to the road tangent. Render all visible patches in
+// one draw and keep them out of the clearcoat and shadow-map passes.
+function meadow(){
+ let seed=9362;
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const v=[],c=[],normals=[];
+ const root=new T.Color(0x566634),tip=new T.Color();
+ function blade(x,z,h,w,dx,dz){
+  v.push(x-w,0,z-w*.38,x+w,0,z+w*.38,x+dx,h,z+dz);
+  for(const color of [root,root,tip]){
+   c.push(color.r,color.g,color.b);
+   normals.push(0,1,0);
+  }
+ }
+ for(let clump=0;clump<106;clump++){
+  const a=random()*7.6-3.8,b=random()*1.54-.77,height=.1+.26*random();
+  tip.setHex(random()<.24?0xcbba77:0x98ac5c).multiplyScalar(.75+random()*.66);
+  for(let j=0;j<7;j++){
+   const x=a+random()*.18,z=b+random()*.14;
+   blade(x,z,height*(.6+random()*.62),.013+random()*.024,(random()-.56)*.26,(random()-.5)*.16);
+  }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(c,3));
+ geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+ const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+ // The blades share the turf normal. Facing away from the camera
+ // shouldn't turn that normal down and black out a whole patch.
+ mat.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+   '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+ };
+ const mesh=new T.InstancedMesh(geo,mat,144);
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ mesh.name='Kaze verge';mesh.userData.closeDetail=true;
+ mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;
+ return mesh;
+}
+
 // The packed oak contains a second, low-detail mesh for the forest canopy.
 // Only rebuild the visible sets as the car crosses the next 10 m of track.
 export async function forest(root){
@@ -71,6 +111,25 @@ export async function forest(root){
    if(random()<.64)for(let k=0;k<3;k++)plant(gp.section(s+k*1.65),side*(16+random()*3.6),1.04+random()*1.08,'bush',false);
   }
  }
+ // Build only once, on the first visit to a detailed preset. Use a
+ // separate pass so toggling grass cannot move any of the existing trees.
+ function seedVerge(){
+  const mesh=meadow();
+  meshes.set('verge',[{mesh,leaf:false}]);root.add(mesh);
+  for(let s=0;s<gp.length;s+=7){
+   if(!forestPass(s))continue;
+   const p=gp.section(s);
+   for(const side of [-1,1]){
+    const r=side*(13.48+random()*.48);
+    const x=p.x-r*p.uz,z=p.z+r*p.ux;
+    const matrix=new T.Matrix4().makeRotationY(Math.atan2(-p.uz,p.ux)+(side<0?Math.PI:0))
+     .scale(new T.Vector3(1.09,.74+.62*random(),.8+.35*random())).setPosition(x,p.y-.03,z);
+    const k=key(Math.floor(x/tile),Math.floor(z/tile));
+    if(!cells.has(k))cells.set(k,[]);
+    cells.get(k).push({x,z,matrix,kind:'verge'});
+   }
+  }
+ }
  let cx=Infinity,cz=Infinity,low;
  function add(tree,kind){
   for(const {mesh,leaf} of meshes.get(kind)){
@@ -84,6 +143,7 @@ export async function forest(root){
   const {x,z}=camera.position;
   if(low===lightweight&&(cx-x)**2+(cz-z)**2<100)return;
   cx=x;cz=z;low=lightweight;
+  if(!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
   const close=low?73:145,far=low?230:430,bush=low?65:124;
   const endX=Math.floor((x+far)/tile),endZ=Math.floor((z+far)/tile);
@@ -93,7 +153,9 @@ export async function forest(root){
     if(!cell)continue;
     for(const t of cell){
      const d=(t.x-x)**2+(t.z-z)**2;
-     if(t.kind==='bush'){
+     if(t.kind==='verge'){
+      if(!low&&d<86*86)add(t,t.kind);
+     }else if(t.kind==='bush'){
       if(d<bush*bush)add(t,t.kind);
      }else if(d<far*far)add(t,d<close*close?t.kind:'grove');
     }

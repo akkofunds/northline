@@ -67,6 +67,38 @@ for(const spec of Object.values(SPECS)){
    assert.ok(Math.abs(angle(c))<1&&c.drift<.01);
   }
  });
+ test(spec.id+' can exit a powered drift at turn four without running wide',()=>{
+  const bend=gpTurns[3],entry=gp.section(bend.entry+3),hit={};
+  const c=rolling(spec,35.5);
+  c.s=CITY-entry.z;c.x=entry.x;c.psi=Math.atan2(entry.ux,-entry.uz);
+  const turn={sport:true,steer:Math.sign(bend.angle),driftMode:true,driftAngle:80,throttle:1};
+  const exit={sport:true,throttle:1};
+  // Leave about one frame at 16 FPS between arriving and starting the drift.
+  drive(c,15/240,exit);
+  const release=Math.round(2.8*240);
+  for(let i=0;i<240*4.75;i++){
+   if(i===release)assert.ok(Math.abs(angle(c))>77);
+   stepCar(c,i<release?turn:exit,1/240,flat);
+   assert.ok(gp.near(c.x,CITY-c.s,hit)<-c.spec.width/2);
+  }
+  assert.ok(hit.s>bend.exit&&Math.abs(angle(c))<2&&c.u>35);
+ });
+ test(spec.id+' holds speed under power and slows on lift, braking, grass or natural drag',()=>{
+  const speed=c=>Math.hypot(c.u,c.v);
+  for(const steer of [-1,1]){
+   const c=rolling(spec,35),natural={...c};
+   const held={driftMode:true,steer,throttle:1,driftAngle:80};
+   drive(c,3,held);
+   drive(natural,3,{...held,driftCarry:false});
+   assert.ok(speed(c)>=34.7&&speed(c)<37);
+   assert.ok(speed(natural)<speed(c)-2&&angle(natural)*steer>76);
+   const lift={...c},brake={...c},grass={...c};
+   drive(c,1,held);drive(lift,1,{...held,throttle:0});drive(brake,1,{brake:1});
+   for(let i=0;i<240;i++)stepCar(grass,{...held,sport:true},1/240,(s,o)=>{flat(s,o);o.runoff=1;});
+   assert.ok(speed(c)>34.7&&speed(c)<37);
+   for(const other of [lift,brake,grass])assert.ok(speed(other)<speed(c)-1);
+  }
+ });
  test(spec.id+' holding Space tightens the line and restores nitro',()=>{
   for(const steer of [-1,1]){
    const c=rolling(spec,30);c.nitro=.25;

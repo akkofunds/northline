@@ -79,8 +79,9 @@
   </section>
   <section id="tab-camera" class="setup-panel" hidden>
    <h2 class="section-heading">Driving &amp; camera</h2>
+   <label>Drift momentum<select id="drift-carry"><option value="hold">Assisted · hold speed</option><option value="natural">Natural · tire drag</option></select></label>
    <label class="angle-setting" for="drift-angle">Target drift angle <output id="drift-angle-label">80°</output><input id="drift-angle" type="range" min="40" max="80" step="5" value="80"></label>
-   <p class="help">Hold Space, W and a turn to build angle. Try 40° for quick exits or 80° for a deep slide. Release Space to straighten.</p>
+   <p class="help">Hold Space, W and a turn to build angle. Lift to slow down or release Space to straighten.</p>
    <label>View<select id="view"><option value="0">Cockpit</option><option value="1">Bonnet</option><option value="2" selected>Chase · free orbit</option></select></label>
    <label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
    <label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label>
@@ -125,6 +126,7 @@
   <h3 class="pause-tuning">Quick settings</h3>
   <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
   <label class="pause-graphics" for="pause-time">Time of day<select id="pause-time"><option value="live">Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+  <label class="pause-graphics carry-setting">Drift momentum<select id="pause-carry"><option value="hold">Assisted · hold speed</option><option value="natural">Natural · tire drag</option></select></label>
   <label class="pause-graphics blur-setting angle-setting" for="pause-angle">Drift angle <output id="pause-angle-label">80°</output><input id="pause-angle" type="range" min="40" max="80" step="5" value="80"></label>
   <label class="pause-graphics blur-setting" for="pause-blur">Motion blur <output id="pause-blur-label">65%</output><input id="pause-blur" type="range" min="0" max="100" step="5" value="65"></label>
  </div>
