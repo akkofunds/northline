@@ -4,7 +4,7 @@ import {TRACK_LENGTH,ROADS,ROAD,CIRCUITS,JUNCTIONS,SAMPLES as S,PARTS,PARKING,BA
 // A, round the east turnaround onto B, back the other way, round the west
 // turnaround onto A again), the Inner Ring round downtown, and the ramps
 // between them and to the parking area.
-assert.deepEqual(ROADS.map(r=>r.key),['bayshore','ring','westIn','westOut','eastIn','eastOut','pa','skyline','citySouth','skyEast','westport','midtown','downtown','riverside','harbor','port','eastBay','airport','uptown','ridge']);
+assert.deepEqual(ROADS.map(r=>r.key),['bayshore','ring','westIn','westOut','eastIn','eastOut','pa','skyline','citySouth','skyEast','westport','midtown','downtown','riverside','harbor','port','eastBay','airport','uptown','ridge','grand']);
 assert.deepEqual(CIRCUITS.map(r=>r.key),['bayshore','ring','skyline']);
 assert(TRACK_LENGTH>50000,'a big map: '+(TRACK_LENGTH/1000).toFixed(1)+' km of road');
 assert(ROAD.bayshore.length>30000&&ROAD.ring.length>8000,'two long circuits');

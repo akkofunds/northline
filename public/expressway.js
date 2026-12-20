@@ -1,6 +1,7 @@
 import {bloomSource} from './material-patch.js';
 import * as THREE from 'three';
-import {ROAD,ROADS,BRIDGE,TUNNELS,JUNCTIONS,basis,deckPoint,frame,auxWidth,isCovered} from './track.js';
+import {SECTORS,sectorAt,CROSSINGS} from './grand-loop.js';
+import {ROAD,TUNNELS,basis,deckPoint,frame,isCovered} from './track.js';
 
 export const inGallery=(road,metres)=>road===ROAD.downtown&&metres>=245&&metres<=545;
 
@@ -20,9 +21,9 @@ const districts={
  'AIRPORT':['羽田空港','1','Airport'],'UPTOWN':['上野','1','Uptown'],
  'PARKING':['休憩所','P','Parking'],'PARKING AREA':['休憩所','P','Parking']
 };
-export function directionMap(label,sub,turn){
+export function directionMap(label,sub,turn,area=null){
  const name=label.replace(/^CITY · /,'').toUpperCase();
- const [jp,id,en]=districts[name]||['首都高速','首',name];
+ const [jp,id,en]=area||districts[name]||['首都高速','首',name];
  return texture(1024,384,c=>{
   c.fillStyle='#026345';c.fillRect(0,0,1024,384);
   c.strokeStyle=c.fillStyle='#ecffef';c.lineWidth=8;c.strokeRect(12,12,1000,360);
@@ -39,10 +40,10 @@ export function directionMap(label,sub,turn){
 }
 
 // One mesh per surface type. Only copy nearby instances into the draw list
-// when the viewer moves a few metres. The ramp endpoints remain unobstructed.
+// when the viewer moves a few metres. Skip sound screens across the water.
 export function expressway(scene){
  const root=new THREE.Group();root.name='Tokyo Expressway';scene.add(root);
- const cube=new THREE.BoxGeometry(),panel=new THREE.PlaneGeometry(),tube=new THREE.CylinderGeometry(.5,.5,1,8);
+ const cube=new THREE.BoxGeometry(),panel=new THREE.PlaneGeometry();
  const surfaces=new Map();
  function register(key,geometry,mat,range=440,power){
   if(power||key==='light')bloomSource(mat);
@@ -54,8 +55,6 @@ export function expressway(scene){
  }
  register('steel',cube,new THREE.MeshStandardMaterial({roughness:.48,metalness:.25,emissive:0x13161e}));
  register('light',cube,new THREE.MeshBasicMaterial({color:new THREE.Color(2.8,2.8,2.8),toneMapped:false}),660);
- register('post',tube,new THREE.MeshStandardMaterial({emissive:0x3b1a0b}),245);
- register('reflector',tube,new THREE.MeshBasicMaterial(),245);
  for(const [key,dir] of [['left',-1],['right',1]]){
   print(key,texture(512,128,c=>{
    c.fillStyle='#f5f1db';c.fillRect(0,0,512,128);c.fillStyle='#df2913';
@@ -84,9 +83,7 @@ export function expressway(scene){
   c.fillStyle='#ffca43';c.fillRect(0,0,256,256);c.lineWidth=39;c.strokeStyle='#df3020';
   for(let y=-120;y<380;y+=116){c.beginPath();c.moveTo(0,y+110);c.lineTo(128,y);c.lineTo(256,y+110);c.stroke();}
  }),.65,315,cube);
- print('enter',directionMap('SKYLINE','TOKYO  /  新宿','up'),.87);
- print('bay',directionMap('BAYSHORE','湾岸線    /    TOKYO BAY','up'),.87);
- print('ring',directionMap('INNER RING','TOKYO    /    都心環状','up'),.87);
+ SECTORS.forEach(area=>print(area.name,directionMap(area.name,'TOKYO GRAND LOOP','up',[area.jp,'G',area.name.toUpperCase()]),.81));
  const R=new THREE.Vector3(),U=new THREE.Vector3(),F=new THREE.Vector3(),P=new THREE.Vector3();
  function put(key,s,x,y,w,h,d=1,turn=0,colour=0xffffff){
   const {r,u,f}=basis(s),p=deckPoint(s,x,y);
@@ -98,40 +95,24 @@ export function expressway(scene){
   entry.cells.get(cell).push({matrix,colour,x:p.x,z:p.z});entry.count++;
  }
  const gray=0x737c83,amber=0xff9e38,ice=0xbfefff;
- function portal(s,type,narrow=false){
-  const left=narrow?-2.91:-7.19,right=narrow?4.56:8.71;
+ function portal(s,type){
+  const left=-7.19,right=8.71;
   for(const x of [left,right]){
    put('steel',s,x,3.99,.29,6.3,.38,0,gray);
    put('hazard',s,x,1.67,.55,1.17,.57);
   }
   put('steel',s,(left+right)/2,7.02,right-left+.45,.49,.41,0,gray);
-  put(type,s-.32,narrow?.69:.3,6.93,narrow?6.15:7.75,narrow?2.3:2.91);
+  put(type,s-.32,.3,6.93,7.75,2.91);
   for(let i=-1;i<=1;i++)put('light',s-.91,.31+i*2.03,5.44,1.41,.063,.24,0,ice);
  }
- // The east on-ramp climbs through a short, open-sided concrete gallery.
- const launch=ROAD.downtown.start;
- for(let t=248;t<542;t+=6){
-  const s=launch+t;
-  put('steel',s,.8,6.56,9.4,.64,6.13,0,0x757576);
-  put('panel',s,-2.92,3.57,6.11,5.24,1,Math.PI/2);
-  for(let y of [2.42,2.56,4.3,4.46,4.62,5.38])put('steel',s,-2.81,y,.12,.08,6.1,0,0x242a32);
-  put('steel',s,4.56,3.45,.86,6,.7,0,gray);
-  if(t%12===8)put('hazard',s,4.54,1.48,.95,1.63,.98);
-  put('steel',s,.76,6.08,8.4,.27,.28,0,0x494c58);
-  for(const x of [-1.97,2.98]){
-   put('light',s-1,x,5.89,.27,.105,2.98,0,x<0?ice:0xffcb86);
-   put('steel',s,x,6,.43,.12,6.09,0,0x393f45);
-  }
-  if(t%12===8)put('right',s,-2.52,.63,3.8,.69,1,Math.PI/2,0xffffff);
- }
- portal(launch+562,'enter',true);
- for(let t=560;t<=678;t+=4){
-  put('post',launch+t,2.51,.4,.16,.8,.16,0,0xff5013);
-  for(const h of [.57,.71])put('reflector',launch+t,2.51,h,.17,.08,.17);
+ const loop=ROAD.grand;
+ for(let s=615;s<loop.length;s+=1570){
+  if(isCovered(loop.index,s))continue;
+  portal(loop.start+s,sectorAt(s+620).name);
  }
  // Portal cable trays, inspection lights and horizontal wall strips.
- for(const t of TUNNELS)for(let l=t.from+4;l<t.to;l+=8){
-  const s=ROADS[t.road].start+l;
+ for(const t of TUNNELS)if(t.road===loop.index)for(let l=t.from+4;l<t.to;l+=8){
+  const s=loop.start+l;
   for(const n of [-1,1]){
    const x=n<0?-7.44:8.95;
    for(const y of [2.93,3.12,4.91])put('steel',s,x,y,.13,.09,8.16,0,0x544039);
@@ -139,48 +120,31 @@ export function expressway(scene){
    put('light',s,x-n*.28,1.34,.11,.11,.84,0,0xffc792);
   }
  }
- for(const road of ROADS){
-  if(road.kind!=='circuit'&&road.kind!=='ramp')continue;
-  const narrow=road.kind==='ramp';
-  for(let l=narrow?168:0;l<road.length-(narrow?166:0);l+=8){
-   if(inGallery(road,l))continue;
-   if(isCovered(road.index,l)||!narrow&&auxWidth(road.index,l)>.01)continue;
-   const s=road.start+l,f=frame(s);
-   const bay=road===ROAD.bayshore,urban=road===ROAD.ring||road===ROAD.skyline;
+ for(let l=0;l<loop.length;l+=8){
+   if(isCovered(loop.index,l))continue;
+   const s=loop.start+l,f=frame(s);
+   const style=sectorAt(l).style,bay=style==='bay',urban=style==='city'||style==='port';
    const direct=f.k>0?1:-1;
-   const outer=direct===1?(narrow?-2.55:-6.93):(narrow?4.16:8.4);
+   const outer=direct===1?-6.93:8.4;
    if(Math.abs(f.k)>.00126){
     put(direct>0?'right':'left',s,outer,.66,5.59,.74,1,direct*Math.PI/2);
     put('light',s,outer,1.24,.13,.13,.22,0,amber);
    }
-   if((urban||narrow)&&Math.floor(l/235)%4!==0){
+   if(urban&&!CROSSINGS.some(([a,b])=>l>=a&&l<=b)&&Math.floor(l/235)%4!==0){
     const n=Math.floor(l/350)%2?1:-1;
-    const x=narrow?(n>0?4.57:-2.97):n>0?8.77:-7.27;
+    const x=n>0?8.77:-7.27;
     put(Math.floor(l/450)%3?'mesh':'panel',s,x,2.33,8.07,2.54,1,-n*Math.PI/2);
     put('steel',s,x,2.32,.12,2.59,.12,0,gray);
     put('steel',s,x,3.64,.1,.1,8.08,0,gray);
    }
-   if(l%24===0)for(const x of narrow?[-2.48,4.11]:[-6.88,8.36])put('light',s,x,.76,.1,.13,.39,0,bay?ice:amber);
-  }
+   if(l%24===0)for(const x of [-6.88,8.36])put('light',s,x,.76,.1,.13,.39,0,bay?ice:amber);
  }
- for(const [road,positions,type] of [[ROAD.bayshore,[6640,7640,10800,18600,26000],'bay'],
-  [ROAD.ring,[750,2610,4830,7880],'ring'],[ROAD.skyline,[2520,4050,5480,7900,11820,18240],'enter']]){
-  for(const l of positions)if(!isCovered(road.index,l)&&!auxWidth(road.index,l))portal(road.start+l,type);
- }
- for(const j of JUNCTIONS){
-  if(j.type!=='split')continue;
-  for(let i=9;i<86;i+=4){
-   const s=ROADS[j.ramp].start+i;
-   put('post',s,-2.27,.37,.13,.74,.13,0,0xff591f);
-   put('reflector',s,-2.27,.6,.14,.1,.14);
-  }
- }
- // Lamps tracing the outbound edge of the existing cable-stayed bridge.
- for(let l=BRIDGE.from;l<BRIDGE.to;l+=6)for(const x of [-7.21,8.74]){
-  put('light',ROAD.bayshore.start+l,x,1.23,.095,.095,6.08,0,0x7fc9ff);
+ for(const [a,b] of CROSSINGS)for(let l=a;l<b;l+=6)for(const x of [-7.21,8.74]){
+  put('light',loop.start+l,x,1.23,.095,.095,6.08,0,0x7fc9ff);
  }
  const colour=new THREE.Color(),last=new THREE.Vector3(Infinity,0,0);
- for(const s of surfaces.values()){
+ for(const [key,s] of surfaces){
+  if(!s.count){surfaces.delete(key);continue;}
   const mesh=s.mesh=new THREE.InstancedMesh(s.geometry,s.mat,s.count);
   mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.setColorAt(0,colour);mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);mesh.count=0;root.add(mesh);

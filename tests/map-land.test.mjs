@@ -5,6 +5,7 @@ const three=new URL('../public/assets/three.module.js',import.meta.url).href;
 register('data:text/javascript,'+encodeURIComponent(`export async function resolve(s,c,next){return s==='three'?{url:${JSON.stringify(three)},shortCircuit:true}:next(s,c);}`));
 const {buildLand,groundHoles,inGroundHole,waterField,REGION}=await import('../public/city.js');
 const {sectionAt,SECTION}=await import('../public/world.js');
+const {CROSSINGS,LAKE_HEIGHT,sectorAt}=await import('../public/grand-loop.js');
 const {SAMPLES:T,ROADS,DECK,deckPoint}=await import('../public/track.js');
 
 // The coastline never jumps: next to it, the water field changes smoothly.
@@ -35,7 +36,16 @@ assert(box[1]<REGION.z0-5000&&box[2]>REGION.x1+5000,'land past the city: '+box.m
 // turnaround loops stand out in the bay) or deep in a tunnel under it, never
 // at grade at the very edge of it.
 const lifted=SECTION.bridge|SECTION.elevated|SECTION.tunnel;let wet=0,low=0,roadOverWater=0;
-for(let i=0;i<T.count;i++){const r=ROADS[T.road[i]],sec=sectionAt(r.start+T.local[i]),f=waterField(T.x[i],T.z[i]);if(!(sec&lifted)&&f>-8)wet++;
+for(let i=0;i<T.count;i++){const r=ROADS[T.road[i]];
+ // Grand Loop uses its own terrain outside the old city coastline.
+ if(r.key==='grand'){
+  const s=T.local[i],flags=sectionAt(r.start+s);
+  const crosses=CROSSINGS.some(([a,b])=>s>=a&&s<=b);
+  assert.equal(!!(flags&SECTION.water),crosses);
+  if(crosses)assert((flags&SECTION.bridge)&&T.y[i]>(sectorAt(s).style==='lake'?LAKE_HEIGHT:0)+4);
+  continue;
+ }
+ const sec=sectionAt(r.start+T.local[i]),f=waterField(T.x[i],T.z[i]);if(!(sec&lifted)&&f>-8)wet++;
  if(f>0){roadOverWater++;if(sec&SECTION.tunnel?T.y[i]>-6:!(sec&(SECTION.bridge|SECTION.elevated))||T.y[i]<4)low++;}}
 assert.equal(wet,0,'road samples at grade by the water');
 assert.equal(low,0,'road too close to the water it crosses');assert(roadOverWater>1000,'the loops and the bridge stand over the water: '+roadOverWater);

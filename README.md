@@ -6,7 +6,7 @@ Choose **Mode** on the right dial to switch between **No Hesi** and **Racing** a
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
-| [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
+| [No Hesi](docs/grand-loop.jpg) | Shiba Skyline shoulder | Merge left into three lanes of traffic on the [40-mile Tokyo Grand Loop](docs/grand-map.jpg). Follow the signs to the [bay crossing](docs/grand-bay.jpg), forest passes and [mountain lake](docs/grand-lake.jpg). |
 | [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. The track stays level. The [forest passes](docs/forest-pass.jpg) have a yellow centre stripe, white shoulders, steel rails and grass runoff. |
 
 Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
@@ -32,7 +32,7 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Esc: pause, change graphics or the time of day.
 - On a standard gamepad, steer with the left stick, accelerate and brake with the triggers, and hold A or B for drift mode. X reverses, Y changes camera, LB and RB signal turns and a left stick click activates nitro.
 
-In No Hesi, follow the Downtown ramp onto Skyline. Use a signed right-hand exit lane to reach street level.
+In No Hesi, check the right lane and merge left from the shoulder. All three lanes follow the same loop.
 
 ## Interface
 
@@ -41,14 +41,14 @@ The menu shows your car in a live garage. Use the dial or the tabs to choose a r
 | Menu | Driving |
 | --- | --- |
 | ![Main menu](docs/underground.jpg) | ![Driving with the dashboard](docs/instruments.jpg) |
-| **City map (M)** | **Pause** |
-| ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
+| **Grand Loop map (M)** | **Pause** |
+| ![Grand Loop map](docs/grand-map.jpg) | ![Pause screen](docs/pause.jpg) |
 
 - The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. A [startup screen](docs/startup.jpg) shows progress until the model, saved paint and shaders are ready. The centre button tracks any later car swaps.
 - [No Hesi](docs/expressway-loading.jpg) and [Kaze GP](docs/gp-loading.jpg) have their own loading screens. The map outline follows the actual course. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
 - On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
 - Use **Mode** for graphics and **Tuning** for drift angle, momentum, camera and motion blur. Switch sections directly with the tabs. The menu clock shows Central Time.
-- Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
+- Press M to enlarge the map. The No Hesi map shows the district, mile marker and road ahead. The Racing map follows the selected circuit to the finish.
 - **HUD** shows points, combo and distance in No Hesi. Kaze GP shows the lap, running time, distance to the line and a lap progress bar. The standings appear in multiplayer. The speedometer arc follows engine RPM and turns red near the limiter.
 - Open Pause to change modes, adjust graphics, copy a room invite or return to the main menu.
 
@@ -76,42 +76,20 @@ Finish both laps of Kaze GP online. At least one other driver from the starting 
 
 Coins, purchases and the selected car use local storage on this site in this browser profile. Clearing site data removes that progress. If storage is blocked, purchases and earnings last for the session. The room determines the payout from race progress. The local balance and ownership can be edited in the browser, so they are unsuitable for competitive account enforcement.
 
-## The No Hesi network
+## Tokyo Grand Loop
 
-The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and brighter lines trace the expressways. Both maps show the route ahead in cyan, including the next merge. The expanded map shows entrances as solid green dots and exits as rings.
+Drive 40 miles (64.37 km) through twelve districts. The road crosses five bridges and passes through eight tunnels. Keep driving at mile 40 to start another loop with the same traffic. Press **M** to see where your friends are. The bright line follows the next 1.75 km of your route.
 
-- **The Bayshore Line** (21.3 mi, 34.3 km round) runs along the coast from the harbour in the west to East Bay: two 3-lane carriageways side by side (eastbound and westbound) on one deck with a concrete barrier down the middle, so traffic on the far carriageway is the oncoming side. Its bends are long and fast (1,000–2,400 m radius). At each end, out over the water, a turnaround takes it onto the other carriageway: the road swings right, sweeps round a wide left loop of 320 m radius (about 2.7 km from one carriageway to the other) and swings right again, so you carry speed round instead of crawling through a hairpin.
-- **The Inner Ring** (6.0 mi, 9.7 km round) circles Downtown one way (anticlockwise on the map): three lanes 12 m up on a viaduct, tighter corners (360–600 m radius) that want a lift or a touch of the brakes at Bayshore speeds, and a 1.8 km tunnel under the park on its north side.
-- **Skyline** runs for about 14.4 miles (23 km) above the central districts and around the northern ridge. The south straight passes over the Inner Ring.
-- **Connections** include six ramps between expressways and another through the original harbour parking area. From Bayshore westbound, take Skyline near the airport. From Skyline, follow Inner Ring to reconnect with Bayshore.
-- **Street access** includes five entrances and five exits. Keep right in the extra lane to take a signed exit. The ramps are clear of AI traffic. Local drivers keep to the outside lanes on city blocks.
+| Section | Look for |
+| --- | --- |
+| Shiba Skyline → Rainbow Sound → Cape Aoi | The lattice broadcast tower, the long suspension bridge and offshore wind farm |
+| Hinoki Pass → Lake Kagami → Maple Gorge | Forest climbs, the red bridge over the lake and the [line of torii gates](docs/grand-maples.jpg) |
+| Kumo Ridge → Cedar Valley → Sakura Hills | The [high crossing](docs/grand-ridge.jpg) at 189 m, a 1.68 km tunnel and pink hillside trees |
+| West Harbour → Akasaka Lights → Canal Street | [Container cranes](docs/grand-harbour.jpg), reflective towers and an observation wheel before Shiba |
 
-| Expressway | Enter from | Exit to |
-| --- | --- | --- |
-| Skyline | Westport, Downtown, North Ridge | Midtown, Riverside, Uptown |
-| Bayshore Line | Harbor, Airport | Harbor, East Bay |
-| Inner Ring | Connect from either expressway | Follow a Bayshore connector |
+![Crossing Lake Kagami](docs/grand-lake.jpg)
 
-**The No Hesi street network** includes the Westport meet, four gas stations, the northern switchbacks, a lake road, waterfront bridges and an airport runway. The switchbacks climb more than 50 m through the wooded hills of North Ridge. The gas stations are scenery and places to meet. The harbour parking area remains open on Bayshore.
-
-Along the way:
-
-- **Harbor** has a waterfront street grid, a fuel stop and the original parking area under rows of tall lamps.
-- **Westport:** the docks, with slips cut into the quay; for 900 m the westbound deck runs directly above the eastbound one (the double deck, lit by ceiling strips). The westbound carriageway climbs onto it and moves across over the eastbound in long, gentle sweeps (450 m each), so you take them flat out.
-- **Downtown, Midtown, Uptown and Riverside:** in and around the ring. The towers are tallest at the heart of Downtown, past 400 m; their glass is mirror-like, and behind every pane the shader draws a room (interior mapping: ceiling lights, blinds and a back wall), so the facades have depth and light up floor by floor after dark. A river runs from the bay inlet north through Downtown, under the ring's east side and on past Uptown to a lake; the park over the ring's tunnel is kept open.
-- **The Bay Bridge:** a 1.2 km cable-stayed bridge with two pylons, climbing to 44.5 m over the bay inlet.
-- **Industrial and the Airport Tunnel:** past the bridge the Bayshore drops into an open cutting between retaining walls and through a 1.2 km tunnel 10 m down under the airport channel, the airport on its peninsula beyond.
-- **East Bay:** the city's eastern edge, where the east loop swings out over the sea.
-
-![No Hesi on Skyline](docs/no-hesi.jpg)
-
-**City streets** have one to three lanes each way. The asphalt, sidewalks, paired crossings, arrows, signals, lamps, shelters and street trees come from ModelMaker's street scene. The paint follows curved streets and changes with the lane count. Along the Skyline entrance you can take Foundry Lane or Railway Terrace to explore the blocks on either side of the ramp.
-
-AI drivers run on the No Hesi expressways. Street traffic is disabled.
-
-![North Ridge climb](docs/ridge.jpg)
-
-Each driver sees the same layout. Buildings, lamps, signals and foliage are instanced, with distance limits tied to graphics quality. Road geometry, collision edges and the map share the same street definitions. The freeway decks use smooth transitions, concrete barriers and grade-separated crossings.
+The road, traffic, minimap and player positions use the same sampled centreline. Treetops, signs and bridge parts are instanced. Only nearby terrain and forest cells are drawn. Try Day for the mountain passes and Night for the bridges.
 
 ## Day and night
 
@@ -119,7 +97,7 @@ Each driver sees the same layout. Buildings, lamps, signals and foliage are inst
 
 ## No Hesi traffic
 
-The three circuits share 2,800 persistent vehicles in proportion to road length. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
+All 2,800 persistent vehicles follow the Grand Loop. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
 
 - **Following:** they brake for slower vehicles and players and, after someone cuts in close, accept the short gap and let it grow back instead of stamping on the brakes. Semis are slow to pick up speed and slow to stop.
 - **Lane changes:** they overtake when the next lane is clearly better, move back right afterwards, and let faster cars through. Before a change the driver waits, checks the gap again and eases across over a few seconds. They never pull out in front of a closing player or someone they would make brake hard. Semis keep out of the fast lane.
@@ -127,7 +105,7 @@ The three circuits share 2,800 persistent vehicles in proportion to road length.
 - **Lights:** every vehicle lights the lamps modelled on it, not boxes added on top. Tail lights glow after dark, brake lights come on whenever a driver brakes, headlights light up at night, and the indicators blink before every lane change. The hatchbacks flash the amber inner lens at the back and the outer end of each headlight; the pickups and semis flash their red stop lamps at the back, as American trucks do, and amber at the front. The BMWs light the M4's L-shaped blades, and their indicators sweep outwards through the lamp and along the light guides at the front.
 - **Number plates:** every vehicle carries plates, front and rear: the hatchbacks and pickups on their bumpers and tailgates, the BMWs where the M4 has them; the semis keep the plates painted on their own model, on the tractor's front bumper and the trailer's back. The traffic draws from twenty made-up plates (a few personalised, a fifth of them black); another driver's car shows the plate they chose in their garage.
 
-Traffic slows for the turnaround loops and the ring's tighter corners. Nearby vehicles are picked separately for each driver, so friends kilometres apart still meet the same shared population.
+Traffic slows for the tighter bends on the mountain passes. Nearby vehicles are picked separately for each driver, so friends kilometres apart still meet the same shared population.
 
 ## Exhaust afterfire
 
@@ -167,7 +145,7 @@ The **chase camera** sits low behind the car. It follows the direction of travel
 
 **Lights:** your car's brake lights come on as you brake (or the bend assist does). The M4's reverse lamps light when you back up. Z / X (or LB / RB) work the indicators: they tick on the dash and sweep outwards along the lamps as the M4's sequential indicators do. The SVJ lights its Y-shaped tail lamps and headlights, the brake strip under its wing and its amber indicators front and rear. The P1, as the US car does, lights the C-shaped LED strips round its tail for its tail lamps, brake lamps and indicators, the brake lamp on its roof scoop, its headlamps and the eyebrow blades above them, white running lights that flash amber as its front indicators. Friends in your room see your brake lights and indicators.
 
-**Roll races:** press T above 35 mph on Skyline, the Bayshore Line or the Inner Ring (not on a turnaround, a ramp or in the parking area). With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race (2.7 miles on the Inner Ring, under half a lap); take an exit and the race is over. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
+**Roll races** start with T above 35 mph on the Grand Loop. With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
 
 ## Graphics
 
@@ -199,9 +177,9 @@ For development, `npm start` runs a standalone host with 20 seats per public roo
 
 ## Build and validation
 
-Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
+Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The Grand Loop tests measure the full three-dimensional road, check the seam, grades, bends and starting grid, and compare traffic snapshots for two drivers. The legacy street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
 
-To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi and merge onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your assigned ramp position.
+To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi, merge left at Shiba Skyline and check that the other driver sees you on the same road. Press M to compare positions as you cross the bay.
 
 ### Model pipeline
 

@@ -5,7 +5,7 @@ import {CITY,ROAD} from './track.js';
 export const MODES=['hesi','racing'];
 export const ROOM_MODES=['hesi','gp'];
 export function gridStart(mode,slot=0,length=4.79){
- if(mode==='hesi')return {distance:ROAD.downtown.start+485-slot*9,x:0,heading:0};
+ if(mode==='hesi')return {distance:ROAD.grand.start+520-slot*9,x:6.68,heading:0};
  if(mode==='gp'){
   const [mark,z]=gpBox(slot);
   // Leave the painted front bar visible just ahead of the bumper.

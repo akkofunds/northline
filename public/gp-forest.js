@@ -46,7 +46,7 @@ function meadow(){
 
 // The packed oak contains a second, low-detail mesh for the forest canopy.
 // Only rebuild the visible sets as the car crosses the next 10 m of track.
-export async function forest(root){
+export async function forest(root,landscape){
  // Partition by world position once. A tight bend can show two different
  // parts of the circuit at once, so distance along the centreline isn't enough.
  const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
@@ -83,7 +83,7 @@ export async function forest(root){
     };
     if(leaf&&m.map)m.map.anisotropy=2;
     const mesh=new T.InstancedMesh(o.geometry,m,kind==='grove'?1200:360);
-    mesh.castShadow=kind!=='grove';mesh.name='Kaze '+kind;mesh.frustumCulled=false;mesh.count=0;
+    mesh.castShadow=kind!=='grove';mesh.name=(landscape?'Grand Loop ':'Kaze ')+kind;mesh.frustumCulled=false;mesh.count=0;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     if(leaf)mesh.setColorAt(0,new T.Color());
     root.add(mesh);list.push({mesh,leaf});
@@ -93,22 +93,23 @@ export async function forest(root){
  }));
  let seed=91277;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const pink=[0xffc3d0,0xff92ad,0xffd8dc,0xf687ae];
  const summer=[0x87a75c,0x99b46a,0x63855a,0x7ba460],autumn=[0xff8a39,0xff5322,0xffbf4e,0xee4123];
  function plant(p,offset,h,kind,fall){
   const x=p.x-offset*p.uz,z=p.z+offset*p.ux,d=Math.abs(offset);
-  if(d>26&&gp.near(x,z)<13)return;
-  const surface=p.y+p.bank*offset-3.5*Math.max(0,d-20)/23;
-  const y=Math.max(d<43?surface:-Infinity,-3);
+  if(!landscape&&d>26&&gp.near(x,z)<13)return;
+  const y=landscape?p.y:Math.max(d<43?p.y+p.bank*offset-3.5*Math.max(0,d-20)/23:-Infinity,-3);
   const bush=kind==='bush',width=h*(.88+random()*.4);
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
    .scale(new T.Vector3(width,h,width)).setPosition(x,y-(bush?.22:.55),z);
-  const palette=fall?autumn:summer;
+  const palette=fall==='pink'?pink:fall?autumn:summer;
   const color=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.86+random()*.4);
   const cell=key(Math.floor(x/tile),Math.floor(z/tile));
   if(!cells.has(cell))cells.set(cell,[]);
   cells.get(cell).push({x,z,matrix,kind,color});
  }
- for(let s=0;s<gp.length;s+=5+random()*4){
+ if(landscape)landscape(plant);
+ else for(let s=0;s<gp.length;s+=5+random()*4){
   if(s<370||s>gp.length-230||s>TUNNEL_IN-12&&s<TUNNEL_OUT+12)continue;
   const p=gp.section(s),ridge=s>5530&&s<11110;
   for(const side of [-1,1]){
@@ -162,7 +163,7 @@ export async function forest(root){
   const {x,z}=camera.position;
   if(low===lightweight&&(cx-x)**2+(cz-z)**2<100)return;
   cx=x;cz=z;low=lightweight;
-  if(!low&&!meshes.has('verge'))seedVerge();
+  if(!landscape&&!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
   const close=low?73:145,far=low?230:430,bush=low?65:124;
   const endX=Math.floor((x+far)/tile),endZ=Math.floor((z+far)/tile);

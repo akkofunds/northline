@@ -5,7 +5,7 @@ import {Heat,cleanVote} from './public/heat.js';
 import {citySpawn} from './public/streets.js';
 import {playerX,wrapS} from './public/track.js';
 import {randomUUID} from 'node:crypto';
-import {createCircuitTraffic,stepCircuitTraffic,nearbyTraffic} from './public/circuit-traffic.js';
+import {createLoopTraffic,createCircuitTraffic,stepCircuitTraffic,nearbyTraffic} from './public/circuit-traffic.js';
 import {packFleet} from './public/traffic-snapshot.js';
 import {cleanRace} from './public/race.js';
 import {cleanPaint,cleanSharedPlate,cleanPlateStyle} from './public/garage.js';
@@ -25,9 +25,14 @@ export function createRooms(clock=()=>Date.now()){
  list(mode='hesi'){clean();return rooms.filter(r=>r.mode===mode).map(r=>({id:r.id,name:r.name,players:r.players.size,capacity:20}));},
  join(id,name,mode){clean();const group=rooms.filter(r=>r.mode===(mode||'hesi'));
   const room=id?group.find(r=>r.id===id):group.filter(r=>r.players.size<20).sort((a,b)=>b.players.size-a.players.size)[0];if(!room)return {error:'No room available. Refresh the server list.',status:404};if(room.players.size>=20)return {error:'Room is full. Choose another server or Quick Join.',status:409};
-  // Empty rooms do not advance their fleet. Warm each one once, on first
-  // join, so loading the city never waits for three freeway simulations.
-  if(room.mode==='hesi')room.traffic??=createCircuitTraffic(room.seed);
+  // Mode-less clients use the old city. An old client joining first must
+  // never strand current drivers on a Grand Loop with no traffic.
+  if(room.mode==='hesi'){
+   if(mode&&!room.grand){
+    room.traffic=createLoopTraffic(room.seed);
+    room.grand=true;
+   }else room.traffic??=createCircuitTraffic(room.seed);
+  }
   const taken=new Set([...room.players.keys()].map(key=>sessions.get(key).slot));
   let slot=0;while(taken.has(slot))slot++;
   const spawn=mode?gridStart(mode,slot):citySpawn(slot),token=randomUUID(),player={id:randomUUID(),name:String(name||'Driver').slice(0,18),car:'bmw',distance:spawn.distance,x:spawn.x,speed:0,heading:spawn.heading,steer:0,score:0,race:null,paint:null,plate:null,plateStyle:'white',signal:0,brake:false,seen:clock()};

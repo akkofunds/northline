@@ -2,7 +2,7 @@ import {bloomSource} from './material-patch.js';
 import {directionMap,inGallery} from './expressway.js';
 import {streetDistance} from './streets.js';
 import * as THREE from 'three';
-import {ROADS,ROAD_SAMPLES,JUNCTIONS,TUNNELS,BRIDGES,BRIDGE,BAYSHORE,EDGE,DECK,RAMP_EDGE,PARKING,LOT,LOT_SHIFT,MODE,
+import {GRAND,ROADS,ROAD_SAMPLES,JUNCTIONS,TUNNELS,BRIDGES,BRIDGE,BAYSHORE,EDGE,DECK,RAMP_EDGE,PARKING,LOT,LOT_SHIFT,MODE,
  auxWidth,parkingOpenAt,shaderScale,isCovered,inTunnel,sOnA,sOnB,basis,roadIndex,SAMPLES as T} from './track.js';
 import {LAMPS,AUX_CODE,asphaltMaterial,litConcrete,tunnelTiles,uplitConcrete,metalMaterial,glowMaterial} from './night-materials.js';
 import {waterField,WATER_LEVEL,GROUND_Y} from './terrain.js';
@@ -33,14 +33,16 @@ const RD=ROADS.map(road=>{
  const b={f:[0,0,0],r:[0,0,0],u:[0,0,0]};
  for(let i=0;i<N;i++){const l=i*step;basis(road.start+l,b);F.set(b.f,i*3);R.set(b.r,i*3);U.set(b.u,i*3);
   AUXW[i]=ramp?0:auxWidth(road.index,l);RIGHT[i]=road.edge.right+AUXW[i]+(road.index===PARKING.road?parkingOpenAt(road.index,l)*LOT.width:0);
-  const y=S.y[i],water=waterField(S.x[i],S.z[i])>0;let f=0;
+  const bridge=BRIDGES.some(q=>q.road===road.index&&l>=q.from&&l<=q.to);
+  const y=S.y[i],water=road===GRAND?bridge:waterField(S.x[i],S.z[i])>0;
+  let f=0;
   if(inTunnel(road.index,l))f|=SECTION.tunnel;
   if(isCovered(road.index,l)&&!(f&SECTION.tunnel))f|=SECTION.covered;
   // The westbound deck right over the eastbound one, and the eastbound deck
   // where the westbound one is over any of it.
   if(bay&&S.part[i]===1&&BAYSHORE.offsetB(S.u[i])<14.3&&BAYSHORE.stackB(S.u[i])>7)f|=SECTION.overDeck;
   if(bay&&S.part[i]===0&&BAYSHORE.offsetB(S.u[i])<15.1&&BAYSHORE.stackB(S.u[i])>2)f|=SECTION.underDeck;
-  if(BRIDGES.some(q=>q.road===road.index&&l>=q.from&&l<=q.to))f|=SECTION.bridge;
+  if(bridge)f|=SECTION.bridge;
   if(water)f|=SECTION.water;
   if(y>.6&&(y>=VIADUCT||water)&&!(f&SECTION.tunnel))f|=SECTION.elevated;
   if(y<-.1&&!(f&SECTION.tunnel))f|=SECTION.cutting;
@@ -187,7 +189,7 @@ function signMaterial(lines,arrow){
 const MATERIAL_KEYS=['road','barrier','wall','tiles','structure','pylon','metal','lamp','tunnelLamp','cable','beacon','parkLamp','cushion','stripe','hall','window','vend'];
 const LIT_KEYS=new Set(['road','barrier','wall','tiles']);
 
-export function buildWorld(scene){
+export function buildWorld(scene,loopOnly=false){
  const materials={road:asphaltMaterial(),barrier:litConcrete('#9a978f','barrier'),wall:litConcrete('#8c8a84','wall'),tiles:tunnelTiles(),
   structure:uplitConcrete('#86837c'),pylon:uplitConcrete('#b6b2a8'),metal:metalMaterial(),lamp:glowMaterial('#cdebff',5),tunnelLamp:glowMaterial('#ffb45b',2.7),
   cable:glowMaterial('#add7ff',.94),beacon:glowMaterial('#ff2a1c',9),parkLamp:glowMaterial('#ffc58a',6),
@@ -199,6 +201,7 @@ export function buildWorld(scene){
  const geoAt=(road,i)=>{const list=chunkOf.get(road),d=RD[road];return list[Math.min(list.length-1,Math.floor(d.k(Math.round(i))/CHUNK))];};
 
  for(const d of RD){
+  if((d.road===GRAND)!==loopOnly)continue;
   const road=d.road,list=[];chunkOf.set(road.index,list);
   const noses=JUNCTIONS.filter(j=>j.road===road.index).map(j=>j.s/d.step);
   const covered=k=>d.FLAG[k]&(SECTION.tunnel|SECTION.covered);
@@ -308,6 +311,7 @@ export function buildWorld(scene){
    }
   }
  }
+ if(!loopOnly){
  // Yellow and black tips on the V where each ramp leaves: the first metres
  // of both parapets, just proud of the concrete.
  for(const j of JUNCTIONS){if(j.type!=='split')continue;
@@ -358,9 +362,10 @@ export function buildWorld(scene){
     beam(geo.cable,[leg[0],top-4-n*3.4,leg[2]],deck,.2,.2);
    }
   }}
+ }
  // Tunnel portals: a concrete face above the bore and pillars either side
  // (between the Bayshore's two bores, its half of the pillar).
- for(const t of TUNNELS){const d=RD[t.road];
+ for(const t of TUNNELS){const d=RD[t.road];if((d.road===GRAND)!==loopOnly)continue;
   for(const [l,face] of [[t.from,-1],[t.to,1]]){
    // A range that only stops at a circuit's start has no portal there.
    if(d.closed&&((l<=.5&&TUNNELS.some(o=>o!==t&&o.road===t.road&&o.to>=d.road.length-.5))||(l>=d.road.length-.5&&TUNNELS.some(o=>o!==t&&o.road===t.road&&o.from<=.5))))continue;
