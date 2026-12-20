@@ -9,7 +9,8 @@ export function cleanMotion(p){
  return {
   entrant:typeof p.entrant==='string'&&/^[0-9a-f]{8}$/.test(p.entrant)?p.entrant:null,
   sentAt:Number.isFinite(p.sentAt)&&p.sentAt>0&&p.sentAt<1e12?p.sentAt:0,
-  lateral:bounded(p.lateral,70),yawRate:bounded(p.yawRate,4),
+  // Radians at the front wheels. Allow the full countersteer rack on all three cars.
+  steer:bounded(p.steer,1.21),lateral:bounded(p.lateral,70),yawRate:bounded(p.yawRate,4),
   slide:Math.max(0,bounded(p.slide,1)),nitro:!!p.nitro
  };
 }

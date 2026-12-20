@@ -1,8 +1,9 @@
 import {ROADS,JUNCTIONS,roadIndex,deckPoint,localS,inCity} from './track.js';
 
-// One static scale per engine. Move only the pointer while driving.
+// One static scale per engine. Update only the pointer and arc while driving.
 const tach=globalThis.document?.getElementById('tach'),carLabel=globalThis.document?.getElementById('map-car');
 const ticks=globalThis.document?.getElementById('ticks'),needle=globalThis.document?.getElementById('needle');
+const arc=globalThis.document?.getElementById('rpm-trace');
 let last='',steps=8;
 export function instruments(id,name,redline,rpm){
  if(last!==id){
@@ -17,7 +18,9 @@ export function instruments(id,name,redline,rpm){
   }
   ticks.innerHTML=art;
  }
- needle.style.transform='rotate('+(-146+236*Math.min(1,rpm/(steps*1000))).toFixed(2)+'deg)';
+ const fill=Math.min(1,rpm/(steps*1000));
+ arc.style.strokeDashoffset=100*(1-fill);
+ needle.style.transform='rotate('+(-146+236*fill).toFixed(2)+'deg)';
  tach.classList.toggle('limit',rpm>redline*.96);
 }
 

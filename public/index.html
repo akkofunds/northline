@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f1011"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff552a' d='M8 5h6L6 27H0zm9 0h6l-8 22H9zm9 0h6l-8 22h-6z'/%3E%3C/svg%3E"><title>Northline — Midnight Run</title>
 <link rel="preload" href="assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="session.css"><link rel="stylesheet" href="cockpit.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="load-screen.js"></script><script type="module" src="ui.js"></script></head>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="session.css"><link rel="stylesheet" href="cockpit.css"><link rel="stylesheet" href="apex.css"><script type="importmap">{"imports":{"three":"./assets/three.module.js"}}</script><script defer src="assets/peerjs.min.js"></script><script type="module" src="load-screen.js"></script><script type="module" src="ui.js"></script></head>
 <body class="opening"><div id="world"></div><div class="vignette"></div>
 
 <section id="loader" data-stage="garage" aria-label="Loading Northline">
@@ -28,12 +28,16 @@
    <svg class="rim" viewBox="0 0 400 400" aria-hidden="true">
     <circle cx="200" cy="200" r="195" fill="none" stroke="white" stroke-opacity=".24" stroke-dasharray="1.15 4.955" stroke-width="6"/>
     <circle cx="200" cy="200" r="191" fill="none" stroke="white" stroke-opacity=".68" stroke-dasharray="1.5 73.51" stroke-width="13"/>
-    <path id="bearing" d="M151 22 A185 185 0 0 1 249 22 M195 34 L200 39 L205 34" stroke="#ff633d" fill="none" stroke-width="3.5"/>
+    <g fill="none" stroke-linecap="round">
+     <circle cx="200" cy="200" r="99" stroke="#aec7d4" stroke-opacity=".24" stroke-width="3"/>
+     <circle cx="200" cy="200" r="99" stroke="#ff6036" stroke-dasharray="119 36.51" transform="rotate(-34 200 200)" stroke-width="3"/>
+    </g>
+    <path id="bearing" d="M97 46 A185 185 0 0 1 303 46 M195 27 L200 32 L205 27" stroke="#ff633d" fill="none" stroke-width="3.5"/>
    </svg>
    <button id="start" data-progress="0%" disabled>Drive · No Hesi</button>
    <button data-tab="drive" aria-label="Drive setup"><svg viewBox="0 0 32 32"><path d="M6 29V5M6 6c7-6 13 6 21 0v14c-9 6-14-6-21 0Z"/><path fill="currentColor" stroke="none" d="M7 6h6v7H7zm6 7 7 2v7l-7-2zm7-5h6v7h-6z"/></svg>Mode</button>
    <button data-tab="convoy" aria-label="Multiplayer"><svg viewBox="0 0 32 32"><circle cx="12" cy="11" r="5"/><path d="M2 27v-2a10 7 0 0 1 20 0v2M21 6a5 5 0 0 1 0 10M24 19q6 1 6 8"/></svg>Online</button>
-   <button data-tab="camera"><svg viewBox="0 0 32 32"><path d="M4 10h5l3-4h8l3 4h5q2 0 2 2v13q0 2-2 2H4q-2 0-2-2V12q0-2 2-2Z"/><circle cx="16" cy="18" r="6"/></svg>Camera</button>
+   <button data-tab="camera"><svg viewBox="0 0 32 32"><path d="M4 9h4m6 0h14M4 23h14m6 0h4"/><circle cx="11" cy="9" r="3.4"/><circle cx="21" cy="23" r="3.4"/></svg>Tuning</button>
    <button data-tab="garage"><svg viewBox="0 0 32 32"><path d="M3 24v-7l4-9q1-2 3-2h12q2 0 3 2l4 9v7zM5 14h22M3 12h2m22 0h2M6 19h5m10 0h5M6 24v3m20-3v3"/></svg>Garage</button>
    <span class="dial-hint"><kbd>↑</kbd><kbd>↓</kbd> Rotate <i></i><kbd>Enter</kbd> Select</span>
   </nav>
@@ -41,12 +45,13 @@
   <div class="machine"><small>Tokyo &nbsp; / &nbsp; Underground</small><b id="machine-name">BMW <em>M4</em></b><span id="machine-trim">Widebody Competition</span><div class="specs" id="machine-specs"><span>RWD</span><span>8-SPEED</span><span>3.0L TWIN TURBO</span></div></div>
  </div>
  <div class="menu-clock"><span class="funds" data-coins aria-label="Race coins">0</span><b id="clock-date">--/--</b><span id="clock-day">---</span><i id="clock-time">--:--</i></div>
- <aside class="menu-panel" hidden><div class="panel-nav"><button id="dial-back">‹ &nbsp; Back</button><button id="dial-go">Drive &nbsp; ↗</button></div>
+ <aside class="menu-panel" hidden><div class="panel-nav"><button id="dial-back">‹ &nbsp; Menu</button><button id="dial-go">Drive &nbsp; ↗</button></div>
+  <nav class="panel-links" aria-label="Quick settings"><button data-panel="drive">Mode</button><button data-panel="garage">Garage</button><button data-panel="camera">Tuning</button><button data-panel="convoy">Online</button></nav>
   <section id="tab-drive" class="setup-panel">
-   <div class="section-heading">Select mode</div>
+   <h2 class="section-heading">Choose a route</h2>
    <div class="mode-picker" aria-label="Game modes">
-    <button data-mode="hesi" aria-pressed="true"><span>01</span><b>No Hesi</b><small>Tokyo Expressway</small></button>
-    <button data-mode="racing" aria-pressed="false"><span>02</span><b>Racing</b><small id="circuit-card">Kaze GP · 2 laps</small></button>
+    <button data-mode="hesi" aria-pressed="true"><span>01</span><b>No Hesi</b><small>Tokyo Expressway</small><svg class="route-badge" aria-hidden="true"><path/></svg></button>
+    <button data-mode="racing" aria-pressed="false"><span>02</span><b>Racing</b><small id="circuit-card">Kaze GP · 2 laps</small><svg class="route-badge" aria-hidden="true"><path/></svg></button>
    </div>
    <p id="mode-description" class="help"></p>
    <div class="coin-line gp-credit"><span>Race online · 2+ drivers earn coins</span><b data-coins>0</b></div>
@@ -56,7 +61,7 @@
    <p class="help keys"><kbd>B</kbd> recover <kbd>Q</kbd> reverse <kbd>Space</kbd> drift</p>
   </section>
   <section id="tab-garage" class="setup-panel" hidden>
-   <figure class="plate-art"><div class="plate-stage"><canvas id="plate-preview" width="512" height="256" role="img" aria-label="Your number plate"></canvas></div><figcaption><small>GARAGE</small><b id="garage-car">Your M4</b></figcaption></figure>
+   <figure class="plate-art"><div class="plate-stage"><canvas id="plate-preview" width="512" height="256" role="img" aria-label="Your number plate"></canvas></div><figcaption><small>YOUR GARAGE</small><b id="garage-car">Your M4</b></figcaption></figure>
    <div class="coin-line"><span>Race coins</span><b data-coins>0</b></div>
    <label id="car-heading">Car <output id="car-label">BMW M4 Competition</output></label>
    <div id="car-pick" class="segmented cars" role="radiogroup" aria-labelledby="car-heading"><button type="button" role="radio" data-car="bmw">BMW M4</button><button type="button" role="radio" data-car="aventador">Aventador SVJ</button><button type="button" role="radio" data-car="p1">McLaren P1</button></div>
@@ -73,13 +78,14 @@
    <p class="help">Saved on this device for each car. Other drivers see your car, paint and number plate.</p>
   </section>
   <section id="tab-camera" class="setup-panel" hidden>
-   <figure class="panel-art" style="--art:url(assets/ui/overpass.webp)"><figcaption><small>VIEW</small><b>Camera</b></figcaption></figure>
+   <h2 class="section-heading">Driving &amp; camera</h2>
+   <label class="angle-setting" for="drift-angle">Target drift angle <output id="drift-angle-label">80°</output><input id="drift-angle" type="range" min="40" max="80" step="5" value="80"></label>
+   <p class="help">Hold Space, W and a turn to build angle. Try 40° for quick exits or 80° for a deep slide. Release Space to straighten.</p>
    <label>View<select id="view"><option value="0">Cockpit</option><option value="1">Bonnet</option><option value="2" selected>Chase · free orbit</option></select></label>
    <label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
    <label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label>
    <label>Motion blur <output id="blur-label">65%</output><input id="blur" type="range" min="0" max="100" step="5" value="65"></label>
-   <p class="help">Blur adapts to your speed and frame rate. Set it to 0 to switch it off.</p>
-   <p class="help">Drag on the road to orbit around your car. Scroll to zoom. C cycles through the views. V returns to the centered chase camera.</p>
+   <p class="help">Drag to orbit. Scroll to zoom. Press C to change views or V to return to chase.</p>
   </section>
   <section id="tab-convoy" class="setup-panel" hidden>
    <figure class="panel-art" style="--art:url(assets/ui/meet.webp)"><figcaption><small>ONLINE</small><b><span id="room-mode">No Hesi</span></b></figcaption></figure>
@@ -102,7 +108,7 @@
  <div id="race-hud" aria-live="polite" hidden></div>
  <div id="leaderboard"></div>
  <section id="dash" data-gear="P" aria-label="Speed and route map">
-  <div class="speedo"><svg viewBox="0 0 200 200" id="tach" aria-hidden="true"><path d="M48 177A93 93 0 1 1 193 100" fill="none" stroke="#ffffff5c" stroke-width="2"/><path d="M186.3 65.3A93 93 0 0 1 193 100" fill="none" stroke="#ff1863" stroke-width="3.3"/><g id="ticks" text-anchor="middle" font-size="8" font-family="Barlow, sans-serif" font-weight="600"/><path id="needle" d="M98 3h4l-1.4 44h-1.2Z" fill="white"/></svg><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
+  <div class="speedo"><svg viewBox="0 0 200 200" id="tach" aria-hidden="true"><path d="M48 177A93 93 0 1 1 193 100" fill="none" stroke="#ffffff5c" stroke-width="2"/><path d="M186.3 65.3A93 93 0 0 1 193 100" fill="none" stroke="#ff1863" stroke-width="3.3"/><path id="rpm-trace" d="M48 177A93 93 0 1 1 193 100" fill="none" stroke="white" stroke-width="3" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/><g id="ticks" text-anchor="middle" font-size="8" font-family="Barlow, sans-serif" font-weight="600"/><path id="needle" d="M98 3h4l-1.4 44h-1.2Z" fill="white"/></svg><span class="turn" id="turn-left" title="Left indicator (Z)"></span><span class="turn right" id="turn-right" title="Right indicator (X)"></span><div class="prnd" aria-hidden="true"><span data-g="P">P</span><span data-g="R">R</span><span data-g="N">N</span><span data-g="D">D</span><b id="gear"></b></div><div class="speed-read"><strong id="speed">0</strong><span>MPH</span></div><div class="power" aria-hidden="true"><i id="rpm"></i></div>
    <label class="tank">N₂O<progress id="nitro" value="100" max="100" aria-label="Nitro charge"></progress></label>
    <div class="dash-foot"><span id="dash-clock">--:--</span><span id="performance">60 FPS</span><span id="camera-label" hidden>CHASE CAMERA</span></div></div>
   <div id="map-panel"><canvas id="route-map" aria-label="Route map with traffic and your position"></canvas><div class="map-head"><i></i><span id="map-label"></span><span id="map-detail"></span><button id="map-toggle" aria-label="Close map" aria-expanded="false"><kbd>M</kbd> Close</button></div><div class="map-foot"><span id="map-next"></span><div class="map-key"><span>You</span><span>Drivers</span><span id="map-route-key">Route</span></div></div><button id="map-name" aria-label="Open map"><b id="map-car">BMW M4</b></button></div>
@@ -112,12 +118,14 @@
 
 <div id="pause-panel" class="modal" hidden>
  <div class="pause-body">
-  <small class="kicker">Northline · Session</small>
+  <small class="kicker">Northline &nbsp; / &nbsp; Session</small>
   <h2>Paused</h2>
   <p id="pause-stats"></p>
   <nav class="menu-list" aria-label="Pause menu"><button id="resume" class="primary">Resume</button><button id="race-start">Roll race</button><button id="settings">Garage &amp; settings</button><button id="restart">Restart</button><button id="change-mode">Switch to Racing</button><button id="invite" hidden>Copy invite</button><button id="menu-return">Main menu</button></nav>
+  <h3 class="pause-tuning">Quick settings</h3>
   <label class="pause-graphics" for="pause-quality">Graphics<select id="pause-quality"><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option><option value="ultra">Ultra</option><option value="max">MAX</option></select></label>
   <label class="pause-graphics" for="pause-time">Time of day<select id="pause-time"><option value="live">Live · Central Time</option><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option></select></label>
+  <label class="pause-graphics blur-setting angle-setting" for="pause-angle">Drift angle <output id="pause-angle-label">80°</output><input id="pause-angle" type="range" min="40" max="80" step="5" value="80"></label>
   <label class="pause-graphics blur-setting" for="pause-blur">Motion blur <output id="pause-blur-label">65%</output><input id="pause-blur" type="range" min="0" max="100" step="5" value="65"></label>
  </div>
  <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Nitro</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>

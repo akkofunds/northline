@@ -69,7 +69,7 @@ export function tyreSmoke(scene){
     centre.y+=height*.75+age*age*(.35+seed*2.9);
     vec4 view=viewMatrix*vec4(centre,1.);
     // Thin the plume near the chase camera so the road remains readable.
-    viewFade=smoothstep(1.65,5.8,-view.z);
+    viewFade=smoothstep(2.4,6.5,-view.z);
     if(viewFade<=.005){gl_Position=vec4(2.,2.,2.,1.);return;}
     vec2 p=position.xy;
     vec3 flow=mat3(viewMatrix)*wake;
@@ -102,7 +102,8 @@ export function tyreSmoke(scene){
     float density=edge*cloud;
     if(density<.008)discard;
     float life=smoothstep(0.,.008,age)*(1.-smoothstep(.29,.99,age));
-    float opacity=density*life*(.13+.52*strength)*viewFade;
+    // Keep the contact patch visible through the near-side wheel spray.
+    float opacity=density*life*(.13+.52*strength)*viewFade*mix(.42,1.,smoothstep(.03,.24,age));
     // Warm sunlit rims above a cooler, shaded core. Uncorrelated noise
     // in the fourth channel cuts wisps across the denser rolling layer.
     float relief=texture2D(clouds,f+vec2(-.027,.055)).a-folds.a;
@@ -129,7 +130,7 @@ export function tyreSmoke(scene){
   const sliding=Math.hypot(lateral,.6*Math.max(0,car.spinSpeed));
   const work=car.drift*T.MathUtils.smoothstep(sliding,1.5,9.5);
   heat=T.MathUtils.damp(heat,work,work>heat?8:3.5,dt);
-  const emit=heat>.04&&sliding>1.2&&car.u>4;
+  const emit=heat>.04&&sliding>1.2&&Math.hypot(car.u,car.v)>4;
   if(!emit&&!mesh.visible){continuing=false;return;}
   let live=false;
   for(let i=0;i<size;i++){
@@ -145,7 +146,7 @@ export function tyreSmoke(scene){
    }
    const interval=low ? .039 : .024;
    right.setFromMatrixColumn(matrix,0);
-   wind.setFromMatrixColumn(matrix,2).multiplyScalar(-.105*car.u).addScaledVector(right,.175*lateral);
+   wind.setFromMatrixColumn(matrix,2).multiplyScalar(-.105*car.u).addScaledVector(right,.072*lateral);
    since+=dt;
    while(since>=interval){
     since-=interval;
@@ -196,7 +197,7 @@ export function skidMarks(scene){
   const time=mat.uniforms.clock.value+=dt;
   mesh.visible=time-drawn<19&&used>0;
   const strength=car.drift*T.MathUtils.smoothstep(Math.hypot(car.v-car.r*car.spec.cgToRear,car.spinSpeed*.42),2,9);
-  if(!track||strength<.025||car.u<5){last=null;return;}
+  if(!track||strength<.025||Math.hypot(car.u,car.v)<5){last=null;return;}
   centre.setFromMatrixPosition(matrix);
   const gap=centre.distanceToSquared(prev),link=car===last&&gap<16;
   if(link&&gap<.14)return;

@@ -9,9 +9,11 @@ const scenes={
  gp:['Racing','Kaze GP',GP_KM+' km  /  '+GP_LAPS+' laps']
 };
 // Trace the actual centreline as the session loads. No splash image download.
-async function trace(key){
- const svg=$('load-trace'),line=$('load-line'),outline=$('load-outline');
- line.removeAttribute('d');outline.removeAttribute('d');
+export async function trace(key,svg=$('load-trace')){
+ const badge=svg.classList.contains('route-badge');
+ const line=badge?svg.querySelector('path'):$('load-line');
+ line.removeAttribute('d');
+ if(!badge)$('load-outline').removeAttribute('d');
  let loX=Infinity,loZ=Infinity,hiX=-Infinity,hiZ=-Infinity,d='';
  function point(x,z,first){
   loX=Math.min(loX,x);loZ=Math.min(loZ,z);hiX=Math.max(hiX,x);hiZ=Math.max(hiZ,z);
@@ -22,7 +24,7 @@ async function trace(key){
   d+='Z';
  }else{
   const {ROADS,ROAD_SAMPLES}=await import('./track.js');
-  if(active!==key)return;
+  if(!badge&&active!==key)return;
   for(const r of ROADS){
    const a=ROAD_SAMPLES[r.index];
    for(let i=0;i<a.count;i+=12)point(a.x[i],a.z[i],!i);
@@ -30,8 +32,8 @@ async function trace(key){
   }
  }
  svg.setAttribute('viewBox',[loX,loZ,hiX-loX,hiZ-loZ].join(' '));
- svg.setAttribute('stroke-width',(hiX-loX)*(key==='gp'?.0068:.0036));
- line.setAttribute('d',d);outline.setAttribute('d',d);
+ svg.setAttribute('stroke-width',(hiX-loX)*(badge?.017:key==='gp'?.0068:.0036));
+ line.setAttribute('d',d);if(!badge)$('load-outline').setAttribute('d',d);
 }
 const params=new URLSearchParams(location.search);
 export const automatic=params.get('drive')==='1';

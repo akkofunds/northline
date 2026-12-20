@@ -7,7 +7,7 @@ Choose **Mode** on the right dial to switch between **No Hesi** and **Racing** a
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
 | [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
-| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. The track and paved runoff are level throughout. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. The track stays level. The [forest passes](docs/forest-pass.jpg) have a yellow centre stripe, white shoulders, steel rails and grass runoff. |
 
 Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
 
@@ -35,7 +35,7 @@ In No Hesi, follow the Downtown ramp onto Skyline. Use a signed right-hand exit 
 
 ## Interface
 
-The menu shows the current car between the navigation and setup panels. Choose a mode, adjust the garage or camera, or open Multiplayer. The dashboard shows speed, gear, a route map and nearby drivers.
+The menu shows your car in a live garage. Use the dial or the tabs to choose a route, customize the car, tune the drift angle and camera, or join friends. Each route card traces the roads you’ll drive.
 
 | Menu | Driving |
 | --- | --- |
@@ -46,18 +46,18 @@ The menu shows the current car between the navigation and setup panels. Choose a
 - The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. A [startup screen](docs/startup.jpg) shows progress until the model, saved paint and shaders are ready. The centre button tracks any later car swaps.
 - [No Hesi](docs/expressway-loading.jpg) and [Kaze GP](docs/gp-loading.jpg) have their own loading screens. The map outline follows the actual course. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
 - On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
-- Select graphics in Mode and adjust your view under Camera. The menu clock shows Central Time.
+- Use **Mode** for graphics and **Tuning** for drift angle, camera and motion blur. Switch sections directly with the tabs. The menu clock shows Central Time.
 - Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
-- **HUD:** points, combo and miles top left; close passes pop in as small banners (a near miss scores 250, a close call 400, more with a combo and half as much again past a semi); during a race the countdown, your place, the miles to go and the field sit top right; key hints fade after a few seconds; touch screens get rounded pedal buttons with the dashboard kept clear of them.
+- **HUD** shows points, combo and distance in No Hesi. Kaze GP shows the lap, running time, distance to the line and a lap progress bar. The standings appear in multiplayer. The speedometer arc follows engine RPM and turns red near the limiter.
 - Open Pause to change modes, adjust graphics, copy a room invite or return to the main menu.
 
 The circular map at bottom left rotates with your heading. The label underneath shows your current car. The right dial tracks RPM and redline for each engine, with a gear indicator, road speed and remaining nitro.
 
 ## Garage
 
-**Garage** in the main menu (or Pause → Settings) picks your car, repaints it and changes its number plates. Every change shows at once on the car behind the menu.
+**Garage** in the main menu (or Pause → Garage & settings → Garage) picks your car, repaints it and changes its number plates. Every change shows at once on the car behind the menu.
 
-![Garage: car, paint, finish and number plates](docs/garage.jpg)
+![Garage with vehicle, paint, finish and number plate settings](docs/garage.jpg)
 
 - **Car** — Choose the BMW M4 Competition or select a locked car to see its price. Use the purchase button to buy and equip it. Each car has its own physics, engine sound, cockpit and lights. Friends see your chosen model, paint colour and plate even if they haven’t bought that car.
 - **Paint:** twelve colours (the model's own teal, white, black, greys, silver, red, yellow, orange, blue, violet and green) or any colour from the rainbow swatch's picker, in a metallic, gloss or matte finish.
@@ -148,7 +148,9 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Drifting** works while you hold Space or the controller’s drift button. In the M4, hold W and D through a right turn and add Space. Release D to reduce the angle or briefly press A to catch the rear. Hold A longer to link into a left bend. Release Space to straighten smoothly, even if W stays down. Space alone leaves a straight-running car coasting. S brakes normally.
 
-Steering into the apex limits rear wheelspin, leaving more grip to tighten the line. Unwind the steering as the exit opens. On Kaze GP you can cross the kerb and use the paved runoff up to the wall. Expect less grip and more drag there. Watch the drift angle below the car and try a short countersteer before accelerating out.
+Set **Target drift angle** in [Tuning](docs/tuning.jpg) or Pause. The slider runs from 40° to 80° in 5° steps and saves on this device. Use 40° for a faster exit. To try the 80° default, enter the fourth Kaze bend at about 78 mph and hold Space, W and the turn for about three seconds. Ease off the steering as the exit opens. Very low and very high speeds reduce the available angle.
+
+The number below the car measures the angle between the car’s heading and its direction of travel. The front wheels countersteer as the slide develops. The gearbox holds its gear under power in a deep slide so the drop in forward speed alone won’t trigger a downshift. Going beyond the white lines costs grip and adds drag.
 
 During a slide, spinning the rear tires uses some of their cornering grip. The rear wheels, engine note and smoke respond to the slip at the tires. The SVJ sends some drive to the front axle, so it tends to pull out of a drift sooner. The game assists with countersteer and limits how fast the car can rotate. The model draws on Stanford’s work on [drift dynamics](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) and [rear wheel speed control](https://ddl.stanford.edu/publications/journal/towards-automated-vehicle-control-beyond-stability-limits-drifting-along).
 
@@ -162,7 +164,7 @@ The **chase camera** sits low behind the car. It follows the direction of travel
 
 ## Graphics
 
-Adjust **Motion blur** in Camera or Pause on any preset. It defaults to 65% (off with reduced motion), saves on this device and adapts to speed, turn rate and frame time. Set it to zero to skip the effect. It softens motion at 20–30 FPS. The effect uses the current frame and adds no interpolated frames.
+Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off with reduced motion), saves on this device and adapts to speed, turn rate and frame time. Set it to zero to skip the effect. It softens motion at 20–30 FPS. The effect uses the current frame and adds no interpolated frames.
 
 | Preset | What it adds |
 | --- | --- |
@@ -170,7 +172,9 @@ Adjust **Motion blur** in Camera or Pause on any preset. It defaults to 65% (off
 | **Balanced** | Native resolution and contact shadows with headlights on the road, the outer city and more distant traffic. |
 | **High** | AgX tone mapping, HDR environment lighting, clearcoat matched to the paint finish, 2048 directional shadows, 4× MSAA, selective lamp and sign bloom, damp asphalt and glass reflections. |
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights and longer sight lines. |
-| **MAX** | Eight nearby lights, the wettest road and the longest view distance. |
+| **MAX** | Eight nearby lights, a satin finish on damp asphalt and the longest view distance. |
+
+Kaze and the expressway share one linear noise texture for road grain. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
 
 Every preset uses the display’s device pixel ratio, including fractional scaling. The full player model, textures, traffic simulation and physics stay the same. Low and Balanced request antialiasing from the browser. High through MAX use multisampling in the post-processing pass. Low and Balanced disable real-time shadow maps. Traffic uses pooled transforms and instanced meshes with distance limits. Frame rate depends on the device, resolution and browser.
 

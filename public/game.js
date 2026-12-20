@@ -83,7 +83,7 @@ nightUniforms.noiseMap.value=noise();
 const studio=screen.automatic?null:parkingDeck(scene,renderer);
 const modes={
  hesi:['No Hesi','Merge onto the Tokyo expressway. Chain close passes through traffic or challenge a rival at speed.'],
- racing:['Racing','Two timed laps through the east switchbacks, the ridge tunnel and the stadium. Solo or with friends.']
+ racing:['Racing','Two timed laps through forest passes, the ridge tunnel and the stadium. Race solo or with friends.']
 };
 function selectMode(id){
  if(!MODES.includes(id))return;
@@ -105,7 +105,7 @@ function selectMode(id){
  $('race-start').textContent=id==='racing'?'Ready up':'Roll race';
  $('race-key').innerHTML='<kbd>T</kbd>'+(id==='racing'?'Ready':'Race');
  $('touch-race').textContent=id==='racing'?'Ready':'Race';
- $('circuit-card').textContent='Kaze GP · '+GP_KM+' km × '+GP_LAPS;
+ $('circuit-card').textContent='Kaze GP · '+GP_KM+' km · '+GP_LAPS+' laps';
  $('restart').textContent=id==='racing'?'Restart race':'Restart';
  $('pause-race-key').innerHTML=$('race-key').innerHTML;
  document.querySelector('#tab-convoy .panel-art').style.setProperty('--art','url(assets/ui/'+pool()+'.jpg)');
@@ -393,7 +393,7 @@ function recover(){
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  // On a ramp, its lane; in the parking area's lot, where it is.
  const r=roadAt(car.s);if(courseScene)courseScene.course.recover(car);else if(inCity(car.s))recoverStreet(car);else if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,commit:0,slideDemand:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 const opponents=[];
 function raceOthers(){
@@ -509,7 +509,7 @@ function showGarage(){
   b.classList.toggle('inspecting',id===shopping);
  }
  showWallet();
- $('car-label').textContent=CARS[picked].name;$('garage-car').textContent='Your '+info.short;
+ $('car-label').textContent=CARS[picked].name;$('garage-car').textContent=info.short;
  $('machine-name').replaceChildren(info.make+' ',Object.assign(document.createElement('em'),{textContent:info.model}));$('machine-trim').textContent=info.trim;
  $('machine-specs').replaceChildren(...info.specs.map(t=>Object.assign(document.createElement('span'),{textContent:t})));
  showPaint(g.paint);
@@ -528,6 +528,20 @@ $('plate-text').oninput=()=>{const field=$('plate-text'),text=cleanPlate(field.v
 $('plate-text').onblur=showGarage;$('plate-style').onchange=()=>setGarage({plateStyle:$('plate-style').value});
 // The plates are drawn in Barlow: draw them again once it has loaded.
 showGarage();document.fonts?.load('600 40px Barlow').then(()=>{showGarage();for(const r of Object.values(rides))if(r.applyGarage)r.garage=r.applyGarage(r.garage,true);traffic.plates.draw();}).catch(()=>{});
+let driftAngle=80;
+const angleControls=['drift-angle','pause-angle'];
+function setAngle(value){
+ driftAngle=Number.isFinite(value)?clamp(Math.round(value/5)*5,40,80):80;
+ for(const id of angleControls){
+  $(id).value=driftAngle;
+  $(id+'-label').textContent=driftAngle+'°';
+ }
+}
+try{setAngle(Number(localStorage.getItem('northline-drift-angle')||80));}catch{setAngle(80);}
+for(const id of angleControls)$(id).oninput=()=>{
+ setAngle(Number($(id).value));
+ try{localStorage.setItem('northline-drift-angle',String(driftAngle));}catch{}
+};
 let blurStrength=matchMedia('(prefers-reduced-motion: reduce)').matches?0:.65;
 function setBlur(value){
  blurStrength=clamp(value,0,100)/100;
@@ -785,7 +799,7 @@ function viewMaterials(inCar){
 function updateCamera(dt,time){
  const menu=!started||editing;
  const preview=menu&&ride.id==='p1'&&$('p1-interior').contains(document.activeElement);
- const motion=Number($('motion').value)/100,baseFov=Number($('fov').value)+car.nitroPower*motion*5,speed=Math.abs(car.u);
+ const motion=Number($('motion').value)/100,baseFov=Number($('fov').value)+car.nitroPower*motion*5,speed=Math.hypot(car.u,car.v);
  if(menu){
   viewMaterials(preview);
   motionRig.reset();
@@ -823,7 +837,7 @@ function updateCamera(dt,time){
   // Keep the exit visible and let the tail step out in chase view.
   const travel=tmp.copy(carFwd);
   const slide=Math.atan2(-car.v,Math.max(1,car.u))*car.drift;
-  if(slide)travel.applyAxisAngle(carUp,slide*.9);
+  if(slide)travel.applyAxisAngle(carUp,slide*.78);
   driftView=THREE.MathUtils.damp(driftView,THREE.MathUtils.smoothstep(Math.abs(slide),.06,.5),6,dt);
   chaseDir.lerp(travel,1-Math.exp(-dt*CHASE.follow)).normalize();
   motionRig.orbit(orbit,CHASE,dt);
@@ -905,6 +919,7 @@ const fleetKinds=new Set(),audioFrame={};
 const garageRides=Object.values(rides),ambient=scene.children.find(o=>o.isHemisphereLight);
 function update(dt,time){
  frameCount++;
+ input.driftAngle=driftAngle;
  input.throttle=input.brake=input.steer=0;
  input.analog=input.driftMode=input.nitro=input.reverse=false;
  if(started&&!paused&&!editing&&!launching){const pad=gamepad();input.throttle=keys.w||keys.arrowup?1:0;input.brake=keys.s||keys.arrowdown?1:0;input.steer=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);input.driftMode=!!keys[' '];input.reverse=!!keys.q;input.nitro=!!keys.shift;
@@ -1006,7 +1021,7 @@ function hud(){
  $('slip-indicator').hidden=car.drift<.16||slip<5;
  if(!$('slip-indicator').hidden){
   hudText('slip-degrees',Math.round(slip)+'°');
-  $('slip-indicator').style.setProperty('--angle',Math.min(100,Math.round(slip*3))+'%');
+  $('slip-indicator').style.setProperty('--angle',Math.min(100,Math.round(slip*1.25))+'%');
  }
  const gear=!started||paused?'P':car.reverse?'R':Math.abs(car.u)<.5?'N':'D',mph=Math.round(Math.hypot(car.u,car.v)*2.23694);
  hudText('performance',Math.round(fps)+' FPS');

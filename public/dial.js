@@ -1,8 +1,18 @@
+import {trace} from './load-screen.js';
+
 // Four compass sectors and a separate central launch button.
 export function driveDial(){
  const dial=document.getElementById('dial'),start=document.getElementById('start');
  const sectors=[...dial.querySelectorAll('[data-tab]')],panel=document.querySelector('.menu-panel');
  const back=document.getElementById('dial-back'),go=document.getElementById('dial-go');
+ const links=panel.querySelectorAll('[data-panel]');
+ for(const link of links){
+  const sector=sectors.find(b=>b.dataset.tab===link.dataset.panel);
+  link.onclick=()=>sector.click();
+  const sync=()=>link.disabled=sector.disabled;
+  new MutationObserver(sync).observe(sector,{attributes:true,attributeFilter:['disabled']});
+  sync();
+ }
  let angle=0,last=0;
  function select(i,focus){
   angle+=((i-angle%4+10)%4)-2;
@@ -25,6 +35,10 @@ export function driveDial(){
   b.onclick=()=>{
    select(i,false);
    for(const item of sectors)document.getElementById('tab-'+item.dataset.tab).hidden=item!==b;
+   for(const link of links)link.setAttribute('aria-current',String(link.dataset.panel===b.dataset.tab));
+   if(b.dataset.tab==='drive')for(const svg of panel.querySelectorAll('.route-badge')){
+    if(!svg.hasAttribute('viewBox'))trace(svg.parentNode.dataset.mode==='racing'?'gp':'hesi',svg).catch(()=>svg.remove());
+   }
    panel.hidden=false;dial.hidden=true;panel.scrollTop=0;
    go.textContent=start.textContent;go.disabled=start.disabled;
    back.focus({preventScroll:true});

@@ -35,11 +35,11 @@ for(const spec of Object.values(SPECS)){
   const stopped=createCar(0,0,spec);drive(stopped,.12,gas);assert.equal(stopped.nitro,1);
   drive(stopped,2,{reverse:true,nitro:true});assert.equal(stopped.nitro,1);
  });
- test(spec.id+' can drift through the fourth Kaze corner and unwind before the next turn',()=>{
+ for(const driftAngle of [40,80])test(spec.id+' can use the '+driftAngle+'° tune through the fourth Kaze corner and unwind before the next turn',()=>{
   const bend=gpTurns[3],entry=gp.section(bend.entry),hit={};
-  const car=rolling(spec,35.5);
+  const car=rolling(spec,driftAngle===40?35.5:35);
   car.s=CITY-entry.z;car.x=entry.x;car.psi=Math.atan2(entry.ux,-entry.uz);
-  const input={sport:true,steer:Math.sign(bend.angle),throttle:1,driftMode:true};
+  const input={sport:true,driftAngle,steer:Math.sign(bend.angle),throttle:1,driftMode:true};
   let peak=0;
   for(let i=0;i<240*6;i++){
    stepCar(car,input,1/240,flat);
@@ -48,9 +48,24 @@ for(const spec of Object.values(SPECS)){
    if(hit.s>bend.apex+24)input.steer=0;
    if(hit.s>bend.exit)break;
   }
-  assert.ok(hit.s>=bend.exit&&peak>30&&peak<48);
+  assert.ok(hit.s>=bend.exit&&Math.abs(peak-driftAngle)<(driftAngle===40?8:2));
   drive(car,1.6,{throttle:1});
   assert.ok(Math.abs(angle(car))<2&&car.drift<.01);
+ });
+ test(spec.id+' can hold a deep slide on either lock and recover without reversing',()=>{
+  for(const steer of [-1,1])for(const driftAngle of [55,80]){
+   const c=rolling(spec,35),input={throttle:1,steer,driftMode:true,driftAngle};
+   drive(c,.8,input);
+   assert.ok(angle(c)*steer>20&&angle(c)*steer<45);
+   drive(c,2.2,input);
+   assert.ok(Math.abs(angle(c)*steer-driftAngle)<2);
+   assert.ok(c.u>0&&c.steer*steer<-.6);
+   assert.ok(c.gear>=2,'avoid first-gear kickdown while the car is sideways');
+   drive(c,.2,{throttle:1});
+   assert.ok(angle(c)*steer>driftAngle*.7);
+   drive(c,2,{throttle:1});
+   assert.ok(Math.abs(angle(c))<1&&c.drift<.01);
+  }
  });
  test(spec.id+' holding Space tightens the line and restores nitro',()=>{
   for(const steer of [-1,1]){
@@ -86,17 +101,19 @@ test('a repeated poll cannot consume another driver’s progress allowance',()=>
  assert.ok(result.rows[0].progress>5);
 });
 const player={x:0,distance:CITY,speed:35,lateral:0,yawRate:0,steer:0,heading:Math.PI/2,score:0};
-test('both room transports preserve sample time and sideways velocity',async()=>{
+test('both room transports preserve full countersteer, sample time and sideways velocity',async()=>{
  const local=createRooms(),relay=createRelay(new Map());
- const msg={...player,sentAt:1420,lateral:-8,yawRate:.35,slide:.9,nitro:true};
+ const msg={...player,sentAt:1420,steer:-1.19,lateral:-8,yawRate:.35,slide:.9,nitro:true};
  const a=local.join('gp-1','A','gp'),b=local.join('gp-1','B','gp');
  local.state(a.token,msg);
  const c=await relay('join',{mode:'gp'}),d=await relay('join',{mode:'gp'});
  await relay('state',{token:c.token,local:msg});
  const state=await relay('state',{token:d.token,local:player});
  for(const p of [local.state(b.token,player).players[0],state.players[0]]){
+  assert.equal(p.steer,msg.steer);
   assert.deepEqual(cleanMotion(p),cleanMotion(msg));
  }
+ assert.equal(cleanMotion({steer:90}).steer,1.21);
  assert.equal(cleanMotion({lateral:Infinity}).lateral,0);
 });
 test('constant speed stays continuous through jitter, stale polls and a delayed frame',()=>{
