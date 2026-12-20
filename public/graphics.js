@@ -37,13 +37,41 @@ export function skyKey(elevation,out={}){
  return out;
 }
 
+// Bake a seamless height field once. Two colour channels store slopes
+// so sunlight can move across the cloud edges without a ray march.
 function cloudTexture(){
- const w=1024,h=256,c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d'),img=ctx.createImageData(w,h);
- let seed=1337;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- const octave=(gx,gy)=>{const g=new Float32Array(gx*(gy+2));for(let i=0;i<g.length;i++)g[i]=rnd();return (x,y)=>{const fx=x/w*gx,fy=y/h*gy,ix=Math.floor(fx),iy=Math.floor(fy),tx=fx-ix,ty=fy-iy,sx=tx*tx*(3-2*tx),sy=ty*ty*(3-2*ty),a=g[iy*gx+ix%gx],b=g[iy*gx+(ix+1)%gx],cc=g[(iy+1)*gx+ix%gx],d=g[(iy+1)*gx+(ix+1)%gx];return a+(b-a)*sx+(cc-a)*sy+(a-b-cc+d)*sx*sy;};};
- const o=[octave(6,2),octave(14,5),octave(34,11),octave(80,26)];
- for(let y=0;y<h;y++){const v=y/h,band=Math.exp(-Math.pow((v-.18)/.14,2))*.9+Math.exp(-Math.pow((v-.5)/.2,2))*.35;for(let x=0;x<w;x++){const n=o[0](x,y)*.45+o[1](x,y)*.3+o[2](x,y)*.17+o[3](x,y)*.08;let d=(n-.55+band*.3)*3;d=Math.max(0,Math.min(1,d))*band;const i=((h-1-y)*w+x)*4;img.data[i]=img.data[i+1]=img.data[i+2]=Math.round(d*255);img.data[i+3]=255;}}
- ctx.putImageData(img,0,0);const t=new THREE.CanvasTexture(c);Object.assign(t,{wrapS:THREE.RepeatWrapping,wrapT:THREE.ClampToEdgeWrapping,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});t.colorSpace=THREE.NoColorSpace;return t;
+ const n=512,mask=n-1,field=new Float32Array(n*n);
+ const pixels=new Uint8ClampedArray(n*n*4);
+ let seed=17051;
+ const smooth=t=>t*t*(3-2*t);
+ let weight=.36;
+ for(let size=4;size<=256;size*=2){
+  const grid=new Float32Array(size*size),last=size-1;
+  for(let i=0;i<grid.length;i++)grid[i]=(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296-.5;
+  for(let y=0;y<n;y++){
+   const py=y*size/n,iy=Math.floor(py),ty=smooth(py-iy),a=iy*size,b=((iy+1)&last)*size;
+   for(let x=0;x<n;x++){
+    const px=x*size/n,ix=Math.floor(px),tx=smooth(px-ix),jx=(ix+1)&last;
+    const top=grid[a+ix]*(1-tx)+grid[a+jx]*tx;
+    const bottom=grid[b+ix]*(1-tx)+grid[b+jx]*tx;
+    field[y*n+x]+=weight*(top+(bottom-top)*ty);
+   }
+  }
+  weight*=.67;
+ }
+ const at=(x,y)=>field[(x&mask)+n*(y&mask)];
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const i=4*(x+y*n);
+  pixels[i]=255*(.5+1.3*at(x,y));
+  pixels[i+1]=128+1400*(at(x-3,y)-at(x+3,y));
+  pixels[i+2]=128+1400*(at(x,y-3)-at(x,y+3));
+  pixels[i+3]=128+550*(at(x,y)-at(x+5,y+7));
+ }
+ const texture=new THREE.DataTexture(new Uint8Array(pixels.buffer),n,n);
+ texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+ texture.generateMipmaps=true;texture.minFilter=THREE.LinearMipmapLinearFilter;
+ texture.magFilter=THREE.LinearFilter;texture.needsUpdate=true;
+ return texture;
 }
 // Far skyline: heights (R), lit-window density (G) and hills (B) around the
 // horizon, 2048 steps of azimuth.
@@ -83,10 +111,23 @@ void main(){
     col=mix(col,moonColor*(lit*4.2*mare+.035),(1.-smoothstep(.9,1.,r2))*moonUp);}}
   col+=moonColor*(pow(max(m,0.),160.)*.3+pow(max(m,0.),14.)*.05)*moonUp;
  }
- // Clouds: lit from below by the city at night, by the sun in the day
- // (brightest towards it).
- if(h>0.){float c=texture2D(clouds,vec2(az+time*.0004,asin(min(h,.9999))/.75)).r*smoothstep(0.,.05,h);
-  float k=mix(exp(-h*4.)*.9,.4+.6*pow(max(cs,0.),5.),sunLit);vec3 cc=mix(cloudColor,cloudLit,k);col=mix(col,cc,c*mix(.85,.78,sunLit));}
+ // Project the cloud deck above the horizon. The farther parts
+ // compress naturally and the high and low layers move at different rates.
+ if(h>0.){
+  vec2 uv=d.xz*.092/(h+.073);
+  vec2 wind=vec2(.00041,-.00015)*time;
+  vec4 cloud=texture2D(clouds,uv+wind);
+  vec4 detail=texture2D(clouds,uv.yx*3.37+wind.yx*2.34);
+  float depth=cloud.r+.34*(detail.r-.5);
+  float opacity=smoothstep(.505,.605,depth)*smoothstep(.018,.16,h);
+  float relief=dot((cloud.gb-.5)+.25*(detail.bg-.5),sunDir.xz);
+  float rim=1.-smoothstep(.54,.71,depth);
+  float light=clamp(.40+.44*rim+.55*relief+.24*(cloud.a-.5),0.,1.);
+  vec3 bank=mix(cloudColor,cloudLit,mix(.80*exp(-h*4.),light,sunLit));
+  bank*=1.+sunLit*(.28+1.6*rim*pow(max(0.,cs),6.));
+  bank+=sunColor*(.23+rim)*sunGlow*pow(max(0.,cs),19.);
+  col=mix(col,bank,opacity*.89);
+ }
  // Far skyline: towers in front of hills; windows lit at night, hazy by day.
  vec4 sk=texture2D(skyline,vec2(az,.5));float e=h*12.;
  float hill=sk.b*.55,tower=sk.r*1.4*towers;
@@ -104,7 +145,7 @@ void main(){
   }
   col=dark+glow*.12*(1.-smoothstep(0.,.6,e));
  }
- col=mix(col,ground,smoothstep(0.,-.03,h));
+ col=mix(col,ground,1.-smoothstep(-.03,0.,h));
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

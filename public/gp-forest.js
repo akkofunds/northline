@@ -1,13 +1,57 @@
 import * as T from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {assetURL} from './load-screen.js';
-import {TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
+import {gpTurns,forestPass,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
 import {gp} from './course.js';
+
+// A patch is aligned to the road tangent. Render all visible patches in
+// one draw and keep them out of the clearcoat and shadow-map passes.
+function meadow(){
+ let seed=9362;
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const v=[],c=[],normals=[];
+ const root=new T.Color(0x566634),tip=new T.Color();
+ function blade(x,z,h,w,dx,dz){
+  v.push(x-w,0,z-w*.38,x+w,0,z+w*.38,x+dx,h,z+dz);
+  for(const color of [root,root,tip]){
+   c.push(color.r,color.g,color.b);
+   normals.push(0,1,0);
+  }
+ }
+ for(let clump=0;clump<106;clump++){
+  const a=random()*7.6-3.8,b=random()*1.54-.77,height=.1+.26*random();
+  tip.setHex(random()<.24?0xcbba77:0x98ac5c).multiplyScalar(.75+random()*.66);
+  for(let j=0;j<7;j++){
+   const x=a+random()*.18,z=b+random()*.14;
+   blade(x,z,height*(.6+random()*.62),.013+random()*.024,(random()-.56)*.26,(random()-.5)*.16);
+  }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(c,3));
+ geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+ const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+ // The blades share the turf normal. Facing away from the camera
+ // shouldn't turn that normal down and black out a whole patch.
+ mat.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+   '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+ };
+ const mesh=new T.InstancedMesh(geo,mat,144);
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ mesh.name='Kaze verge';mesh.userData.closeDetail=true;
+ mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;
+ return mesh;
+}
 
 // The packed oak contains a second, low-detail mesh for the forest canopy.
 // Only rebuild the visible sets as the car crosses the next 10 m of track.
 export async function forest(root){
- const loader=new GLTFLoader(),trees=[],shrubs=[],meshes=new Map();
+ // Partition by world position once. A tight bend can show two different
+ // parts of the circuit at once, so distance along the centreline isn't enough.
+ const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
+ const tile=128;
+ const key=(ix,iz)=>ix+iz*1024;
  await Promise.all(['oak','maple','bush'].map(async name=>{
   const file=await loader.loadAsync(assetURL('./assets/city/'+name+'.glb'));
   for(const node of file.scene.children){
@@ -17,7 +61,26 @@ export async function forest(root){
     // The maple was packed for a night scene with a bright emissive leaf
     // texture. Light it from the circuit sky so the edges don't glow.
     const leaf=!!o.material.alphaTest;
-    const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.58:0});
+    const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.54:0,alphaToCoverage:leaf});
+    // Fade only nearby foliage if an orbit goes through the roadside
+    // canopy. Dither the transition without sorting transparent trees.
+    m.onBeforeCompile=shader=>{
+     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      if(gl_FragCoord.w>.19){
+       float cover=smoothstep(3.4,5.3,1./gl_FragCoord.w);
+       float screenDoor=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+       if(cover<=screenDoor)discard;
+      }
+      #include <map_fragment>
+     `).replace('#include <opaque_fragment>',`
+      #if defined(USE_ALPHATEST) && NUM_DIR_LIGHTS > 0
+       // A little transmitted daylight on backlit leaves.
+       float backlit=max(0.,-dot(normal,directionalLights[0].direction));
+       outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.035+.12*backlit);
+      #endif
+      #include <opaque_fragment>
+     `);
+    };
     if(leaf&&m.map)m.map.anisotropy=2;
     const mesh=new T.InstancedMesh(o.geometry,m,kind==='grove'?1200:360);
     mesh.castShadow=kind!=='grove';mesh.name='Kaze '+kind;mesh.frustumCulled=false;mesh.count=0;
@@ -41,19 +104,49 @@ export async function forest(root){
    .scale(new T.Vector3(width,h,width)).setPosition(x,y-(bush?.22:.55),z);
   const palette=fall?autumn:summer;
   const color=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.86+random()*.4);
-  (bush?shrubs:trees).push({x,z,matrix,kind,color});
+  const cell=key(Math.floor(x/tile),Math.floor(z/tile));
+  if(!cells.has(cell))cells.set(cell,[]);
+  cells.get(cell).push({x,z,matrix,kind,color});
  }
  for(let s=0;s<gp.length;s+=5+random()*4){
   if(s<370||s>gp.length-230||s>TUNNEL_IN-12&&s<TUNNEL_OUT+12)continue;
   const p=gp.section(s),ridge=s>5530&&s<11110;
   for(const side of [-1,1]){
-   const view=side>0&&s>7360&&s<8120||side<0&&s>1050&&s<1320||side<0&&s>12100&&s<13100;
+   if(forestPass(s)){
+    // Leave clear sightlines to brake markers and occasional gaps for rock faces.
+    const marker=gpTurns.some(t=>Math.sign(t.angle)===-side&&Math.abs(t.angle)>=1.08&&t.entry-s>42&&t.entry-s<170);
+    if(!marker&&Math.sin(.013*s)*side<.72)plant(p,side*(19+random()*1.7),1.56+random()*.73,'oak',false);
+    plant(p,side*(28+random()*7),2.25+random()*.83,'grove',false);
+    plant(p,side*(42+random()*18),2.5+random(),'grove',false);
+    for(let j=0;j<3;j++)plant(gp.section(s+2.1*j),side*(16.4+random()*1.8),marker?.72:1.18+random()*1.25,'bush',false);
+    continue;
+   }
+   const view=side>0&&s>7360&&s<8120;
    if(!view){
     const fall=ridge&&random()<.72||random()<.18;
     if(random()<.85)plant(p,side*(23+random()*12),1.05+random()*.77,fall?'maple':'oak',fall);
     plant(p,side*(40+random()*40),1.3+random()*1.1,'grove',ridge&&random()<.34);
    }
    if(random()<.64)for(let k=0;k<3;k++)plant(gp.section(s+k*1.65),side*(16+random()*3.6),1.04+random()*1.08,'bush',false);
+  }
+ }
+ // Build only once, on the first visit to a detailed preset. Use a
+ // separate pass so toggling grass cannot move any of the existing trees.
+ function seedVerge(){
+  const mesh=meadow();
+  meshes.set('verge',[{mesh,leaf:false}]);root.add(mesh);
+  for(let s=0;s<gp.length;s+=7){
+   if(!forestPass(s))continue;
+   const p=gp.section(s);
+   for(const side of [-1,1]){
+    const r=side*(13.48+random()*.48);
+    const x=p.x-r*p.uz,z=p.z+r*p.ux;
+    const matrix=new T.Matrix4().makeRotationY(Math.atan2(-p.uz,p.ux)+(side<0?Math.PI:0))
+     .scale(new T.Vector3(1.09,.74+.62*random(),.8+.35*random())).setPosition(x,p.y-.03,z);
+    const k=key(Math.floor(x/tile),Math.floor(z/tile));
+    if(!cells.has(k))cells.set(k,[]);
+    cells.get(k).push({x,z,matrix,kind:'verge'});
+   }
   }
  }
  let cx=Infinity,cz=Infinity,low;
@@ -69,13 +162,24 @@ export async function forest(root){
   const {x,z}=camera.position;
   if(low===lightweight&&(cx-x)**2+(cz-z)**2<100)return;
   cx=x;cz=z;low=lightweight;
+  if(!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
-  const close=low?73:145,far=low?230:430;
-  for(const t of trees){
-   const d=(t.x-x)**2+(t.z-z)**2;
-   if(d<far*far)add(t,d<close*close?t.kind:'grove');
+  const close=low?73:145,far=low?230:430,bush=low?65:124;
+  const endX=Math.floor((x+far)/tile),endZ=Math.floor((z+far)/tile);
+  for(let iz=Math.floor((z-far)/tile);iz<=endZ;iz++){
+   for(let ix=Math.floor((x-far)/tile);ix<=endX;ix++){
+    const cell=cells.get(key(ix,iz));
+    if(!cell)continue;
+    for(const t of cell){
+     const d=(t.x-x)**2+(t.z-z)**2;
+     if(t.kind==='verge'){
+      if(!low&&d<86*86)add(t,t.kind);
+     }else if(t.kind==='bush'){
+      if(d<bush*bush)add(t,t.kind);
+     }else if(d<far*far)add(t,d<close*close?t.kind:'grove');
+    }
+   }
   }
-  for(const t of shrubs)if((t.x-x)**2+(t.z-z)**2<(low?65:124)**2)add(t,'bush');
   for(const list of meshes.values())for(const {mesh} of list){
    mesh.instanceMatrix.needsUpdate=true;
    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;

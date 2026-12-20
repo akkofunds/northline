@@ -11,6 +11,9 @@ export class LapSession{
   this.wallet=wallet;this.onAward=onAward;
   this.net=convoy;this.hud=hud;
   this.head=document.createElement('div');this.head.className='race-head';
+  this.head.innerHTML='<div class="timing" aria-live="off"><span></span><strong></strong><small></small><progress max="1" aria-label="Lap progress"></progress></div><div class="race-status"></div>';
+  [this.timing,this.status]=this.head.children;
+  [this.lapLabel,this.clock,this.remaining,this.distance]=this.timing.children;
   this.count=document.createElement('div');this.count.className='race-count';
   this.board=document.createElement('ol');
   const result=this.result=document.createElement('section');
@@ -98,7 +101,7 @@ export class LapSession{
   this.time+=dt;
   const h=this.online?this.net.raceState:this.local.update(this.time,[{id:'you',name:'You',ready:this.ready,x:car.x,distance:car.s}]);
   this.data=h;
-  if(!h){this.head.textContent='Waiting for room';return;}
+  if(!h){this.timing.hidden=this.board.hidden=true;this.status.textContent='Waiting for room';return;}
   const me=this.online?this.net.driverId:'you';
   const index=h.rows.findIndex(r=>r.id===me),row=h.rows[index];
   this.me=row;
@@ -118,23 +121,45 @@ export class LapSession{
   if(this.count.textContent!==count)this.count.textContent=count;
   const voted=this.ready===h.round+Number(h.closed);
   this.showResult(h,row,index,voted);
-  let message;
+  let message='';
   if(t===null)message=(voted?'Ready':'T  ·  Ready up')+'   '+h.ready+' / '+h.count;
   else if(h.closed)message=(row?.finish?'P'+(index+1)+'   '+lapTime(row.finish):'Race over')+'   ·   '+(!this.online?'T  Restart':voted?'Ready':'T  Rematch');
   else if(!row)message='Race in progress  ·  Next grid';
   else if(row.retired)message='Retired  ·  Waiting for finish';
   else if(row.finish)message='P'+(index+1)+'   ·   Finish   '+lapTime(row.finish);
   else if(row.split&&t-row.split<4)message='FINAL LAP    ·    Lap 1   '+lapTime(row.split);
-  else message='LAP  '+(row.split?2:1)+' / '+GP_LAPS+'    '+lapTime(t)+'   ·   '+Math.ceil(Math.max(0,(row.split?2:1)*lapLength-row.progress))+' m';
-  if(this.head.textContent!==message)this.head.textContent=message;
+  this.timing.hidden=!!message;
+  if(this.status.textContent!==message)this.status.textContent=message;
+  if(!message){
+   const lap=row.split?2:1;
+   const left=Math.min(lapLength,Math.max(0,lap*lapLength-row.progress));
+   const label='Lap '+lap+' / '+GP_LAPS;
+   if(this.lapLabel.textContent!==label)this.lapLabel.textContent=label;
+   this.clock.textContent=lapTime(t);
+   const remaining=left>1000?(left/1000).toFixed(1)+' km':Math.ceil(left)+' m';
+   if(this.remaining.textContent!==remaining)this.remaining.textContent=remaining;
+   this.distance.value=1-left/lapLength;
+  }
+  this.board.hidden=!this.online;
   if(this.time<(this.refresh||0)&&this.time+.2>this.refresh)return;
   this.refresh=this.time+.12;
   if(!this.result.hidden){this.standings(h,me);return;}
+  if(!this.online)return;
   const rows=h.rows.length>6?h.rows.filter((r,k)=>k<5||r.id===me):h.rows;
-  this.board.replaceChildren(...rows.map(r=>{
-   const li=document.createElement('li');if(r.id===me)li.className='me';
-   li.textContent=(h.rows.indexOf(r)+1)+'   '+String(r.name).slice(0,18)+'   '+(r.retired?'DNF':r.finish?lapTime(r.finish):percent(r)+'%');
-   return li;
-  }));
+  while(this.board.childElementCount>rows.length)this.board.lastChild.remove();
+  for(let i=0;i<rows.length;i++){
+   const r=rows[i];
+   let li=this.board.children[i];
+   if(!li){
+    li=document.createElement('li');
+    li.innerHTML='<i></i><span></span><em></em>';
+    this.board.appendChild(li);
+   }
+   li.classList.toggle('me',r.id===me);
+   const [place,name,value]=li.children;
+   place.textContent='P'+(h.rows.indexOf(r)+1);
+   name.textContent=r.id===me?'You':String(r.name).slice(0,18);
+   value.textContent=r.retired?'DNF':r.finish?lapTime(r.finish):percent(r)+'%';
+  }
  }
 }

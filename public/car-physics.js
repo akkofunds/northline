@@ -160,7 +160,7 @@ const sign=v=>v<0?-1:1;
 export function createCar(s=0,x=0,spec=CAR){
  return {spec,s,x,psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,gear:1,rpm:spec.idle,boost:0,shift:0,shiftTo:1,reverse:false,
   electric:0,ax:0,ay:0,pitch:0,roll:0,pitchRate:0,rollRate:0,wheelSpin:0,slipFront:0,slipRear:0,tyreSlide:0,frontLoad:.5,
-  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,rearLoss:0,spinSpeed:0,nitro:1,nitroActive:false,nitroPower:0,nitroWait:0};
+  speed:0,heading:0,throttle:0,brake:0,driveForce:0,abs:false,tc:false,esc:false,under:0,airborne:0,drift:0,slideSide:0,slideTime:0,commit:0,arcHold:0,slideDemand:0,rearLoss:0,spinSpeed:0,nitro:1,nitroActive:false,nitroPower:0,nitroWait:0};
 }
 // What the car's speed would be at a given rpm in a gear.
 const wheelRpm=(u,ratio,C)=>Math.abs(u)/C.wheelRadius*ratio*C.finalDrive*60/(2*Math.PI);
@@ -195,6 +195,9 @@ function gearbox(car,throttle,brake,dt){
  const C=car.spec;
  if(car.reverse){car.gear='R';return;}
  if(car.shift>0){car.shift-=dt;if(car.shift<=0)car.gear=car.shiftTo;return;}
+ // In a slide the longitudinal component alone can be close to zero.
+ // Hold the engaged gear under power until the driven wheels straighten.
+ if(car.drift>.35&&throttle>.25&&Math.abs(car.v)>Math.abs(car.u)*.68)return;
  const g=car.gear,top=C.gears.length,rpm=wheelRpm(car.u,C.gears[g-1],C),k=C.redline/7200;
  // Sport-mode shift points: hold gears to the redline when flat out, short
  // shift when cruising, kick down when the throttle goes in.
@@ -226,47 +229,59 @@ export function stepCar(car,input,dt,road){
  if(input.analog)car.hand=damp(car.hand,steerIn,STEER.analog,dt);
  else{const back=steerIn===0||steerIn*car.hand<0,rate=back?STEER.off:STEER.on+(STEER.onFast-STEER.on)*clamp((speed-10)/35,0,1);car.hand+=clamp(steerIn-car.hand,-rate*dt,rate*dt);}
  car.released=steerIn===0?car.released+dt:0;
- const frontTravel=speed>1?clamp(Math.atan2(car.v+a*car.r,speed),-.88,.88):0,rearSlip=speed>1?clamp(Math.atan2(car.v-b*car.r,speed),-.6,.6):0,hand=car.hand;
+ const frontTravel=speed>1?clamp(Math.atan2(car.v+a*car.r,speed),-1.4,1.4):0,rearSlip=speed>1?clamp(Math.atan2(car.v-b*car.r,speed),-.6,.6):0,hand=car.hand;
  // Street response adds lateral grip at committed steering inputs. Retain
  // short, precise corrections near centre, especially at highway speeds.
  const sport=assist&&input.sport;
  const turn=sport?clamp((Math.abs(hand)-.17)/.72,0,1):0;
- const lockMax=C.maxSteer+(sport ? .195 : 0);
+ const travel=Math.hypot(car.u,car.v);
+ const lockMax=C.maxSteer+(sport ? .195 : 0)+car.drift*.41;
  // Space changes the rear-axle balance only when the driver commits to
  // a turn. Holding it in a straight line applies no brake or yaw moment.
  const beta=Math.atan2(-car.v,Math.max(1,car.u));
- const request=assist&&input.driftMode&&car.u>5&&!car.reverse&&brake<.1;
+ const request=assist&&input.driftMode&&travel>5&&car.u>0&&!car.reverse&&brake<.1;
  if(request&&Math.abs(steerIn)>.16){
   if(!car.slideTime)car.slideSide=sign(steerIn);
   // A short correction trims the angle. Sustained opposite lock crosses
   // through centre and transfers the slide into the next bend.
   if(steerIn*car.slideSide<-.32&&beta*car.slideSide<.095&&car.slideTime>.28){
-   car.slideSide=sign(steerIn);
+   car.slideSide=sign(steerIn);car.commit=0;
   }
  }
  const skid=!!(request&&car.slideSide&&(car.slideTime||Math.abs(steerIn)>.16));
  const side=car.slideSide,into=hand*side,counter=Math.max(0,-into);
  const power=car.throttle*(1-C.frontDrive*.48);
  const catchRate=5.2-power*1.35+counter*3+car.brake*2;
- const range=clamp((speed-4)/10,0,1)*clamp(1-(speed-31)*.012,.54,1);
+ const range=clamp((travel-4)/10,0,1)*clamp(1-(travel-31)*.012,.54,1);
  if(skid){
   car.slideTime+=dt;
-  const demand=side*range*(.155+.305*power+.235*into-.37*counter);
+  // A sustained powered steering input progressively asks for more yaw.
+  // A quick flick, unwinding the steering, or lifting the throttle trims it.
+  const angle=clamp(input.driftAngle??80,40,80)*Math.PI/180;
+  const push=clamp((into-.42)/.58,0,1)*clamp((car.throttle-.42)/.58,0,1);
+  car.commit=clamp(car.commit+dt*(push*4-3),0,2.15);
+  const mix=clamp((car.commit-.78)/1.37,0,1);
+  const entry=range*(.155+.305*power+.235*into-.37*counter);
+  const reach=clamp((travel-9)/10,0,1)*clamp((61-travel)/18,0,1);
+  const demand=side*(entry+Math.max(0,angle-entry)*mix*mix*(3-2*mix)*reach*push);
   car.slideDemand=damp(car.slideDemand,demand,9.5,dt);
  }else{
   // Blend out the target from the measured angle. Throttle slows the
   // catch a little but cannot start another drift after Space is released.
   if(car.slideTime)car.slideDemand=beta;
-  car.slideTime=0;
+  car.slideTime=car.commit=0;
   car.slideDemand=damp(car.slideDemand,0,catchRate,dt);
  }
- const carrying=side&&car.u>4?clamp((Math.abs(beta)-.044)/.155,0,1):0;
+ const carrying=side&&travel>4?clamp((Math.abs(beta)-.044)/.155,0,1):0;
  car.drift=damp(car.drift,skid?1:carrying,skid?15:10,dt);
  if(car.drift<.002&&!skid){car.drift=car.slideSide=car.slideDemand=0;}
  const drift=car.drift,slideTarget=car.slideDemand;
  // Meter rear torque under load to retain cornering grip. Feeding in
  // steering buys a tighter line, while unwinding lets the car accelerate.
  const corner=drift*Math.max(0,into);
+ // Let the cornering force decay with the rear slip on exit. A direct
+ // countersteer still cancels it immediately for linked bends.
+ car.arcHold=!drift?0:skid||counter>.05?Math.max(0,into):car.arcHold*Math.exp(-dt*2.15);
  const agility=1+turn*.43*(1-drift)+.39*corner;
  let target;
  if(assist){
@@ -345,7 +360,7 @@ export function stepCar(car,input,dt,road){
   car.nitro=Math.max(0,car.nitro-dt/4);car.nitroWait=2;
  }else{
   car.nitroWait=Math.max(0,car.nitroWait-dt);
-  if(!input.nitro&&!car.nitroWait&&car.u>4){
+  if(!input.nitro&&!car.nitroWait&&!car.reverse&&travel>4){
    const sliding=drift*clamp((Math.abs(beta)-.14)/.24,0,1);
    car.nitro=Math.min(1,car.nitro+dt*(1+sliding*2)/20);
   }
@@ -405,7 +420,7 @@ export function stepCar(car,input,dt,road){
   car.rearLoss=damp(car.rearLoss,0,catchRate*1.45,dt);
   if(car.rearLoss<.001)car.rearLoss=0;
  }
- const spinning=assist&&car.u>4&&(skid||drift>.025);
+ const spinning=assist&&travel>4&&(skid||drift>.025);
  if(spinning){
   // Combined slip in the plane of the rear contact patch. Wheel torque
   // accelerates the driven axle, and the tyre force opposes that torque.
@@ -414,14 +429,17 @@ export function stepCar(car,input,dt,road){
   const friction=slip>1e-6?tyreCurve(Math.atan(slip),C.rearStiffness)/slip:0;
   const wheelForce=longR*friction*slipX;
   if(fxr>0&&drift){
-   const budget=.42-.17*corner;
-   fxr*=1-drift*clamp((slipX-budget)*7,0,1);
+   // Aim for tread speed relative to the path. At high slip angles the
+   // driven wheels still have to carry the sideways speed of the car.
+   const targetSpeed=travel*(1.32-.12*corner);
+   const over=(car.u+car.spinSpeed-targetSpeed)/travel;
+   fxr*=1-drift*clamp(over*8,0,1);
   }
   // spinSpeed is tyre surface speed minus road speed (m/s). Approximate
   // the wheel and reflected engine inertia as an equivalent mass (kg).
   const inertia=85+ratio*ratio*7;
   const reserve=Math.max(0,C.limiter/wheelRpm(1,ratio,C)-car.u);
-  car.spinSpeed=clamp(car.spinSpeed+(fxr-wheelForce)*dt/inertia,-car.u,Math.min(.85*car.u,reserve));
+  car.spinSpeed=clamp(car.spinSpeed+(fxr-wheelForce)*dt/inertia,-car.u,Math.min(1.4*travel,reserve));
   const mix=skid?1:drift;
   fxr+=(wheelForce-fxr)*mix;
   fyr+=(capR*friction*slipY-fyr)*mix;
@@ -455,7 +473,22 @@ export function stepCar(car,input,dt,road){
  }
  // --- Equations of motion.
  const cd=Math.cos(delta),sd=Math.sin(delta);
- const fx=fxf*cd-fyf*sd+fxr+resist-escDrag,fy=fyf*cd+fxf*sd+fyr;
+ let fx=fxf*cd-fyf*sd+fxr+resist-escDrag,fy=fyf*cd+fxf*sd+fyr;
+ // Drift momentum assist operates on tyre forces in the direction of
+ // travel. Never restore speed after an impact or oppose gravity or brakes.
+ if(assist&&input.driftCarry!==false&&drift>.01&&throttle>0&&brakeIn===0&&!car.reverse&&car.u>0&&travel>5){
+  const tx=car.u/travel,ty=car.v/travel;
+  const grip=drift*clamp((Math.abs(beta)-.04)/.2,0,1)*(1-roadAt.runoff);
+  const supply=grip*Math.min(throttle,car.throttle)*clamp((C.topSpeed-travel)/8,0,1);
+  const loss=clamp(-(fx*tx+fy*ty),0,.67*fz);
+  // Keeping more speed also requires more lateral grip. With lock still
+  // applied, bring the sideways component up toward the car's grip limit.
+  const arc=side*(fy*tx-fx*ty);
+  const target=m*Math.min(1.44*G,maxCornering(travel,C)*1.24);
+  const turnIn=side*car.arcHold*clamp(target-arc,0,.65*fz);
+  fx+=supply*(loss*tx-turnIn*ty);
+  fy+=supply*(loss*ty+turnIn*tx);
+ }
  const du=fx/m+car.v*car.r+gu,dv=fy/m-car.u*car.r+gv;
  let dr=(a*(fyf*cd+fxf*sd)-b*fyr+yawAid+underYaw)/C.inertia;
  // At the limit the bend assist can brake hard enough to unload the
@@ -470,19 +503,20 @@ export function stepCar(car,input,dt,road){
    dr+=(correction-dr)*tail*(1-drift/.12);
   }
  }
- if(assist&&drift&&car.u>3){
+ if(assist&&drift&&travel>3){
   // Follow tyre forces round the bend while controlling the difference
   // between the body's heading and the direction of travel.
-  const path=(fy*Math.cos(beta)+fx*Math.sin(beta))/(m*Math.hypot(car.u,car.v));
-  const limit=1.62+clamp((17-speed)*.14,0,.96);
-  const decay=1.04+.34*counter-.21*power;
+  const path=(fy*Math.cos(beta)+fx*Math.sin(beta))/(m*travel);
+  const limit=1.62+clamp((17-travel)*.14,0,.96);
+  const deep=clamp((Math.abs(beta)-.63)/.47,0,1);
+  const decay=1.04+.34*counter-.21*power+.40*deep;
   const transfer=side*beta<-.04;
   const aim=skid?4.9*(slideTarget-beta):clamp(3.65*(slideTarget-beta),-decay,decay);
   const wanted=clamp(path+aim,-limit,limit);
   // Limit how quickly the yaw rate can reverse as rear grip returns.
   // Leave a small share of the tyre moment for weight transfer and bumps.
   const yawRate=skid?(transfer?8:6.4):3.4+counter*1.8+Math.min(4,Math.abs(car.r-path)*4);
-  const guided=clamp(8.6*(wanted-car.r)+.24*dr,-yawRate,yawRate);
+  const guided=clamp((8.6+deep*5)*(wanted-car.r)+.24*(1-deep)*dr,-yawRate,yawRate);
   dr+=(guided-dr)*Math.min(1,drift*2.1);
  }
  const oldU=car.u;
@@ -498,7 +532,8 @@ export function stepCar(car,input,dt,road){
  // unsmoothed it would chatter the wheel from step to step.
  car.yawAcc=damp(car.yawAcc,dr,STEER.smooth,dt);
  // Low speed: blend into rolling without slip (the tyre equations are stiff there).
- const kin=car.u<0?0:clamp((car.u-1.2)/3.5,0,1);
+ // In a deep slide forward speed alone can be walking pace at 100 km/h.
+ const kin=car.u<0?0:clamp(((drift?travel:car.u)-1.2)/3.5,0,1);
  if(kin<1){const rk=car.u*Math.tan(delta)/L,vk=rk*b;car.r=rk+(car.r-rk)*kin;car.v=vk+(car.v-vk)*kin;}
  // --- Advance in the road frame.
  const k=roadAt.k,denominator=Math.max(.2,1-k*car.x);
@@ -558,7 +593,7 @@ export function resolveBarriers(car,left,right,contacts=[]){
   // however hard it was steered away.
   const away=car.psi*side<0&&Math.abs(car.psi)<.5;
   const impact=resolveContact(car,away?[0,point[1]]:point,n,{x:0,y:0},Infinity,away?0:.18,.42);
-  contacts.push({id:side>0?'right-barrier':'left-barrier',impact});
+  contacts.push({id:side>0?'right-barrier':'left-barrier',impact,forward:point[0],right:point[1]});
  }
  return contacts;
 }
@@ -600,5 +635,5 @@ export function collideCar(car,other){
  const ov=toCar(other.lateral||0,other.speed||0);
  const before=car.u;
  const impact=resolveContact(car,p,n,{x:ov[0],y:ov[1]},other.mass,.15,.3);
- return {impact,impulse:(car.u-before)*C.mass,normal:hit.normal};
+ return {impact,impulse:(car.u-before)*C.mass,normal:hit.normal,forward:p[0],right:p[1]};
 }

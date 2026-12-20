@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {forest} from './gp-forest.js';
 import {gp} from './course.js';
-import {gpTurns,gpBox,GP_EDGE,GP_WALL,TUNNEL_IN,TUNNEL_OUT,ridgeTunnel} from './gp-path.js';
+import {rockCut,trackSurface} from './gp-surface.js';
+import {forestPass,passDepth,gpTurns,gpBox,GP_EDGE,GP_WALL,TUNNEL_IN,TUNNEL_OUT,ridgeTunnel} from './gp-path.js';
 
 const ice=0xf4f7f9,red=0xeb3829,blue=0x1254ad,steel=0x687382,black=0x161d29;
 function canvasMap(w,h,draw){
@@ -51,21 +52,7 @@ export async function buildGP(scene){
   plane.scale.set(w,height,1);root.add(plane);
  }
  const panel=new T.PlaneGeometry();
- const roadMap=canvasMap(512,512,c=>{
-  const pixels=c.createImageData(512,512);
-  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
-   const i=(y*512+x)*4;
-   const v=68+random()*34-11*Math.pow(Math.cos(x*Math.PI/128),8)+2*Math.sin(x*.14);
-   pixels.data.set([v,v+1,v+4,255],i);
-  }
-  c.putImageData(pixels,0,0);
-  for(let i=0;i<360;i++){
-   c.fillStyle='rgba(10,14,26,.06)';c.fillRect(random()*512,random()*512,.5+random()*2,random()*130);
-  }
-  c.fillStyle='rgba(14,16,22,.6)';c.fillRect(0,511,512,1);
- });
- // Give the rubber its own UV set. The worn strip sweeps across each
- // apex while the asphalt grain and expansion joints stay fixed.
+ // UV1 carries the rubbered-in racing line independently of the aggregate.
  const rubber=canvasMap(512,256,c=>{
   c.fillStyle='white';c.fillRect(0,0,512,256);
   const wash=c.createLinearGradient(140,0,372,0);
@@ -76,17 +63,8 @@ export async function buildGP(scene){
    c.fillStyle='rgba(26,23,21,.047)';c.fillRect(x,random()*256-46,random()*2.6,26+random()*56);
   }
  });
- rubber.channel=1;
- const grain=canvasMap(256,256,c=>{
-  const field=c.createImageData(256,256);
-  for(let i=0;i<field.data.length;i+=4){
-   const x=(i>>2)%256,y=i>>10;
-   const pools=Math.sin(x*.049+Math.sin(y*.098))*Math.cos(y*.02454+Math.sin(x*.049));
-   const v=174+pools*48+random()*32;field.data.set([v,v,v,255],i);
-  }
-  c.putImageData(field,0,0);
- });
- const asphalt=new T.MeshStandardMaterial({map:roadMap,aoMap:rubber,vertexColors:true,side:T.DoubleSide,roughness:.77});
+ rubber.channel=1;rubber.colorSpace=T.NoColorSpace;
+ const asphalt=trackSurface(rubber),rock=rockCut();
  const grassMap=canvasMap(256,256,c=>{
   c.fillStyle='#c3c8a0';c.fillRect(0,0,256,256);
   c.fillStyle='#bac398';c.fillRect(0,0,256,128);
@@ -122,26 +100,58 @@ export async function buildGP(scene){
  const apexes=gpTurns.filter(t=>Math.abs(t.angle)>.82).map(t=>t.apex);
  const count=Math.ceil(gp.length/3),step=gp.length/count;
  const section=i=>gp.section(i*step);
+ function bankProfile(d,p,n){
+  const fade=T.MathUtils.smoothstep(passDepth(d),3,32);
+  const height=fade*(.55+Math.max(0,n*Math.sin(.013*d)+.36*Math.cos(.035*d))*10);
+  const shoulder=21.6+Math.sin(d*.28),crest=25+1.4*Math.sin(d*.076);
+  const slope=r=>-3.5*(r-20)/23*(1-fade);
+  return [pos(p,n*20,0),pos(p,n*shoulder,height*.63+slope(shoulder)),
+          pos(p,n*crest,height+slope(crest)),pos(p,n*43,-3.5)];
+ }
  const line=s=>4.85*Math.tanh(118*gp.curvature(s)-59*gp.curvature(s-115)-59*gp.curvature(s+115));
  let a=section(0),here=line(0);
  for(let i=0;i<count;i++){
   const b=section(i+1),s=step*i,straight=s<445||s>gp.length-260;
   const road=(x,y,X,Y,col,mat=stripes,u=1,v=1,t=0)=>strip(mat,pos(a,x,y),pos(a,X,Y),pos(b,x,y),pos(b,X,Y),col,u,v,t);
-  const tunnel=ridgeTunnel(s);
+  const tunnel=ridgeTunnel(s),pass=forestPass(s),dir=pass?-1:1;
   const next=line(s+step);
   const underBridge=bridges.some(d=>Math.abs(s-d)<3.25);
   const shade=tunnel?(i%3?0x929bb0:0x828b9d):underBridge?0xb6bed1:ice;
   // A flat cross section only needs one asphalt quad per segment.
-  road(-GP_EDGE,0,GP_EDGE,0,shade,asphalt,1,step/16,s/16);
+  road(-GP_EDGE,0,GP_EDGE,0,shade,asphalt,1,dir*step/16,dir*s/16);
   const wear=ribbons.get(asphalt).wear;
   for(const r of [-GP_EDGE,GP_EDGE])wear.push(.5+(r-here)/26,s/17);
   for(const r of [-GP_EDGE,GP_EDGE])wear.push(.5+(r-next)/26,(s+step)/17);
   for(const n of [-1,1]){
+   if(pass){
+    // Retain the full runoff and put the steel rail at the contact plane.
+    const rail=n*GP_WALL;
+    road(n*GP_EDGE,0,n*9.18,-.015,0x4d514a);
+    road(n*9.18,-.015,rail,0,0x718449,verge,1,step/7,s/7);
+    road(rail,0,n*20,0,0x596d41,verge,1,step/6,s/6);
+    road(rail,.41,rail+n*.105,.54,0x8a9297);
+    road(rail+n*.105,.54,rail,.66,0xc9cece);
+    road(rail,.66,rail+n*.105,.78,0x7b848a);
+    road(rail+n*.105,.78,rail,.91,0xb6c0c4);
+    road(rail,.91,rail+n*.17,.92,ice);
+    bar(a,rail+n*.18,.49,.115,1.02,.12,steel);
+    if(i%4===0){
+     bar(a,rail+n*.18,1.03,.10,.45,.10,ice);
+     bar(a,rail+n*.18,1.22,.12,.102,.122,0xffa238,glow);
+    }
+    // Stagger the two cuts. Heights at shared vertices have to match
+    // across the 300 m geometry batches, including both ends of a pass.
+    const l=bankProfile(s,a,n),r=bankProfile(s+step,b,n);
+    strip(rock,l[0],l[1],r[0],r[1],ice,.65,step/9,s/9);
+    strip(rock,l[1],l[2],r[1],r[2],0xc6d1ad,1,step/9,s/9,.65);
+    strip(verge,l[2],l[3],r[2],r[3],0x58753d,3,step/8,s/8);
+    continue;
+   }
    road(n*8.37,.018,n*8.58,.018,ice);
    if(!straight&&i%2===0)road(n*11.06,.056,n*11.25,.056,ice);
    road(n*GP_EDGE,.002,n*9.93,.05,(i>>1)%2?red:ice);
-   road(n*9.93,.031,n*11.4,.03,0x088f87);
-   road(n*11.4,.03,n*14.2,.025,straight?0x737982:0x626971);
+   road(n*9.93,.031,n*11.4,.03,0x476461);
+   road(n*11.4,.03,n*14.2,.025,straight?0x666b72:0x575c61);
    road(n*14.2,.024,n*20,0,straight?0x646a74:0x749756,straight?stripes:verge,1,step/9,s/9);
    road(n*20,0,n*43,-3.5,0x789751,verge,3,step/9,s/9);
    const side=n*GP_WALL;
@@ -208,8 +218,9 @@ export async function buildGP(scene){
   if(Math.abs(angle)<1.08||ridgeTunnel(s))continue;
   for(const d of [150,100,50]){
    const p=gp.section(s-d),side=angle>0?-1:1;
+   const pass=forestPass(s-d);
    bar(p,side*15.2,1.6,.14,3.2,.14,steel);
-   face(p,side*14.94,3.35,2.32,1.8,sign(String(d),'#f6f8fa','#142440'));
+   face(p,side*14.94,pass?2.64:3.35,pass?1.65:2.32,pass?1.22:1.8,sign(String(d),'#f6f8fa','#142440'));
   }
  }
  // Ridge gallery portals.
@@ -240,6 +251,7 @@ export async function buildGP(scene){
  }
  // Braking references on both the approach and the inside apex.
  for(const s of apexes){
+  if(forestPass(s))continue;
   const side=gp.curvature(s)>0?1:-1;
   for(let j=-1;j<=1;j++){
    const p=gp.section(s+j*2.5);
@@ -255,6 +267,7 @@ export async function buildGP(scene){
   face(p,-20,21.7-i*2.15,4.7,1.87,sign(['GP','01','02','03','04','05','06','07'][i],i?'#132239':'#c9371d'));
  }
  for(const s of [400,1140,1690,2460,2910,3900,4390,5340,5650,6150,7240,8040,8800,9500,10930,11600,12500,13200,14510,15200]){
+  if(forestPass(s))continue;
   const side=gp.curvature(s+60)>0?-1:1;
   for(let j=0;j<6;j++){
    const p=gp.section(s+j*7),r=side*16.1;
@@ -289,6 +302,7 @@ export async function buildGP(scene){
  }
  // Broad direction bands on the outside of slower corners.
  for(const s of apexes){
+  if(forestPass(s))continue;
   const side=gp.curvature(s)>0?-1:1;
   for(let k=-3;k<=3;k++){
    const p=gp.section(s+k*10);
@@ -342,16 +356,18 @@ export async function buildGP(scene){
  batches.clear();
  for(const o of groups)if(!o.isInstancedMesh)o.geometry.computeBoundingSphere();
  let range=1300,low=false;
- return {course:gp,quality:q=>{low=q.lean;range=low?560:1350;
-  const map=q.wet?grain:null;
-  if(asphalt.roughnessMap!==map){asphalt.roughnessMap=map;asphalt.needsUpdate=true;}
-  asphalt.envMapIntensity=q.physical?.32:1;
-  asphalt.roughness=.77-q.wet*.34;asphalt.metalness=.02+q.wet*.1;},update(time,night,elapsed,camera){
+ return {root,course:gp,quality:q=>{low=q.lean;range=low?560:1350;
+  if(Boolean(asphalt.defines.DETAIL)!==q.physical){
+   if(q.physical)asphalt.defines.DETAIL=1;else delete asphalt.defines.DETAIL;
+   asphalt.needsUpdate=true;
+  }
+  asphalt.envMapIntensity=q.physical?.22:.72;
+  asphalt.roughness=.84-q.wet*.086;},update(time,night,elapsed,camera){
   woodland(camera,low);
   for(const mesh of groups){
    const b=mesh.isInstancedMesh?mesh.boundingSphere:mesh.geometry.boundingSphere;
    mesh.visible=camera.position.distanceToSquared(b.center)<(range+b.radius)**2;
   }
-  lights.forEach((l,i)=>l.material.color.set(elapsed==null?0x200904:elapsed>=0?0x42ff69:elapsed>=i-3?0xff1d0c:0x200904));
+  for(let i=0;i<lights.length;i++)lights[i].material.color.set(elapsed==null?0x200904:elapsed>=0?0x42ff69:elapsed>=i-3?0xff1d0c:0x200904);
  }};
 }

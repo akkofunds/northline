@@ -1,3 +1,4 @@
+import {RoadReflections} from './road-reflections.js';
 import {physicalPaint,finishCoat} from './paint.js';
 import {instruments} from './instruments.js';
 import {driveDial} from './dial.js';
@@ -10,6 +11,7 @@ import {buildGP} from './grand-prix.js';
 import {expressway} from './expressway.js';
 import {Afterfire} from './afterfire.js';
 import {exhaust} from './flames.js';
+import {impactSparks} from './sparks.js';
 import {gridStart,MODES} from './course.js';
 import {CourseMap} from './course-map.js';
 import {cooldownInput} from './cooldown.js';
@@ -61,7 +63,7 @@ const pixelRatio=()=>renderScale(quality,devicePixelRatio);
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(pixelRatio());renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.shadowMap.enabled=quality.shadows>0;renderer.shadowMap.type=THREE.PCFSoftShadowMap;$('world').appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#141a26',.00042);
-const smoke=tyreSmoke(scene),rubber=skidMarks(scene);
+const smoke=tyreSmoke(scene),rubber=skidMarks(scene),sparks=impactSparks(scene);
 const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.05,9500);scene.add(camera);
 scene.add(new THREE.HemisphereLight('#24324f','#3b2a1c',.55));
 const moon=new THREE.DirectionalLight('#9fb4ff',.42);moon.castShadow=quality.shadows>0;moon.shadow.bias=-.0004;moon.shadow.normalBias=.03;Object.assign(moon.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:300});scene.add(moon,moon.target);
@@ -72,6 +74,7 @@ if(!TIME_MODES.includes(savedTime))savedTime=null;
 let timeMode=savedTime||'night';
 const sky=lighting(scene,renderer,moon);sky.setMode(timeMode);
 const post=new Post(renderer,scene,camera);
+const roadReflections=new RoadReflections();
 
 // ---------------------------------------------------------------- the city
 let corridor=null,launching=false;
@@ -83,7 +86,7 @@ nightUniforms.noiseMap.value=noise();
 const studio=screen.automatic?null:parkingDeck(scene,renderer);
 const modes={
  hesi:['No Hesi','Merge onto the Tokyo expressway. Chain close passes through traffic or challenge a rival at speed.'],
- racing:['Racing','Two timed laps through the east switchbacks, the ridge tunnel and the stadium. Solo or with friends.']
+ racing:['Racing','Two timed laps through forest passes, the ridge tunnel and the stadium. Race solo or with friends.']
 };
 function selectMode(id){
  if(!MODES.includes(id))return;
@@ -105,7 +108,7 @@ function selectMode(id){
  $('race-start').textContent=id==='racing'?'Ready up':'Roll race';
  $('race-key').innerHTML='<kbd>T</kbd>'+(id==='racing'?'Ready':'Race');
  $('touch-race').textContent=id==='racing'?'Ready':'Race';
- $('circuit-card').textContent='Kaze GP · '+GP_KM+' km × '+GP_LAPS;
+ $('circuit-card').textContent='Kaze GP · '+GP_KM+' km · '+GP_LAPS+' laps';
  $('restart').textContent=id==='racing'?'Restart race':'Restart';
  $('pause-race-key').innerHTML=$('race-key').innerHTML;
  document.querySelector('#tab-convoy .panel-art').style.setProperty('--art','url(assets/ui/'+pool()+'.jpg)');
@@ -318,10 +321,11 @@ function applyQuality(){
  if(quality.shadows){moon.shadow.mapSize.set(quality.shadows,quality.shadows);const r=quality.shadows>=4096?60:quality.shadows>=2048?48:36;Object.assign(moon.shadow.camera,{left:-r,right:r,top:r,bottom:-r});moon.shadow.camera.updateProjectionMatrix();}
  if(moon.shadow.map){moon.shadow.map.dispose();moon.shadow.map=null;}
  for(const r of Object.values(rides))if(r.ready)finishCoat(r,quality.physical);
+ roadReflections.configure(courseScene?.root||world?.group,quality,ride);
  post.configure(quality);post.setSize(innerWidth,innerHeight);
  city?.quality(quality);streets?.quality(quality);courseScene?.quality?.(quality);traffic.range=quality.trafficRange;traffic.low=quality.lean;traffic.lamps=quality.glow;
  nightUniforms.wetness.value=quality.wet;nightUniforms.quality.value=QUALITY_LEVEL.indexOf(qualityName);
- scene.userData.fogScale=qualityName==='low'?1.5:1;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
+ scene.userData.fogScale=courseScene?(quality.lean?4:2.9):qualityName==='low'?1.5:1;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
  // Shader programs depend on the number of lights: switched only here.
  for(const l of headlights)l.visible=quality.headlights;
 }
@@ -374,6 +378,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
    // controls stay locked while the first real frames upload textures.
    update(.001,performance.now()/1000);
    await renderer.compileAsync(scene,camera);
+   roadReflections.render(renderer,scene,carPos,ride);
    screen.progress(94,'Rendering the first view','Uploading textures');await screen.paint();
    for(let i=0;i<2;i++){
     update(.001,performance.now()/1000);city?.skyline.renderProbe(renderer,scene,camera.position);
@@ -393,7 +398,7 @@ function recover(){
  for(let lane=0;lane<LANES;lane++){const x=laneOffset(lane);let gap=Infinity;for(const t of visible)if(Math.abs(t.x-x)<2.6)gap=Math.min(gap,Math.abs(deltaS(t.distance,car.s)));if(gap>room){room=gap;best=lane;}}
  // On a ramp, its lane; in the parking area's lot, where it is.
  const r=roadAt(car.s);if(courseScene)courseScene.course.recover(car);else if(inCity(car.s))recoverStreet(car);else if(r.kind!=='circuit'){if(car.x<=RAMP_EDGE.right)car.x=0;}else if(car.x<=EDGE.right)car.x=laneOffset(best);
- Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,slideDemand:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
+ Object.assign(car,{psi:inCity(car.s)?car.psi:0,u:0,v:0,r:0,steer:0,hand:0,released:0,yawAcc:0,drift:0,slideSide:0,slideTime:0,commit:0,arcHold:0,slideDemand:0,nitroActive:false,nitroPower:0,rearLoss:0,spinSpeed:0,wheelSpin:0,tyreSlide:0,ax:0,ay:0,reverse:false,gear:1});recoveryGrace=2.5;stuckTime=0;notice('Recovered');
 }
 const opponents=[];
 function raceOthers(){
@@ -509,7 +514,7 @@ function showGarage(){
   b.classList.toggle('inspecting',id===shopping);
  }
  showWallet();
- $('car-label').textContent=CARS[picked].name;$('garage-car').textContent='Your '+info.short;
+ $('car-label').textContent=CARS[picked].name;$('garage-car').textContent=info.short;
  $('machine-name').replaceChildren(info.make+' ',Object.assign(document.createElement('em'),{textContent:info.model}));$('machine-trim').textContent=info.trim;
  $('machine-specs').replaceChildren(...info.specs.map(t=>Object.assign(document.createElement('span'),{textContent:t})));
  showPaint(g.paint);
@@ -528,6 +533,31 @@ $('plate-text').oninput=()=>{const field=$('plate-text'),text=cleanPlate(field.v
 $('plate-text').onblur=showGarage;$('plate-style').onchange=()=>setGarage({plateStyle:$('plate-style').value});
 // The plates are drawn in Barlow: draw them again once it has loaded.
 showGarage();document.fonts?.load('600 40px Barlow').then(()=>{showGarage();for(const r of Object.values(rides))if(r.applyGarage)r.garage=r.applyGarage(r.garage,true);traffic.plates.draw();}).catch(()=>{});
+let driftCarry=true;
+const carryControls=['drift-carry','pause-carry'];
+function setCarry(value){
+ driftCarry=value!=='natural';
+ for(const id of carryControls)$(id).value=driftCarry?'hold':'natural';
+}
+try{setCarry(localStorage.getItem('northline-drift-carry'));}catch{}
+for(const id of carryControls)$(id).onchange=()=>{
+ setCarry($(id).value);
+ try{localStorage.setItem('northline-drift-carry',$(id).value);}catch{}
+};
+let driftAngle=80;
+const angleControls=['drift-angle','pause-angle'];
+function setAngle(value){
+ driftAngle=Number.isFinite(value)?clamp(Math.round(value/5)*5,40,80):80;
+ for(const id of angleControls){
+  $(id).value=driftAngle;
+  $(id+'-label').textContent=driftAngle+'°';
+ }
+}
+try{setAngle(Number(localStorage.getItem('northline-drift-angle')||80));}catch{setAngle(80);}
+for(const id of angleControls)$(id).oninput=()=>{
+ setAngle(Number($(id).value));
+ try{localStorage.setItem('northline-drift-angle',String(driftAngle));}catch{}
+};
 let blurStrength=matchMedia('(prefers-reduced-motion: reduce)').matches?0:.65;
 function setBlur(value){
  blurStrength=clamp(value,0,100)/100;
@@ -706,13 +736,13 @@ function contactsWithTraffic(contacts){
  if(recoveryGrace>0)return contacts;
  for(const t of visible){const z=deltaS(t.distance,car.s);if(Math.abs(z)>14||Math.abs(t.x-car.x)>4)continue;
   const kind=t.kind|0,hit=contact(t,z,Math.atan2(t.vx||0,Math.max(4,t.speed)),t.length,WIDTHS[kind],MASSES[kind]);
-  if(!hit)continue;car.s=wrapS(car.s);contacts.push({id:'car-'+t.id,impact:hit.impact});if(hit.impact>.8)audio.impact(hit.impact);
+  if(!hit)continue;car.s=wrapS(car.s);contacts.push({id:'car-'+t.id,impact:hit.impact,forward:hit.forward,right:hit.right});if(hit.impact>.8)audio.impact(hit.impact);
   // The other driver feels it too: the host (or solo game) changes the real car.
   if(!sharedTraffic()){const real=fleet[t.id];if(real){real.speed=Math.max(0,real.speed-hit.impulse/MASSES[kind]);t.speed=real.speed;}}
  }
  for(const r of race.rivals){const z=deltaS(r.distance,car.s);if(Math.abs(z)>8||Math.abs(r.x-car.x)>4)continue;
   const hit=contact(r,z,r.heading,CAR.length,CAR.width,CAR.mass);
-  if(hit){car.s=wrapS(car.s);contacts.push({id:'rival-'+r.id,impact:hit.impact});r.bump(hit);if(hit.impact>.8)audio.impact(hit.impact);}}
+  if(hit){car.s=wrapS(car.s);contacts.push({id:'rival-'+r.id,impact:hit.impact,forward:hit.forward,right:hit.right});r.bump(hit);if(hit.impact>.8)audio.impact(hit.impact);}}
  return contacts;
 }
 // Close passes: a car you overtake within a metre of your door, above
@@ -785,7 +815,7 @@ function viewMaterials(inCar){
 function updateCamera(dt,time){
  const menu=!started||editing;
  const preview=menu&&ride.id==='p1'&&$('p1-interior').contains(document.activeElement);
- const motion=Number($('motion').value)/100,baseFov=Number($('fov').value)+car.nitroPower*motion*5,speed=Math.abs(car.u);
+ const motion=Number($('motion').value)/100,baseFov=Number($('fov').value)+car.nitroPower*motion*5,speed=Math.hypot(car.u,car.v);
  if(menu){
   viewMaterials(preview);
   motionRig.reset();
@@ -823,7 +853,7 @@ function updateCamera(dt,time){
   // Keep the exit visible and let the tail step out in chase view.
   const travel=tmp.copy(carFwd);
   const slide=Math.atan2(-car.v,Math.max(1,car.u))*car.drift;
-  if(slide)travel.applyAxisAngle(carUp,slide*.9);
+  if(slide)travel.applyAxisAngle(carUp,slide*.78);
   driftView=THREE.MathUtils.damp(driftView,THREE.MathUtils.smoothstep(Math.abs(slide),.06,.5),6,dt);
   chaseDir.lerp(travel,1-Math.exp(-dt*CHASE.follow)).normalize();
   motionRig.orbit(orbit,CHASE,dt);
@@ -848,6 +878,7 @@ function updateCamera(dt,time){
  // Switch the windshield and cabin with the actual eye position. On
  // every preset the rig stays intact while the camera crosses the glass.
  const local=motionRig.position;
+ post.exhaust(body,plume,car.nitroPower,local,blurStrength);
  const seated=motionRig.duration?local.z>ride.bonnet[2]+.09&&local.z<1.18&&local.y<1.53:cam===0;
  viewMaterials(seated);
  cabinLight(seated);
@@ -905,6 +936,7 @@ const fleetKinds=new Set(),audioFrame={};
 const garageRides=Object.values(rides),ambient=scene.children.find(o=>o.isHemisphereLight);
 function update(dt,time){
  frameCount++;
+ input.driftAngle=driftAngle;input.driftCarry=driftCarry;
  input.throttle=input.brake=input.steer=0;
  input.analog=input.driftMode=input.nitro=input.reverse=false;
  if(started&&!paused&&!editing&&!launching){const pad=gamepad();input.throttle=keys.w||keys.arrowup?1:0;input.brake=keys.s||keys.arrowdown?1:0;input.steer=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);input.driftMode=!!keys[' '];input.reverse=!!keys.q;input.nitro=!!keys.shift;
@@ -938,26 +970,28 @@ function update(dt,time){
  else {player.matrix.identity();player.matrixWorldNeedsUpdate=true;carPos.set(0,0,0);carLighting.carOrigin.value.set(0,0,0);}
  traffic.update(drawables(),dt,camera,scene.fog.density);
  if(car!==afterfire.car||!live||paused||lap?.lock)afterfire.reset(car);
- plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive);
+ plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive,quality.lean,car.v);
  for(const [id,pose] of remotePoses){
   const p=convoy.players.get(id),st=traffic.states.get(pose.drawable.id);
   const burning=st&&(p?.flash||p?.nitro)&&st.pos.distanceToSquared(camera.position)<10000;
   if(burning)pose.plume??=exhaust(scene);
-  pose.plume?.update(p?.car,burning?p.flash||0:0,dt,st?.matrix,burning&&p.nitro);
-  if(st&&p){
-   const near=st.pos.distanceToSquared(camera.position)<(qualityName==='low'?38:76)**2;
-   if(near&&p.slide>.12)pose.smoke??=tyreSmoke(scene);
-   if(pose.smoke){
-    pose.spec=SPECS[p.car];pose.v=p.lateral;pose.r=p.yawRate;
-    pose.u=p.speed;pose.spinSpeed=0;pose.drift=near?p.slide:0;
-    pose.smoke(pose,st.matrix,dt,true,nightUniforms.lamps.value);
-   }
+  pose.plume?.update(p?.car,burning?p.flash||0:0,dt,st?.matrix,burning&&p.nitro,true,p?.lateral);
+  const near=st&&p&&st.pos.distanceToSquared(camera.position)<(quality.lean?38:76)**2;
+  if(near&&p.slide>.12)pose.smoke??=tyreSmoke(scene);
+  if(pose.smoke){
+   // Keep ageing the existing wake after the remote car leaves draw range.
+   if(near){
+    pose.spec=SPECS[p.car]||SPECS.bmw;pose.v=p.lateral;pose.r=p.yawRate;
+    pose.u=p.speed;pose.spinSpeed=0;pose.drift=p.slide;
+   }else pose.u=pose.v=pose.r=pose.drift=0;
+   pose.smoke(pose,st?.matrix,dt,true,nightUniforms.lamps.value,sky.state.lightDir);
   }
  }
  carLights(input);
  if(!started)lampUniforms.lampNight.value=1;
  if(live){
-  smoke(car,player.matrix,dt,qualityName==='low',nightUniforms.lamps.value);
+  sparks(car,player.matrix,dt,impacts,quality.lean);
+  smoke(car,player.matrix,dt,quality.lean,nightUniforms.lamps.value,sky.state.lightDir);
   if(courseScene)rubber(car,player.matrix,dt,courseScene.course);
  }
  ride.wheels?.update(live?car.u*dt:0,car.steer,live?(car.u+car.spinSpeed)*dt:0);
@@ -1006,7 +1040,7 @@ function hud(){
  $('slip-indicator').hidden=car.drift<.16||slip<5;
  if(!$('slip-indicator').hidden){
   hudText('slip-degrees',Math.round(slip)+'°');
-  $('slip-indicator').style.setProperty('--angle',Math.min(100,Math.round(slip*3))+'%');
+  $('slip-indicator').style.setProperty('--angle',Math.min(100,Math.round(slip*1.25))+'%');
  }
  const gear=!started||paused?'P':car.reverse?'R':Math.abs(car.u)<.5?'N':'D',mph=Math.round(Math.hypot(car.u,car.v)*2.23694);
  hudText('performance',Math.round(fps)+' FPS');
@@ -1024,7 +1058,9 @@ function frameLoop(now){
  // simulation time, while bounding catch-up after a stall to 20 steps.
  const raw=Math.max(.001,(now-last)/1000),dt=Math.min(raw,.08);
  last=now;fps=THREE.MathUtils.damp(fps,1/raw,2,dt);
- update(dt,now/1000);city?.skyline.renderProbe(renderer,scene,camera.position);post.render(dt);
+ update(dt,now/1000);city?.skyline.renderProbe(renderer,scene,camera.position);
+ if(started&&(!paused||roadReflections.dirty))roadReflections.render(renderer,scene,carPos,ride);
+ post.render(dt);
  if(frameCount%30===0){
   const d=renderer.domElement.dataset,info=renderer.info.render;let brakingCount=0;fleetKinds.clear();
   for(const t of visible){fleetKinds.add(t.kind);if(t.braking)brakingCount++;}

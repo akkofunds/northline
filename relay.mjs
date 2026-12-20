@@ -33,7 +33,7 @@ const bad=()=>error(400,'Invalid room or driver data.');
 const clean=(p,driver)=>({
  ...cleanMotion(p),id:driver.id,name:driver.name,slot:driver.slot,x:playerX(p.distance,p.x),distance:wrapS(p.distance),
  speed:clamp(p.speed,-12,TOP_SPEED),heading:clamp(p.heading,-Math.PI,Math.PI),
- steer:clamp(p.steer,-.7,.7),score:clamp(p.score,0,1e10),car:cleanCarId(p.car),
+ score:clamp(p.score,0,1e10),car:cleanCarId(p.car),
  signal:Math.sign(Number(p.signal)||0),brake:!!p.brake,plate:cleanSharedPlate(p.plate),
  plateStyle:cleanPlateStyle(p.plateStyle),paint:cleanPaint(p.paint),race:cleanRace(p.race),
  ready:cleanVote(p.ready),retire:cleanVote(p.retire),flash:cleanFlash(p.flash)

@@ -2,6 +2,11 @@
 // intersection of two tangents and a preferred centreline radius in metres.
 export const GP_EDGE=8.8,GP_WALL=14.45,GP_LAPS=2;
 export const TUNNEL_IN=10320,TUNNEL_OUT=10740;
+// Positive inside a forest sector. Fade its cut banks into the ordinary
+// verge in the first and last 32 m without altering the collision surface.
+const depth=(s,start,end)=>Math.min(s-start,end-s);
+export const passDepth=s=>Math.max(depth(s,938,2870),depth(s,4550,7740),depth(s,11800,13900));
+export const forestPass=s=>passDepth(s)>0;
 export const ridgeTunnel=s=>s>TUNNEL_IN&&s<TUNNEL_OUT;
 const bends=[
  // East sector. Two staggered squares feed a long bowl.

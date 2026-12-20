@@ -210,11 +210,12 @@ const ASPHALT_FRAGMENT=`{
  float tracks=mode<2.5&&abs(x)<${(LANE_WIDTH*1.5).toFixed(3)}?smoothstep(.6,.15,abs(abs(lanePos-${(LANE_WIDTH/2).toFixed(3)})-.92)):0.;
  float shade=.62+.3*n1.r+.22*(n2.g-.5)+.12*(n3.b-.5)-.12*tracks;
  diffuseColor.rgb*=shade;
- roughnessFactor=clamp(roughnessFactor-.16*tracks-.08*(n2.a-.5),.05,1.);
- // The dull aggregate, tyre paths and wet patches reflect at different scales.
- float puddle=wetness*smoothstep(.44,.68,n2.g*.7+n1.a*.3);
- roughnessFactor=clamp(roughnessFactor+(n3.b-.5)*wetness*.25-wetness*.09*tracks,.05,1.);
- roughnessFactor=mix(roughnessFactor,.07,max(puddle,wetness*.45));diffuseColor.rgb*=1.-.45*max(puddle,wetness*.4);
+ // Damp aggregate is dielectric. Preserve a broad highlight through
+ // the tyre tracks without turning complete lanes into mirrors.
+ float damp=wetness*smoothstep(.32,.8,n2.g*.64+n1.a*.36);
+ float grit=(n3.r-.5)*.33+(n1.b-.5)*.17;
+ diffuseColor.rgb*=1.+grit-.13*damp;
+ roughnessFactor=clamp(roughnessFactor-.072*tracks-.08*damp+.07*(n3.b-.5),.49,.89);
  vec3 paint=vec3(0.);float paintMask=0.;
  float worn=.75+.25*n3.r;
  if(mode>3.5){
@@ -260,7 +261,7 @@ const ASPHALT_FRAGMENT=`{
  roughnessFactor=mix(roughnessFactor,.55,paintMask*(1.-wetness));
 }`;
 export function asphaltMaterial(){
- const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.105,.105,.11),roughness:.68,metalness:0});
+ const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.105,.105,.11),roughness:.76,metalness:0});
  return streetLit(m,{key:'asphalt',extraPars:ASPHALT,extraFragment:ASPHALT_FRAGMENT});
 }
 // Concrete parapets, walls and tunnel linings, lit by the same lamps.
