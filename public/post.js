@@ -12,11 +12,31 @@ import {MotionExposure} from './performance.js';
 // the road edges, with a sideways component when the car rotates.
 // The HUD is rendered separately in HTML. No previous-frame ghosting.
 const SPEED_BLUR={
- uniforms:{tDiffuse:{value:null},forward:{value:0},turn:{value:0},aspect:{value:16/9},view:{value:2}},
+ uniforms:{tDiffuse:{value:null},forward:{value:0},turn:{value:0},aspect:{value:16/9},view:{value:2},
+  boost:{value:0},clock:{value:0},heat:{value:0},jetL:{value:new THREE.Vector4()},jetR:{value:new THREE.Vector4()}},
  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform sampler2D tDiffuse;uniform float forward,turn,aspect,view;varying vec2 vUv;
+ fragmentShader:`uniform sampler2D tDiffuse;uniform float forward,turn,aspect,view,boost,clock,heat;
+  uniform vec4 jetL,jetR;
+  varying vec2 vUv;
+  float plume(vec2 uv,vec4 jet){
+   vec2 axis=jet.zw-jet.xy;
+   float t=clamp(dot(uv-jet.xy,axis)/max(dot(axis,axis),.00001),0.,1.);
+   vec2 v=uv-jet.xy-axis*t;
+   return (1.-smoothstep(.006,.036,length(v)))*(.42+.58*t);
+  }
   void main(){
-   vec4 c=texture2D(tDiffuse,vUv);
+   vec2 uv=vUv;
+   // Refract only the air above the actual exhaust. Reuse this pass,
+   // so heat haze needs no additional render target or screen copy.
+   if(heat>.001){
+    vec2 u=uv*vec2(aspect,1.)-vec2(0.,.018);
+    float wave=max(plume(u,jetL),plume(u,jetR));
+    if(wave>.001){
+     vec2 f=u*vec2(340.,245.)+vec2(clock*32.,-clock*22.);
+     uv+=vec2(sin(f.y+sin(f.x)),sin(f.x+cos(f.y)))*vec2(.0016/aspect,.0022)*heat*wave;
+    }
+   }
+   vec4 c=texture2D(tDiffuse,uv);
    vec2 d=vUv-vec2(.5,.56);
    float edge=smoothstep(.13,.74,length(d*vec2(min(2.,aspect),1.)));
    // Keep the chase car, bonnet and dashboard inside the sharp zone.
@@ -26,24 +46,60 @@ const SPEED_BLUR={
     edge*=smoothstep(.30,.49,vUv.y);
     if(view<.5)edge*=1.-smoothstep(.29,.47,abs(d.x));
    }
-   vec2 span=edge*(d*forward*.031-vec2(.012*turn/aspect,0.));
+   float rush=boost*edge;
+   vec2 span=edge*(d*(forward*.031+rush*.035)-vec2(.012*turn/aspect,0.));
    if(dot(span,span)>.00000015){
     for(int i=1;i<=PAIRS;i++){
      vec2 offset=span*(float(i)/float(PAIRS));
-     c+=texture2D(tDiffuse,vUv+offset)+texture2D(tDiffuse,vUv-offset);
+     c+=texture2D(tDiffuse,uv+offset)+texture2D(tDiffuse,uv-offset);
     }
     c/=float(2*PAIRS+1);
+   }
+   if(rush>.02){
+    // Stretch specular streaks into the edges during the power surge.
+    vec2 u=d*vec2(aspect,1.);
+    float r=length(u);
+    float angle=atan(u.y,u.x)*173.;
+    float lane=floor(angle);
+    float seed=fract(sin(lane*15.343)*413.74);
+    float head=fract(r*.92-clock*(1.74+seed)+seed*81.);
+    float trail=smoothstep(.52,1.,head)*smoothstep(.89,1.,seed);
+    float strip=1.-smoothstep(.04,.44,abs(fract(angle)-.5));
+    float fringe=rush*rush;
+    c.rgb+=vec3(.13,.32,.57)*fringe*(.04+.84*trail*strip);
+    #if PAIRS > 2
+     c.rb=mix(c.rb,vec2(texture2D(tDiffuse,uv+span*.38).r,texture2D(tDiffuse,uv-span*.38).b),fringe*.31);
+    #endif
    }
    gl_FragColor=c;
   }`
 };
+
+// The geometry override in GTAOPass would turn transparent overlays,
+// sprites and the bounds of a flame volume into opaque occluders. Exclude
+// them in the normal/depth pass only. Cutout leaves would cast boxy shadows.
+class SolidAO extends GTAOPass{
+ overrideVisibility(){
+  const hidden=this._visibilityCache;
+  this.scene.traverseVisible(o=>{
+   const m=o.material;
+   if(o.isPoints||o.isLine||(o.isMesh&&(m.depthWrite===false||m.alphaTest>0||o.userData.playerEffect))){
+    hidden.set(o,true);o.visible=false;
+   }
+  });
+ }
+ restoreVisibility(){
+  this._visibilityCache.forEach((visible,o)=>{o.visible=visible;});
+  this._visibilityCache.clear();
+ }
+}
 
 // The frame: straight to the screen on Low; otherwise a half-float,
 // multisampled scene buffer, ambient occlusion (Ultra, MAX), bloom on
 // tagged lights and luminous signs,
 // the speed blur and the tone-mapping output pass.
 export class Post {
- constructor(renderer,scene,camera){this.renderer=renderer;this.scene=scene;this.camera=camera;this.composer=null;this.key='';this.size=new THREE.Vector2();this.exposure=new MotionExposure();}
+ constructor(renderer,scene,camera){this.renderer=renderer;this.scene=scene;this.camera=camera;this.composer=null;this.key='';this.size=new THREE.Vector2();this.exposure=new MotionExposure();this.projected=new THREE.Vector3();}
  configure(q){
   const key=[q.post,q.msaa,q.bloom,q.ao].join();if(key===this.key)return;this.key=key;
   for(const pass of this.composer?.passes||[])pass.dispose?.();
@@ -68,7 +124,7 @@ export class Post {
     'float v = max(texel.r,max(texel.g,texel.b))*smoothstep(1.01,1.18,texel.a); texel.a=1.;');
    high.needsUpdate=true;
    composer.addPass(bloom);this.bloom=bloom;}
-  if(q.ao){const ao=new GTAOPass(this.scene,this.camera,w,h);ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.85;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});composer.addPass(ao);this.ao=ao;}
+  if(q.ao){const ao=new SolidAO(this.scene,this.camera,w,h);ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.85;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});composer.addPass(ao);this.ao=ao;}
   composer.addPass(this.blur);
   const output=new OutputPass();
   // Restore a little midtone colour after the AgX shoulder compresses bright paint.
@@ -81,8 +137,28 @@ export class Post {
  speedBlur(speed,yaw=0,dt=.016,strength=0,view=2){
   const b=this.blur;
   b.enabled=this.exposure.update(speed,yaw,dt,strength);
+  b.uniforms.clock.value=(b.uniforms.clock.value+dt)%1024;
+  b.uniforms.boost.value=b.uniforms.heat.value=0;
   b.uniforms.forward.value=this.exposure.forward;b.uniforms.turn.value=this.exposure.turn;
   b.uniforms.aspect.value=this.camera.aspect;b.uniforms.view.value=view;
+ }
+ projectJet(out,world,x,y,z,extent){
+  const v=this.projected.set(x,y,z).applyMatrix4(world).project(this.camera);
+  const a=(v.x+1)*.5*this.camera.aspect,b=(v.y+1)*.5;
+  v.set(x*1.18,y+.08,z+extent).applyMatrix4(world).project(this.camera);
+  out.set(a,b,(v.x+1)*.5*this.camera.aspect,(v.y+1)*.5);
+ }
+ exhaust(body,plume,boost,eye,strength){
+  if(!this.blur.enabled||!strength)return;
+  const u=this.blur.uniforms;
+  u.boost.value=boost*strength;
+  if(!this.composer||!plume.active||eye.z<1.85||u.view.value!==2)return;
+  body.updateWorldMatrix(true,false);this.camera.updateMatrixWorld();
+  const tip=plume.tip;
+  const x=Math.abs(tip.x[0]),length=plume.length;
+  this.projectJet(u.jetL.value,body.matrixWorld,-x,tip.y,tip.z,length);
+  this.projectJet(u.jetR.value,body.matrixWorld, x,tip.y,tip.z,length);
+  u.heat.value=plume.intensity*strength;
  }
  render(dt,warm=false){
   const renderer=this.renderer;

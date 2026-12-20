@@ -11,6 +11,7 @@ import {buildGP} from './grand-prix.js';
 import {expressway} from './expressway.js';
 import {Afterfire} from './afterfire.js';
 import {exhaust} from './flames.js';
+import {impactSparks} from './sparks.js';
 import {gridStart,MODES} from './course.js';
 import {CourseMap} from './course-map.js';
 import {cooldownInput} from './cooldown.js';
@@ -62,7 +63,7 @@ const pixelRatio=()=>renderScale(quality,devicePixelRatio);
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(pixelRatio());renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.shadowMap.enabled=quality.shadows>0;renderer.shadowMap.type=THREE.PCFSoftShadowMap;$('world').appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#141a26',.00042);
-const smoke=tyreSmoke(scene),rubber=skidMarks(scene);
+const smoke=tyreSmoke(scene),rubber=skidMarks(scene),sparks=impactSparks(scene);
 const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.05,9500);scene.add(camera);
 scene.add(new THREE.HemisphereLight('#24324f','#3b2a1c',.55));
 const moon=new THREE.DirectionalLight('#9fb4ff',.42);moon.castShadow=quality.shadows>0;moon.shadow.bias=-.0004;moon.shadow.normalBias=.03;Object.assign(moon.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:300});scene.add(moon,moon.target);
@@ -735,13 +736,13 @@ function contactsWithTraffic(contacts){
  if(recoveryGrace>0)return contacts;
  for(const t of visible){const z=deltaS(t.distance,car.s);if(Math.abs(z)>14||Math.abs(t.x-car.x)>4)continue;
   const kind=t.kind|0,hit=contact(t,z,Math.atan2(t.vx||0,Math.max(4,t.speed)),t.length,WIDTHS[kind],MASSES[kind]);
-  if(!hit)continue;car.s=wrapS(car.s);contacts.push({id:'car-'+t.id,impact:hit.impact});if(hit.impact>.8)audio.impact(hit.impact);
+  if(!hit)continue;car.s=wrapS(car.s);contacts.push({id:'car-'+t.id,impact:hit.impact,forward:hit.forward,right:hit.right});if(hit.impact>.8)audio.impact(hit.impact);
   // The other driver feels it too: the host (or solo game) changes the real car.
   if(!sharedTraffic()){const real=fleet[t.id];if(real){real.speed=Math.max(0,real.speed-hit.impulse/MASSES[kind]);t.speed=real.speed;}}
  }
  for(const r of race.rivals){const z=deltaS(r.distance,car.s);if(Math.abs(z)>8||Math.abs(r.x-car.x)>4)continue;
   const hit=contact(r,z,r.heading,CAR.length,CAR.width,CAR.mass);
-  if(hit){car.s=wrapS(car.s);contacts.push({id:'rival-'+r.id,impact:hit.impact});r.bump(hit);if(hit.impact>.8)audio.impact(hit.impact);}}
+  if(hit){car.s=wrapS(car.s);contacts.push({id:'rival-'+r.id,impact:hit.impact,forward:hit.forward,right:hit.right});r.bump(hit);if(hit.impact>.8)audio.impact(hit.impact);}}
  return contacts;
 }
 // Close passes: a car you overtake within a metre of your door, above
@@ -877,6 +878,7 @@ function updateCamera(dt,time){
  // Switch the windshield and cabin with the actual eye position. On
  // every preset the rig stays intact while the camera crosses the glass.
  const local=motionRig.position;
+ post.exhaust(body,plume,car.nitroPower,local,blurStrength);
  const seated=motionRig.duration?local.z>ride.bonnet[2]+.09&&local.z<1.18&&local.y<1.53:cam===0;
  viewMaterials(seated);
  cabinLight(seated);
@@ -968,26 +970,28 @@ function update(dt,time){
  else {player.matrix.identity();player.matrixWorldNeedsUpdate=true;carPos.set(0,0,0);carLighting.carOrigin.value.set(0,0,0);}
  traffic.update(drawables(),dt,camera,scene.fog.density);
  if(car!==afterfire.car||!live||paused||lap?.lock)afterfire.reset(car);
- plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive);
+ plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive,quality.lean,car.v);
  for(const [id,pose] of remotePoses){
   const p=convoy.players.get(id),st=traffic.states.get(pose.drawable.id);
   const burning=st&&(p?.flash||p?.nitro)&&st.pos.distanceToSquared(camera.position)<10000;
   if(burning)pose.plume??=exhaust(scene);
-  pose.plume?.update(p?.car,burning?p.flash||0:0,dt,st?.matrix,burning&&p.nitro);
-  if(st&&p){
-   const near=st.pos.distanceToSquared(camera.position)<(qualityName==='low'?38:76)**2;
-   if(near&&p.slide>.12)pose.smoke??=tyreSmoke(scene);
-   if(pose.smoke){
-    pose.spec=SPECS[p.car];pose.v=p.lateral;pose.r=p.yawRate;
-    pose.u=p.speed;pose.spinSpeed=0;pose.drift=near?p.slide:0;
-    pose.smoke(pose,st.matrix,dt,true,nightUniforms.lamps.value);
-   }
+  pose.plume?.update(p?.car,burning?p.flash||0:0,dt,st?.matrix,burning&&p.nitro,true,p?.lateral);
+  const near=st&&p&&st.pos.distanceToSquared(camera.position)<(quality.lean?38:76)**2;
+  if(near&&p.slide>.12)pose.smoke??=tyreSmoke(scene);
+  if(pose.smoke){
+   // Keep ageing the existing wake after the remote car leaves draw range.
+   if(near){
+    pose.spec=SPECS[p.car]||SPECS.bmw;pose.v=p.lateral;pose.r=p.yawRate;
+    pose.u=p.speed;pose.spinSpeed=0;pose.drift=p.slide;
+   }else pose.u=pose.v=pose.r=pose.drift=0;
+   pose.smoke(pose,st?.matrix,dt,true,nightUniforms.lamps.value,sky.state.lightDir);
   }
  }
  carLights(input);
  if(!started)lampUniforms.lampNight.value=1;
  if(live){
-  smoke(car,player.matrix,dt,qualityName==='low',nightUniforms.lamps.value);
+  sparks(car,player.matrix,dt,impacts,quality.lean);
+  smoke(car,player.matrix,dt,quality.lean,nightUniforms.lamps.value,sky.state.lightDir);
   if(courseScene)rubber(car,player.matrix,dt,courseScene.course);
  }
  ride.wheels?.update(live?car.u*dt:0,car.steer,live?(car.u+car.spinSpeed)*dt:0);

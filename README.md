@@ -131,7 +131,9 @@ Traffic slows for the turnaround loops and the ring's tighter corners. Nearby ve
 
 ## Exhaust afterfire
 
-The M4 has two pairs of outlets, the SVJ two raised pipes and the P1 a single broad outlet. In all three, sustained load followed by a rapid lift or a loaded upshift can produce a short flame. The M4 and SVJ bursts taper from blue at the nozzle to amber at the tip. The [P1 exhaust](docs/p1-exhaust.png) has a longer white core surrounded by gold and orange turbulence. A burst lasts 170 to 193 milliseconds. The effect follows the throttle and gear changes that drive the engine sound. Friends receive a burst event with each new ignition, independent of their render rate. It has no effect on acceleration.
+The M4 has two pairs of outlets, the SVJ two raised pipes and the P1 a single broad outlet. In all three, sustained load followed by a rapid lift or a loaded upshift can produce a short flame. The M4 and SVJ bursts taper from blue at the nozzle to amber at the tip. The [P1 exhaust](docs/shift-flame.jpg) has a longer white core surrounded by gold and orange turbulence. A burst lasts 170 to 193 milliseconds. The effect follows the throttle and gear changes that drive the engine sound. Friends receive a burst event with each new ignition, independent of their render rate. It has no effect on acceleration.
+
+Hold **Shift** with the throttle for [blue nitro jets](docs/nitro.jpg). Light spills onto the road and fades with boost pressure. Motion blur controls the speed streaks and, on High through MAX, heat shimmer above the exhaust in chase view. Turn Motion blur off to remove both effects while keeping the flames. A hard hit can also throw sparks from the point of contact.
 
 This is a tuned-exhaust interpretation. [Science ABC](https://www.scienceabc.com/innovation/how-do-cars-shoot-flames-from-their-exhaust) describes residual fuel burning in a hot exhaust. Haltech explains [shift torque reduction](https://support.haltech.com/portal/en/kb/articles/torque-reduction) and [ignition cut and fuel in the exhaust](https://support.haltech.com/portal/en/kb/articles/traction-control-user-s-guide). Heat thresholds, colours and burst durations are game settings.
 
@@ -156,6 +158,8 @@ The number below the car measures the angle between the car’s heading and its 
 The rear wheel controller compares tire speed with the speed along the car’s path. This keeps power available even when the car is nearly sideways. Assisted mode offsets a limited amount of drag in the direction of travel and adds cornering force while you steer. It fades as you straighten the car. Natural mode keeps the steering and yaw assistance but removes those two extra forces.
 
 During a slide, spinning the rear tires uses some of their cornering grip. The rear wheels, engine note and smoke respond to the slip at the tires. The SVJ sends some drive to the front axle, so it tends to pull out of a drift sooner. The game assists with countersteer and limits how fast the car can rotate. The model draws on Stanford’s work on [drift dynamics](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) and [rear wheel speed control](https://ddl.stanford.edu/publications/journal/towards-automated-vehicle-control-beyond-stability-limits-drifting-along).
+
+[Tire smoke](docs/tire-smoke.jpg) builds at each rear wheel as it slips, spreads behind the car and clears after grip returns. On Kaze GP the rubber marks follow the contact patches even in a sideways slide. Low and Balanced use fewer smoke particles and fewer samples through the exhaust flame.
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
 

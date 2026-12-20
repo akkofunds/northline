@@ -62,6 +62,25 @@ export async function forest(root){
     // texture. Light it from the circuit sky so the edges don't glow.
     const leaf=!!o.material.alphaTest;
     const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.54:0,alphaToCoverage:leaf});
+    // Fade only nearby foliage if an orbit goes through the roadside
+    // canopy. Dither the transition without sorting transparent trees.
+    m.onBeforeCompile=shader=>{
+     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      if(gl_FragCoord.w>.19){
+       float cover=smoothstep(3.4,5.3,1./gl_FragCoord.w);
+       float screenDoor=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+       if(cover<=screenDoor)discard;
+      }
+      #include <map_fragment>
+     `).replace('#include <opaque_fragment>',`
+      #if defined(USE_ALPHATEST) && NUM_DIR_LIGHTS > 0
+       // A little transmitted daylight on backlit leaves.
+       float backlit=max(0.,-dot(normal,directionalLights[0].direction));
+       outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.035+.12*backlit);
+      #endif
+      #include <opaque_fragment>
+     `);
+    };
     if(leaf&&m.map)m.map.anisotropy=2;
     const mesh=new T.InstancedMesh(o.geometry,m,kind==='grove'?1200:360);
     mesh.castShadow=kind!=='grove';mesh.name='Kaze '+kind;mesh.frustumCulled=false;mesh.count=0;

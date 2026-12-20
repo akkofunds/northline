@@ -593,7 +593,7 @@ export function resolveBarriers(car,left,right,contacts=[]){
   // however hard it was steered away.
   const away=car.psi*side<0&&Math.abs(car.psi)<.5;
   const impact=resolveContact(car,away?[0,point[1]]:point,n,{x:0,y:0},Infinity,away?0:.18,.42);
-  contacts.push({id:side>0?'right-barrier':'left-barrier',impact});
+  contacts.push({id:side>0?'right-barrier':'left-barrier',impact,forward:point[0],right:point[1]});
  }
  return contacts;
 }
@@ -635,5 +635,5 @@ export function collideCar(car,other){
  const ov=toCar(other.lateral||0,other.speed||0);
  const before=car.u;
  const impact=resolveContact(car,p,n,{x:ov[0],y:ov[1]},other.mass,.15,.3);
- return {impact,impulse:(car.u-before)*C.mass,normal:hit.normal};
+ return {impact,impulse:(car.u-before)*C.mass,normal:hit.normal,forward:p[0],right:p[1]};
 }

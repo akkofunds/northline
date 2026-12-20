@@ -70,7 +70,8 @@ export function course(lines){
    const r=Math.hypot(hit.dx,hit.dz),nx=-hit.dx/r,nz=-hit.dz/r;
    car.x+=nx*d;car.s-=nz*d;
    const impact=resolve(car,[a,0],[sn*nx-cs*nz,cs*nx+sn*nz],{x:0,y:0},Infinity,.08,.28);
-   if(impact>0)hits.push({id:'edge',impact});
+   if(impact>0)hits.push({id:'edge',impact,
+    forward:a-radius*(sn*nx-cs*nz),right:-radius*(cs*nx+sn*nz)});
   }
   return hits;
  }
