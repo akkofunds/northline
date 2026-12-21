@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const screen=$('loader'),body=document.body,drive=$('start');
 const savedCar=loadCar();
 const scenes={
- hesi:['No Hesi','Tokyo Grand Loop','40 miles  /  Live traffic'],
+ hesi:['No Hesi','Alpenpass','40 miles  /  Live traffic'],
  gp:['Racing','Kaze GP',GP_KM+' km  /  '+GP_LAPS+' laps']
 };
 // Trace the actual centreline as the session loads. No splash image download.

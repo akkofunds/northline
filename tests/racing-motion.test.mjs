@@ -52,6 +52,21 @@ for(const spec of Object.values(SPECS)){
   drive(car,1.6,{throttle:1});
   assert.ok(Math.abs(angle(car))<2&&car.drift<.01);
  });
+ test(spec.id+' sweeps through 35 degrees into full lock without a hold or second kick',()=>{
+  for(const steer of [-1,1])for(const u of [28,35,50]){
+   const car=rolling(spec,u);
+   const input={steer,driftMode:true,driftAngle:80,throttle:1};
+   let last=0;
+   for(let i=0;i<30;i++){
+    drive(car,.1,input);
+    const current=angle(car)*steer;
+    if(last>23&&last<74)assert.ok(current-last>1.6&&current-last<4.5,
+     'angle progress over 100 ms at '+u+' m/s was '+(current-last).toFixed(2));
+    last=current;
+   }
+   assert.ok(Math.abs(last-80)<1);
+  }
+ });
  test(spec.id+' can hold a deep slide on either lock and recover without reversing',()=>{
   for(const steer of [-1,1])for(const driftAngle of [55,80]){
    const c=rolling(spec,35),input={throttle:1,steer,driftMode:true,driftAngle};

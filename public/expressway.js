@@ -1,6 +1,6 @@
 import {bloomSource} from './material-patch.js';
 import * as THREE from 'three';
-import {SECTORS,sectorAt,CROSSINGS} from './grand-loop.js';
+import {SECTORS} from './grand-loop.js';
 import {ROAD,TUNNELS,basis,deckPoint,frame,isCovered} from './track.js';
 
 export const inGallery=(road,metres)=>road===ROAD.downtown&&metres>=245&&metres<=545;
@@ -42,7 +42,7 @@ export function directionMap(label,sub,turn,area=null){
 // One mesh per surface type. Only copy nearby instances into the draw list
 // when the viewer moves a few metres. Skip sound screens across the water.
 export function expressway(scene){
- const root=new THREE.Group();root.name='Tokyo Expressway';scene.add(root);
+ const root=new THREE.Group();root.name='Pass furniture';scene.add(root);
  const cube=new THREE.BoxGeometry(),panel=new THREE.PlaneGeometry();
  const surfaces=new Map();
  function register(key,geometry,mat,range=440,power){
@@ -53,37 +53,28 @@ export function expressway(scene){
   register(key,geometry,new THREE.MeshStandardMaterial({map,emissive:0xffffff,emissiveMap:map,
    roughness:.49,side:THREE.DoubleSide,alphaTest:cut}),range,power);
  }
- register('steel',cube,new THREE.MeshStandardMaterial({roughness:.48,metalness:.25,emissive:0x13161e}));
- register('light',cube,new THREE.MeshBasicMaterial({color:new THREE.Color(2.8,2.8,2.8),toneMapped:false}),660);
- for(const [key,dir] of [['left',-1],['right',1]]){
-  print(key,texture(512,128,c=>{
-   c.fillStyle='#f5f1db';c.fillRect(0,0,512,128);c.fillStyle='#df2913';
-   for(let j=-1;j<4;j++){
-    const x=j*171;c.beginPath();c.moveTo(x,0);c.lineTo(x+90,0);c.lineTo(x+90+dir*62,64);
-    c.lineTo(x+90,128);c.lineTo(x,128);c.lineTo(x+dir*62,64);c.fill();
-   }
-   c.fillStyle='#190e1c2b';for(let y=0;y<128;y+=4)c.fillRect(0,y,512,1);
-  }),.72,280);
+ register('light',cube,new THREE.MeshBasicMaterial({color:new THREE.Color(2.8,2.8,2.8),toneMapped:false}),470);
+ register('metal',cube,new THREE.MeshStandardMaterial({color:0x92989f,metalness:.56,roughness:.47}),245);
+ register('white',cube,new THREE.MeshLambertMaterial(),325);
+ register('glint',cube,new THREE.MeshBasicMaterial(),230);
+ for(const [key,n] of [['left',-1],['right',1]]){
+  print(key,texture(256,288,c=>{
+   c.fillStyle='#f6f7f3';c.fillRect(0,0,256,288);
+   c.translate(128,144);c.scale(n,1);
+   c.fillStyle='#152029';c.beginPath();
+   c.moveTo(-96,-140);c.lineTo(-3,-140);c.lineTo(108,0);c.lineTo(-3,140);c.lineTo(-96,140);c.lineTo(15,0);c.fill();
+  }),.3,280);
  }
- print('mesh',texture(512,256,c=>{
-  c.strokeStyle='#64737c';c.lineWidth=2;
-  for(let x=-256;x<780;x+=12){c.beginPath();c.moveTo(x,0);c.lineTo(x-256,256);c.moveTo(x,0);c.lineTo(x+256,256);c.stroke();}
-  c.fillStyle='#96a5ad';for(const y of [0,125,249])c.fillRect(0,y,512,7);
-  c.fillRect(0,0,7,256);c.fillRect(505,0,7,256);
- }),.1,360,panel,.24);
- print('panel',texture(768,384,c=>{
-  const g=c.createLinearGradient(0,0,0,384);g.addColorStop(0,'#333c48');g.addColorStop(.48,'#8a8581');g.addColorStop(1,'#525664');
-  c.fillStyle=g;c.fillRect(0,0,768,384);
-  for(let i=0;i<12000;i++){c.fillStyle='rgba(4,2,0,'+(i%5*.019)+')';c.fillRect(i*719%769,i*i*329%383,1+i%4,1+i%7);}
-  c.fillStyle='#2e353e';for(let y=0;y<=384;y+=48)c.fillRect(0,y,768,3);
-  c.fillRect(0,0,8,384);
-  for(let x=12;x<768;x+=26)for(let y=8;y<384;y+=12)c.fillRect(x,y,7,3);
- }),.29,420);
- print('hazard',texture(256,256,c=>{
-  c.fillStyle='#ffca43';c.fillRect(0,0,256,256);c.lineWidth=39;c.strokeStyle='#df3020';
-  for(let y=-120;y<380;y+=116){c.beginPath();c.moveTo(0,y+110);c.lineTo(128,y);c.lineTo(256,y+110);c.stroke();}
- }),.65,315,cube);
- SECTORS.forEach(area=>print(area.name,directionMap(area.name,'TOKYO GRAND LOOP','up',[area.jp,'G',area.name.toUpperCase()]),.81));
+ for(const [i,area] of SECTORS.entries()){
+  print(area.name,texture(768,246,c=>{
+   c.fillStyle='#1251a1';c.fillRect(0,0,768,246);
+   c.strokeStyle=c.fillStyle='#fafaf7';c.lineWidth=9;c.strokeRect(9,9,750,228);
+   c.fillStyle='#e42c27';c.fillRect(36,42,97,97);
+   c.fillStyle='#fff';c.fillRect(50,79,69,22);c.fillRect(74,56,22,69);
+   c.font='bold 86px Arial';c.fillText(area.name,166,119,546);
+   c.font='bold 37px Arial';c.fillText('ALPENPASS    /    '+String(i+1).padStart(2,'0'),169,192);
+  }),.25,330);
+ }
  const R=new THREE.Vector3(),U=new THREE.Vector3(),F=new THREE.Vector3(),P=new THREE.Vector3();
  function put(key,s,x,y,w,h,d=1,turn=0,colour=0xffffff){
   const {r,u,f}=basis(s),p=deckPoint(s,x,y);
@@ -94,53 +85,41 @@ export function expressway(scene){
   if(!entry.cells.has(cell))entry.cells.set(cell,[]);
   entry.cells.get(cell).push({matrix,colour,x:p.x,z:p.z});entry.count++;
  }
- const gray=0x737c83,amber=0xff9e38,ice=0xbfefff;
- function portal(s,type){
-  const left=-7.19,right=8.71;
-  for(const x of [left,right]){
-   put('steel',s,x,3.99,.29,6.3,.38,0,gray);
-   put('hazard',s,x,1.67,.55,1.17,.57);
-  }
-  put('steel',s,(left+right)/2,7.02,right-left+.45,.49,.41,0,gray);
-  put(type,s-.32,.3,6.93,7.75,2.91);
-  for(let i=-1;i<=1;i++)put('light',s-.91,.31+i*2.03,5.44,1.41,.063,.24,0,ice);
- }
  const loop=ROAD.grand;
- for(let s=615;s<loop.length;s+=1570){
-  if(isCovered(loop.index,s))continue;
-  portal(loop.start+s,sectorAt(s+620).name);
- }
- // Portal cable trays, inspection lights and horizontal wall strips.
  for(const t of TUNNELS)if(t.road===loop.index)for(let l=t.from+4;l<t.to;l+=8){
-  const s=loop.start+l;
   for(const n of [-1,1]){
-   const x=n<0?-7.44:8.95;
-   for(const y of [2.93,3.12,4.91])put('steel',s,x,y,.13,.09,8.16,0,0x544039);
-   put('light',s,x-n*.24,4.69,.14,.14,3.62,0,0xff942e);
-   put('light',s,x-n*.28,1.34,.11,.11,.84,0,0xffc792);
+   const x=n<0?-7.38:8.89;
+   put('light',loop.start+l,x,4.8,.15,.16,3.9,0,0xffb779);
+   put('light',loop.start+l,x-n*.27,1.35,.1,.087,.6,0,0xffd39d);
   }
  }
- for(let l=0;l<loop.length;l+=8){
-   if(isCovered(loop.index,l))continue;
-   const s=loop.start+l,f=frame(s);
-   const style=sectorAt(l).style,bay=style==='bay',urban=style==='city'||style==='port';
-   const direct=f.k>0?1:-1;
-   const outer=direct===1?-6.93:8.4;
-   if(Math.abs(f.k)>.00126){
-    put(direct>0?'right':'left',s,outer,.66,5.59,.74,1,direct*Math.PI/2);
-    put('light',s,outer,1.24,.13,.13,.22,0,amber);
-   }
-   if(urban&&!CROSSINGS.some(([a,b])=>l>=a&&l<=b)&&Math.floor(l/235)%4!==0){
-    const n=Math.floor(l/350)%2?1:-1;
-    const x=n>0?8.77:-7.27;
-    put(Math.floor(l/450)%3?'mesh':'panel',s,x,2.33,8.07,2.54,1,-n*Math.PI/2);
-    put('steel',s,x,2.32,.12,2.59,.12,0,gray);
-    put('steel',s,x,3.64,.1,.1,8.08,0,gray);
-   }
-   if(l%24===0)for(const x of [-6.88,8.36])put('light',s,x,.76,.1,.13,.39,0,bay?ice:amber);
+ for(const area of SECTORS){
+  const s=loop.start+area.start+(area.start?85:670);
+  for(const x of [8.92,10.87])put('metal',s,x,1.45,.095,2.9,.095);
+  put(area.name,s-.1,9.9,2.64,3.85,1.23);
  }
- for(const [a,b] of CROSSINGS)for(let l=a;l<b;l+=6)for(const x of [-7.21,8.74]){
-  put('light',loop.start+l,x,1.23,.095,.095,6.08,0,0x7fc9ff);
+ for(let l=0;l<loop.length;l+=4){
+  if(isCovered(loop.index,l))continue;
+  const s=loop.start+l;
+  for(const x of [-7.11,8.61]){
+   put('metal',s,x,.39,.14,.76,.11);
+   if(l%20)continue;
+   if(l>30600&&l<41700){
+    put('white',s,x,1.65,.074,2.13,.074,0,0xe44219);
+    for(const h of [2.05,2.43])put('glint',s,x,h,.086,.155,.086);
+   }
+   put('white',s,x,1.06,.15,.59,.105);
+   put('white',s-.06,x,1.18,.154,.25,.025,0,0x15171d);
+   put('glint',s-.08,x,1.18,.086,.115,.022,0,x<0?0xffca81:0xffffff);
+  }
+  if(l%20===0){
+   const f=frame(s);
+   if(Math.abs(f.k)>.0028){
+    const x=f.k>0?-7.2:8.7;
+    put('white',s,x,1.27,.066,1.28,.066);
+    put(f.k>0?'right':'left',s-.07,x,1.81,.86,.98,1,Math.sign(f.k)*.43);
+   }
+  }
  }
  const colour=new THREE.Color(),last=new THREE.Vector3(Infinity,0,0);
  for(const [key,s] of surfaces){

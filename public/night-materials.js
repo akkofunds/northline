@@ -208,7 +208,13 @@ const ASPHALT_FRAGMENT=`{
  // Base: dark aggregate with patches; tyres polish the wheel tracks.
  float lanePos=fract((x+${(LANE_WIDTH*1.5).toFixed(3)})/${LANE_WIDTH.toFixed(3)})*${LANE_WIDTH.toFixed(3)};
  float tracks=mode<2.5&&abs(x)<${(LANE_WIDTH*1.5).toFixed(3)}?smoothstep(.6,.15,abs(abs(lanePos-${(LANE_WIDTH/2).toFixed(3)})-.92)):0.;
- float shade=.62+.3*n1.r+.22*(n2.g-.5)+.12*(n3.b-.5)-.12*tracks;
+ float shade=.63+.3*n1.r+.24*(n2.g-.5)+.14*(n3.b-.5)-.145*tracks;
+ // Dust builds outside the travel lanes. Occasional dark transverse
+ // seams break up the long runs of rough, worn surface.
+ float dust=smoothstep(5.51,6.95,abs(x)+.34*n1.a);
+ float seal=abs(fract((s+1.6*x+n1.r*.5)*.0091)-.5);
+ shade*=1.-.25*(1.-smoothstep(.00012,.0006+fws*.0091,seal));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.172,.153,.135),dust*(.43+.52*n1.r));
  diffuseColor.rgb*=shade;
  // Damp aggregate is dielectric. Preserve a broad highlight through
  // the tyre tracks without turning complete lanes into mirrors.
@@ -232,14 +238,10 @@ const ASPHALT_FRAGMENT=`{
   float edgeL=lineMask(x,-5.55,.15,fwx),edgeR=lineMask(x,5.55,.15,fwx);
   if(aux>.05){edgeR=lineMask(x,5.55,.3,fwx)*dashMask(s,6.,.5,fws);edgeR=max(edgeR,lineMask(x,5.55+aux*${((EDGE.right-RAMP_EDGE.left+1.85-5.55)/AUX).toFixed(4)},.15,fwx));}
   float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
-  // Paired short lane marks, shoulder hatching and raised reflectors.
-  float twins=lineMask(abs(abs(x)-1.85),.25,.16,fwx)*dashMask(s,2.,.35,fws);
-  float section=smoothstep(.2,.55,sin(s*.014));
-  lanes=max(lanes,twins*section);
-  float hatch=smoothstep(5.8,6.,x)*dashMask(s+x,2.65,.22,fws+fwx)*(1.-step(.02,aux))*.8;
+  // Clean white shoulder lines, broken lane dividers and cat’s eyes.
   float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s,10.,.019,fws);
   totalEmissiveRadiance+=vec3(.9,.49,.14)*stud;
-  paintMask=max(hatch,max(edgeL,max(edgeR,lanes)));
+  paintMask=max(edgeL,max(edgeR,lanes));
   paint=vec3(.91,.92,.89)*paintMask*worn;
  }else{
   // The parking area (shading x: the lot's edge at ${(RAMP_EDGE.right+LOT_SHIFT).toFixed(1)}): the ramp's lane with

@@ -83,7 +83,7 @@ const lampHeads=[];
 nightUniforms.noiseMap.value=noise();
 const studio=screen.automatic?null:parkingDeck(scene,renderer);
 const modes={
- hesi:['No Hesi','One 40-mile loop through Tokyo Bay, forest passes and the city. Weave through traffic or challenge a rival.'],
+ hesi:['No Hesi','A 40-mile Swiss Alpine loop through glacial lakes, pine forests and high passes. Weave through traffic or challenge a rival.'],
  racing:['Racing','Two timed laps through forest passes, the ridge tunnel and the stadium. Race solo or with friends.']
 };
 function selectMode(id){
@@ -95,7 +95,7 @@ function selectMode(id){
  }
  $('change-mode').textContent=id==='hesi'?'Switch to Racing':'Switch to No Hesi';
  $('switch-hud').textContent=modes[id][0]+'  ⇄';
- mode=id;sky.setCity(false);applyTime(savedTime||(mode==='hesi'?'night':'day'),false);convoy.mode=pool();document.body.dataset.mode=id;
+ mode=id;sky.setCity(false);applyTime(savedTime||'day',false);convoy.mode=pool();document.body.dataset.mode=id;
  for(const button of document.querySelectorAll('.mode-picker button')){
   button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
  }
@@ -120,15 +120,15 @@ async function prepare(){
  $('start').textContent='Loading '+modes[mode][0]+'…';
  loading=(async()=>{
   if(mode==='hesi'){
-   screen.progress(14,'Tokyo Grand Loop','Building 40 miles of expressway');await screen.paint();
+   screen.progress(14,'Alpenpass','Tracing 40 miles of mountain road');await screen.paint();
    world=buildWorld(scene,true);
-   screen.progress(30,'Lighting the highway','Bridges, tunnels and signs');await screen.paint();
+   screen.progress(30,'Opening the pass','Viaducts, tunnels and guardrails');await screen.paint();
    corridor=expressway(scene);
    for(const k of ['lamp','parkLamp','cable'])lampHeads.push({material:world.materials[k],on:world.materials[k].color.clone(),off:new THREE.Color(k==='cable'?'#3a3d42':'#6d6e6c')});
    routeMap=new GrandMap($('route-map'));
-   screen.progress(46,'Planting the passes','Tokyo Bay, the cedar forest and Lake Kagami');await screen.paint();
+   screen.progress(46,'Raising the Alps','Valais ridges, fir forests and glacial lakes');await screen.paint();
    [scenery]=await Promise.all([grandScenery(scene),traffic.load()]);
-   screen.progress(65,'Preparing traffic','Shiba Skyline');await screen.paint();
+   screen.progress(65,'Preparing traffic','Lac d’Azur');await screen.paint();
   }else{
    screen.progress(25,'Loading circuit','Kaze GP · '+GP_LAPS+' laps of '+GP_KM+' km');await screen.paint();
    courseScene=await buildGP(scene);
@@ -317,7 +317,7 @@ function applyQuality(){
  post.configure(quality);post.setSize(innerWidth,innerHeight);
  scenery?.quality(quality);courseScene?.quality?.(quality);traffic.range=quality.trafficRange;traffic.low=quality.lean;traffic.lamps=quality.glow;
  nightUniforms.wetness.value=quality.wet;nightUniforms.quality.value=QUALITY_LEVEL.indexOf(qualityName);
- scene.userData.fogScale=courseScene?(quality.lean?4:2.9):quality.lean?2.6:1.68;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
+ scene.userData.fogScale=courseScene?(quality.lean?4:2.9):quality.lean?1.25:.94;scene.fog.density=(scene.userData.fogDensity||.00042)*scene.userData.fogScale;
  // Shader programs depend on the number of lights: switched only here.
  for(const l of headlights)l.visible=quality.headlights;
 }
@@ -362,7 +362,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
   if(convoy.code)notice('Press T when ready',3);
   $('race-start').hidden=!convoy.code;
   $('restart').hidden=!!convoy.code;
- }else notice('Shiba Skyline · Merge left onto the Grand Loop',3);
+ }else notice('Lac d’Azur · Merge left onto Alpenpass',3);
  if(cold){
   try{
    screen.progress(81,'Compiling shaders','Road, car and lighting');await screen.paint();
@@ -374,7 +374,6 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
    screen.progress(94,'Rendering the first view','Uploading textures');await screen.paint();
    for(let i=0;i<2;i++){
     update(.001,performance.now()/1000);
-    scenery?.probe(renderer,camera,car.s);
     post.render(.016,blurStrength>0);await screen.paint();
    }
    last=performance.now();accumulator=0;$('start').disabled=false;screen.finish();
@@ -1046,7 +1045,6 @@ function frameLoop(now){
  const raw=Math.max(.001,(now-last)/1000),dt=Math.min(raw,.08);
  last=now;fps=THREE.MathUtils.damp(fps,1/raw,2,dt);
  update(dt,now/1000);
- if(started&&!paused)scenery?.probe(renderer,camera,car.s);
  if(started&&(!paused||roadReflections.dirty))roadReflections.render(renderer,scene,carPos,ride);
  post.render(dt);
  if(frameCount%30===0){

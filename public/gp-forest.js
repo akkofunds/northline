@@ -83,7 +83,7 @@ export async function forest(root,landscape){
     };
     if(leaf&&m.map)m.map.anisotropy=2;
     const mesh=new T.InstancedMesh(o.geometry,m,kind==='grove'?1200:360);
-    mesh.castShadow=kind!=='grove';mesh.name=(landscape?'Grand Loop ':'Kaze ')+kind;mesh.frustumCulled=false;mesh.count=0;
+    mesh.castShadow=kind!=='grove';mesh.name=(landscape?'Alpenpass ':'Kaze ')+kind;mesh.frustumCulled=false;mesh.count=0;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     if(leaf)mesh.setColorAt(0,new T.Color());
     root.add(mesh);list.push({mesh,leaf});

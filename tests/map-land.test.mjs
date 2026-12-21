@@ -5,7 +5,7 @@ const three=new URL('../public/assets/three.module.js',import.meta.url).href;
 register('data:text/javascript,'+encodeURIComponent(`export async function resolve(s,c,next){return s==='three'?{url:${JSON.stringify(three)},shortCircuit:true}:next(s,c);}`));
 const {buildLand,groundHoles,inGroundHole,waterField,REGION}=await import('../public/city.js');
 const {sectionAt,SECTION}=await import('../public/world.js');
-const {CROSSINGS,LAKE_HEIGHT,sectorAt}=await import('../public/grand-loop.js');
+const {CROSSINGS,waterLevel}=await import('../public/grand-loop.js');
 const {SAMPLES:T,ROADS,DECK,deckPoint}=await import('../public/track.js');
 
 // The coastline never jumps: next to it, the water field changes smoothly.
@@ -42,7 +42,8 @@ for(let i=0;i<T.count;i++){const r=ROADS[T.road[i]];
   const s=T.local[i],flags=sectionAt(r.start+s);
   const crosses=CROSSINGS.some(([a,b])=>s>=a&&s<=b);
   assert.equal(!!(flags&SECTION.water),crosses);
-  if(crosses)assert((flags&SECTION.bridge)&&T.y[i]>(sectorAt(s).style==='lake'?LAKE_HEIGHT:0)+4);
+  assert(T.y[i]>waterLevel(s)+4,'lake clearance at '+s);
+  assert.equal(!!(flags&SECTION.bridge),crosses);
   continue;
  }
  const sec=sectionAt(r.start+T.local[i]),f=waterField(T.x[i],T.z[i]);if(!(sec&lifted)&&f>-8)wet++;

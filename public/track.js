@@ -362,7 +362,7 @@ const LIST=[
  {key:'ring',name:'Inner Ring',kind:'circuit',S:ring,edge:EDGE,deck:DECK,lanes:LANES},
  ...ramps.map(def=>def.S.closed?{...def,edge:EDGE,deck:DECK,lanes:LANES}:
   {...def,kind:def.kind||'ramp',edge:RAMP_EDGE,deck:RAMP_DECK,lanes:1}),
- {key:'grand',name:'Tokyo Grand Loop',kind:'circuit',S:makeLoop(alignPI,resample,pchip),edge:EDGE,deck:DECK,lanes:LANES}
+ {key:'grand',name:'Alpenpass',kind:'circuit',S:makeLoop(alignPI,resample,pchip),edge:EDGE,deck:DECK,lanes:LANES}
 ];
 let total=0;for(const r of LIST)total+=r.S.count;
 const T={count:total,step:STEP,x:new Float64Array(total),y:new Float64Array(total),z:new Float64Array(total),h:new Float64Array(total),k:new Float64Array(total),g:new Float64Array(total),b:new Float64Array(total),part:new Uint8Array(total),road:new Uint8Array(total),u:new Float64Array(total),local:new Float64Array(total)};

@@ -1,53 +1,67 @@
-// A single, counterclockwise expressway around the bay, mountain passes and lake.
-// Stations are metres from the south waterfront. The route is independent
-// of the older city's ramp graph and the flat Kaze race course.
+// A fictional Swiss mountain pass. Stations are metres along the driven
+// centreline. Its road block is independent of both the old city and Kaze GP.
 export const LOOP_LENGTH=40*1609.344;
 export const SECTORS=[
- [0,'Shiba Skyline','芝浦','city'],
- [4200,'Rainbow Sound','虹橋','bay'],
- [9700,'Cape Aoi','青岬','coast'],
- [15500,'Hinoki Pass','檜峠','pine'],
- [21300,'Lake Kagami','鏡湖','lake'],
- [26800,'Maple Gorge','紅葉峡','maple'],
- [32500,'Kumo Ridge','雲峰','ridge'],
- [39100,'Cedar Valley','杉谷','pine'],
- [44600,'Sakura Hills','桜ヶ丘','sakura'],
- [49800,'West Harbour','西港','port'],
- [55100,'Akasaka Lights','赤坂','city'],
- [60400,'Canal Street','運河','canal']
-].map(([start,name,jp,style])=>({start,name,jp,style}));
+ [0,'Lac d’Azur','lake'],
+ [4400,'Val des Pins','woods'],
+ [9600,'Gorge du Loup','gorge'],
+ [14600,'Fichtenwald','woods'],
+ [20100,'Grünsee','lake'],
+ [26100,'Steinwand','gorge'],
+ [31500,'Weissgrat','summit'],
+ [38100,'Gletscherpass','summit'],
+ [43100,'Alpenwiesen','pasture'],
+ [49600,'Sonnenalp','village'],
+ [54900,'Val Fleuri','pasture'],
+ [59800,'Bellevue','village']
+].map(([start,name,style])=>({start,name,style}));
 export function sectorAt(s){
  for(let i=SECTORS.length-1;i>=0;i--)if(s>=SECTORS[i].start)return SECTORS[i];
  return SECTORS[0];
 }
-export const LAKE_HEIGHT=93;
-export const BORES=[[2670,3340],[13360,14460],[19460,20800],[29060,29880],[36720,38400],[42240,42980],[53160,54280],[58380,59200]];
-export const CROSSINGS=[[4830,8580],[22400,24400],[33900,34960],[50540,52540],[61200,62500]];
+export const VILLAGES=[1020,5790,18700,45700,50010,51340,52600,59960,62880];
+export const LOWER_LAKE=24;
+export const RESERVOIR={from:20500,to:25600,height:325,width:240};
+export const waterLevel=s=>s>=RESERVOIR.from&&s<=RESERVOIR.to?RESERVOIR.height:LOWER_LAKE;
+export const RAILWAYS=[3830,47650];
+export const BORES=[[2730,3100],[9890,10610],[15220,16020],[28700,29360],[36240,37170],[42350,42900],[54700,55260],[58000,58390]];
+export const CROSSINGS=[[3650,4300],[11100,11680],[22400,23330],[33900,34500],[61300,62000]];
+
+// Which side of the road rises into the cliff. Change banks gradually
+// at the head of each valley and keep the outer edge open to the view.
+export function uphill(s){
+ return -Math.tanh(2.7*Math.cos((s/LOOP_LENGTH*10+.05)*Math.PI));
+}
+export function inside(s,ranges){
+ let depth=-Infinity;
+ for(const [a,b] of ranges)depth=Math.max(depth,Math.min(s-a,b-s));
+ return depth;
+}
 
 // Intersecting tangents in plan view. Fit spiral transitions on both
 // ends of every arc so steering builds progressively on corner entry.
 const knots=[
  [-6400,5370],[-4860,5370],[-3950,6010],[-3080,6020],[-2030,5100],
- [-810,5100],[3800,5500],[4790,5050],[5650,5370],[6640,5060],
+ [-1010,4950],[-270,5480],[510,5250],[1550,6160],[2520,5950],[2080,4930],[3620,5500],[4790,5050],[5650,5370],[6640,5060],
  [7560,3820],[7080,2850],[8020,2110],[8730,2650],[9860,1780],
- [9760,630],[8680,-60],[9060,-1410],[8490,-2170],[7650,-1690],
- [6610,-2230],[6810,-3220],[8020,-3910],[8050,-4840],[6920,-5240],
- [5990,-4890],[4760,-6060],[3430,-5920],[3180,-5000],[3960,-4300],
- [3700,-3330],[2480,-3650],[1480,-5200],[560,-5640],[-430,-5170],
- [-1130,-5580],[-1580,-6860],[-2720,-7240],[-3590,-6750],[-3930,-5660],
- [-4930,-5220],[-6070,-5750],[-6970,-5090],[-6940,-4020],[-5760,-3150],
+ [9720,650],[8290,410],[7710,-120],[9310,-480],[9170,-1420],[8490,-2170],[7650,-1690],
+ [6610,-2230],[6810,-3220],[8020,-3910],[8130,-4680],[7140,-5200],[6100,-4460],
+ [4760,-6060],[3430,-5920],[3180,-5000],[3960,-4300],
+ [3700,-3330],[2480,-3650],[1480,-5200],[560,-5640],[-720,-5100],
+ [-1650,-5620],[-300,-6130],[-1580,-6860],[-2720,-7240],[-3590,-6750],[-3930,-5660],
+ [-4930,-5220],[-6430,-5790],[-7400,-5110],[-5850,-4760],[-7040,-4000],[-5760,-3150],
  [-4720,-3450],[-4020,-2780],[-2980,-3040],[-1740,-2150],[-600,-2380],[490,-1740],
  [1230,-350],[2870,-730],[3700,190],[3090,1280],[1730,1470],[390,630],
- [-660,1350],[-1780,1230],[-2460,360],[-2360,-870],[-3420,-1540],[-4900,-1230],[-6940,-2600],
+ [-660,1350],[-1780,1230],[-2460,360],[-2360,-870],[-3420,-1540],[-4570,-1110],[-6020,-1950],[-6650,-1420],[-7130,-2490],
  [-8110,-2190],[-8460,-910],[-7550,-340],[-6400,-580],[-5970,260],
  [-7030,1030],[-8260,900],[-9270,1480],[-9070,2810],[-7970,3660],
  [-7120,3620],[-6560,4220],[-6860,4890]
 ];
-const heights=[[0,17],[2350,11],[3200,10],[4800,24],[6650,49],[8510,23],[10700,11],
- [12700,37],[14400,32],[16700,89],[18200,75],[20700,129],[22900,113],[24950,118],
- [26700,149],[28900,104],[31100,130],[32900,181],[34800,189],[37500,127],[38600,120],
- [40700,68],[42300,86],[44900,36],[46200,55],[48400,16],[49900,13],[51500,37],
- [53500,12],[56100,21],[58100,11],[59100,12],[60800,25],[62800,13],[LOOP_LENGTH,17]];
+const heights=[[0,51],[1600,68],[3150,41],[4800,76],[6830,151],[8200,124],
+ [10500,207],[13000,283],[14900,230],[18400,360],[21300,392],[22900,355],
+ [24300,380],[27400,522],[29500,548],[32300,686],[34400,764],[36900,718],
+ [38700,748],[41400,634],[44200,548],[46300,449],[48600,382],[50000,422],
+ [52600,318],[55400,237],[58500,119],[60600,153],[63200,61],[LOOP_LENGTH,51]];
 
 export function makeLoop(alignPI,resample,pchip){
  const spec=knots.map(([x,z],i)=>{

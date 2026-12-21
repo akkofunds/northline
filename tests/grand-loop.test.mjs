@@ -12,21 +12,22 @@ test('No Hesi is one continuous 40 mile drive with no forks or jump at the seam'
  assert.equal(GRAND.closed,true);
  assert(!JUNCTIONS.some(j=>j.road===index||j.ramp===index));
  const samples=ROAD_SAMPLES[index];
- let metres=0,highest=0,changes=0,direction=0;
+ let metres=0,highest=0,changes=0,direction=0,tightest=Infinity;
  for(let i=0;i<samples.count;i++){
   const j=(i+1)%samples.count;
   const ds=Math.hypot(samples.x[i]-samples.x[j],samples.z[i]-samples.z[j]);
   metres+=Math.hypot(ds,samples.y[i]-samples.y[j]);
   assert(Math.abs(ds-samples.step)<.01);
-  assert(Math.abs(samples.y[i]-samples.y[j])<.04*ds);
-  assert(Math.abs(samples.k[i])<1/280);
+  assert(Math.abs(samples.y[i]-samples.y[j])<.065*ds);
+  tightest=Math.min(tightest,1/Math.abs(samples.k[i]));
   highest=Math.max(highest,samples.y[i]);
   if(Math.abs(samples.k[i])>.0007&&direction!==Math.sign(samples.k[i])){
    direction=Math.sign(samples.k[i]);changes++;
   }
  }
  assert(Math.abs(metres-40*1609.344)<.1);
- assert(highest>180&&changes>=30);
+ assert(highest>750&&changes>=30);
+ assert(tightest>105&&tightest<125);
  const a=frame(start+length-.1),b=frame(start+.1);
  assert(Math.cos(a.h-b.h)>.99999);
  assert(Math.abs(deltaS(start+1,start+length-1)-2)<.001);
@@ -56,7 +57,7 @@ test('twenty shoulder starts clear the live lanes and the concrete parapet',()=>
  }
 });
 
-test('the full fleet uses the Grand Loop, including cars either side of mile zero',()=>{
+test('the full fleet uses Alpenpass, including cars either side of mile zero',()=>{
  const fleet=createLoopTraffic(38127);
  assert.equal(fleet.length,2800);
  for(let i=0;i<25;i++)stepCircuitTraffic(fleet,[],.05);

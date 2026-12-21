@@ -6,10 +6,10 @@ Choose **Mode** on the right dial to switch between **No Hesi** and **Racing** a
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
-| [No Hesi](docs/grand-loop.jpg) | Shiba Skyline shoulder | Merge left into three lanes of traffic on the [40-mile Tokyo Grand Loop](docs/grand-map.jpg). Follow the signs to the [bay crossing](docs/grand-bay.jpg), forest passes and [mountain lake](docs/grand-lake.jpg). |
+| [No Hesi](docs/grand-loop.jpg) | Lac d’Azur shoulder | Merge left into three lanes of traffic on [Alpenpass](docs/grand-map.jpg), a 40-mile Swiss Alps loop. Climb through forests and rock cuts, cross the [lake](docs/grand-lake.jpg) and descend into chalet villages. |
 | [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. The track stays level. The [forest passes](docs/forest-pass.jpg) have a yellow centre stripe, white shoulders, steel rails and grass runoff. |
 
-Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
+Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. Both routes default to daylight. Your saved sky preference takes priority.
 
 Solo races start automatically and have no time limit. Online, press **T** on the grid. When everyone is ready, the four-second countdown begins. Reversing subtracts distance from your lap. The server or private host calculates order and crossing times from driver positions.
 
@@ -41,8 +41,8 @@ The menu shows your car in a live garage. Use the dial or the tabs to choose a r
 | Menu | Driving |
 | --- | --- |
 | ![Main menu](docs/underground.jpg) | ![Driving with the dashboard](docs/instruments.jpg) |
-| **Grand Loop map (M)** | **Pause** |
-| ![Grand Loop map](docs/grand-map.jpg) | ![Pause screen](docs/pause.jpg) |
+| **Alpenpass map (M)** | **Pause** |
+| ![Alpenpass map](docs/grand-map.jpg) | ![Pause screen](docs/pause.jpg) |
 
 - The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. A [startup screen](docs/startup.jpg) shows progress until the model, saved paint and shaders are ready. The centre button tracks any later car swaps.
 - [No Hesi](docs/expressway-loading.jpg) and [Kaze GP](docs/gp-loading.jpg) have their own loading screens. The map outline follows the actual course. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
@@ -76,20 +76,20 @@ Finish both laps of Kaze GP online. At least one other driver from the starting 
 
 Coins, purchases and the selected car use local storage on this site in this browser profile. Clearing site data removes that progress. If storage is blocked, purchases and earnings last for the session. The room determines the payout from race progress. The local balance and ownership can be edited in the browser, so they are unsuitable for competitive account enforcement.
 
-## Tokyo Grand Loop
+## Alpenpass
 
-Drive 40 miles (64.37 km) through twelve districts. The road crosses five bridges and passes through eight tunnels. Keep driving at mile 40 to start another loop with the same traffic. Press **M** to see where your friends are. The bright line follows the next 1.75 km of your route.
+Drive 40 miles (64.37 km) through twelve districts, five crossings and eight tunnels. The route climbs about 723 m from the lowest lakeside stretch to its summit. The tightest turn has a radius of roughly 111 m. Press **M** to find your friends and see the next 1.75 km of road. Mile 40 flows straight into the next loop.
 
 | Section | Look for |
 | --- | --- |
-| Shiba Skyline → Rainbow Sound → Cape Aoi | The lattice broadcast tower, the long suspension bridge and offshore wind farm |
-| Hinoki Pass → Lake Kagami → Maple Gorge | Forest climbs, the red bridge over the lake and the [line of torii gates](docs/grand-maples.jpg) |
-| Kumo Ridge → Cedar Valley → Sakura Hills | The [high crossing](docs/grand-ridge.jpg) at 189 m, a 1.68 km tunnel and pink hillside trees |
-| West Harbour → Akasaka Lights → Canal Street | [Container cranes](docs/grand-harbour.jpg), reflective towers and an observation wheel before Shiba |
+| Lac d’Azur → Val des Pins → Gorge du Loup | Red gondolas, a lakeside village and the [railway viaduct](docs/alpine-rail.jpg) |
+| Fichtenwald → Grünsee → Steinwand | Dense spruce forest, the upper reservoir and cliff tunnels |
+| Weissgrat → Gletscherpass → Alpenwiesen | [Snow-covered ridges](docs/grand-ridge.jpg), ski lifts and a long descent |
+| Sonnenalp → Val Fleuri → Bellevue | [Timber chalets](docs/alpine-village.jpg), high meadows and the return to Lac d’Azur |
 
-![Crossing Lake Kagami](docs/grand-lake.jpg)
+![Alpenpass in daylight](docs/grand-loop.jpg)
 
-The road, traffic, minimap and player positions use the same sampled centreline. Treetops, signs and bridge parts are instanced. Only nearby terrain and forest cells are drawn. Try Day for the mountain passes and Night for the bridges.
+The fictional road cuts into a height field derived from the Valais Alps. The terrain uses Mapzen elevation tiles with Copernicus EU-DEM and USGS data. Rock and meadow textures come from Poly Haven. See [terrain sources and processing](public/assets/alpine/CREDITS.md). Terrain, guardrails, signs and forest cells use distance culling. Car geometry and textures remain the same across presets.
 
 ## Day and night
 
@@ -97,7 +97,7 @@ The road, traffic, minimap and player positions use the same sampled centreline.
 
 ## No Hesi traffic
 
-All 2,800 persistent vehicles follow the Grand Loop. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
+All 2,800 persistent vehicles follow Alpenpass. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
 
 - **Following:** they brake for slower vehicles and players and, after someone cuts in close, accept the short gap and let it grow back instead of stamping on the brakes. Semis are slow to pick up speed and slow to stop.
 - **Lane changes:** they overtake when the next lane is clearly better, move back right afterwards, and let faster cars through. Before a change the driver waits, checks the gap again and eases across over a few seconds. They never pull out in front of a closing player or someone they would make brake hard. Semis keep out of the fast lane.
@@ -129,7 +129,7 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Drifting** works while you hold Space or the controller’s drift button. In the M4, hold W and D through a right turn and add Space. Release D to reduce the angle or briefly press A to catch the rear. Hold A longer to link into a left bend. Release Space to straighten smoothly, even if W stays down. Space alone leaves a straight-running car coasting. S brakes normally.
 
-Set **Target drift angle** in [Tuning](docs/tuning.jpg) or Pause. The slider runs from 40° to 80° in 5° steps and saves on this device. Use 40° for a faster exit. To try the 80° default, enter the fourth Kaze bend at about 78 mph and hold Space, W and the turn for about three seconds. Ease off the steering as the exit opens. Very low and very high speeds reduce the available angle.
+Set **Target drift angle** in [Tuning](docs/tuning.jpg) or Pause. The slider runs from 40° to 80° in 5° steps and saves on this device. Use 40° for a faster exit. To try the 80° default, enter the fourth Kaze bend at about 78 mph and hold Space, W and the turn for about three seconds. Ease off the steering as the exit opens. The angle builds continuously while holding throttle and steering. Very low speeds reduce the available angle.
 
 The number below the car measures the angle between the car’s heading and its direction of travel. The front wheels countersteer as the slide develops. The gearbox holds its gear under power in a deep slide so the drop in forward speed alone won’t trigger a downshift. Going beyond the white lines costs grip and adds drag.
 
@@ -145,7 +145,7 @@ The **chase camera** sits low behind the car. It follows the direction of travel
 
 **Lights:** your car's brake lights come on as you brake (or the bend assist does). The M4's reverse lamps light when you back up. Z / X (or LB / RB) work the indicators: they tick on the dash and sweep outwards along the lamps as the M4's sequential indicators do. The SVJ lights its Y-shaped tail lamps and headlights, the brake strip under its wing and its amber indicators front and rear. The P1, as the US car does, lights the C-shaped LED strips round its tail for its tail lamps, brake lamps and indicators, the brake lamp on its roof scoop, its headlamps and the eyebrow blades above them, white running lights that flash amber as its front indicators. Friends in your room see your brake lights and indicators.
 
-**Roll races** start with T above 35 mph on the Grand Loop. With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
+**Roll races** start with T above 35 mph on Alpenpass. With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
 
 ## Graphics
 
@@ -177,9 +177,9 @@ For development, `npm start` runs a standalone host with 20 seats per public roo
 
 ## Build and validation
 
-Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The Grand Loop tests measure the full three-dimensional road, check the seam, grades, bends and starting grid, and compare traffic snapshots for two drivers. The legacy street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
+Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The Alpenpass tests measure the full three-dimensional road, check the seam, grades, bends and starting grid, and compare traffic snapshots for two drivers. The legacy street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
 
-To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi, merge left at Shiba Skyline and check that the other driver sees you on the same road. Press M to compare positions as you cross the bay.
+To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi, merge left at Lac d’Azur and check that the other driver sees you on the same road. Press M to compare positions as you cross the lake.
 
 ### Model pipeline
 
