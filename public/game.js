@@ -128,6 +128,7 @@ async function prepare(){
    routeMap=new GrandMap($('route-map'));
    screen.progress(46,'Raising the Alps','Valais ridges, fir forests and glacial lakes');await screen.paint();
    [scenery]=await Promise.all([grandScenery(scene),traffic.load()]);
+   routeMap.terrain=scenery.survey;
    screen.progress(65,'Preparing traffic','Lac d’Azur');await screen.paint();
   }else{
    screen.progress(25,'Loading circuit','Kaze GP · '+GP_LAPS+' laps of '+GP_KM+' km');await screen.paint();
@@ -985,7 +986,7 @@ function update(dt,time){
  world?.cull(camera,Math.min(quality.worldRange,quality.lean?1250:2700));
  if(started)sky.update(time,camera);
  const lamps=started?daylight():1;
- if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time);courseScene?.update(time,lamps,lap?.elapsed,camera);nightUniforms.time.value=time;
+ if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time,car.s);courseScene?.update(time,lamps,lap?.elapsed,camera);nightUniforms.time.value=time;
  for(const l of headlights)l.intensity=started&&quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  audio.cockpit=cam===0;if(frameCount%6===0)audio.room=courseScene?acoustics(ridgeTunnel(curveS)?'tunnel':'open',false):acoustics(section(car.s),isCovered(roadIndex(car.s),localS(car.s)));audioFrame.active=started&&!paused;audioFrame.dt=dt;audio.update(car,audioFrame);

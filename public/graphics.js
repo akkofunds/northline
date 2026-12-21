@@ -118,15 +118,15 @@ void main(){
   vec2 wind=vec2(.00041,-.00015)*time;
   vec4 cloud=texture2D(clouds,uv+wind);
   vec4 detail=texture2D(clouds,uv.yx*3.37+wind.yx*2.34);
-  float depth=cloud.r+.34*(detail.r-.5);
-  float opacity=smoothstep(.505,.605,depth)*smoothstep(.018,.16,h);
+  float depth=cloud.r+.33*(detail.r-.5)+.065*(cloud.a-.5);
+  float opacity=smoothstep(.523,.609,depth)*smoothstep(.018,.16,h);
   float relief=dot((cloud.gb-.5)+.25*(detail.bg-.5),sunDir.xz);
   float rim=1.-smoothstep(.54,.71,depth);
-  float light=clamp(.40+.44*rim+.55*relief+.24*(cloud.a-.5),0.,1.);
+  float light=clamp(.27+.57*rim+1.05*relief+.36*(cloud.a-.5),0.,1.);
   vec3 bank=mix(cloudColor,cloudLit,mix(.80*exp(-h*4.),light,sunLit));
   bank*=1.+sunLit*(.28+1.6*rim*pow(max(0.,cs),6.));
   bank+=sunColor*(.23+rim)*sunGlow*pow(max(0.,cs),19.);
-  col=mix(col,bank,opacity*.89);
+  col=mix(col*mix(vec3(1.),vec3(.61,.81,1.05),sunLit*smoothstep(.015,.29,h)),bank,opacity*.94);
  }
  // Far skyline: towers in front of hills; windows lit at night, hazy by day.
  vec4 sk=texture2D(skyline,vec2(az,.5));float e=h*12.;

@@ -49,6 +49,15 @@ export function landmarks(root){
   const wood=0x5f3823,slate=0x393941,glass=0x426176;
   box(0,-5.2,0,10,17.4,14,0xd2cab6);
   box(0,5.8,0,10,4.8,14,color);
+  for(const y of [3.6,7.91])box(0,y,0,10.35,.26,14.36,wood);
+  for(const z of [-6.82,6.82])box(-5.1,5.84,z,.26,4.5,.27,wood);
+  // Timber balconies with geranium boxes and projecting roof beams.
+  for(const z of [-5.1,0,5.1]){
+   box(-6.85,5.01,z,.44,.35,2.73,0x442821);
+   box(-6.91,5.22,z,.55,.3,2.82,0x41622b);
+   for(let j=-2;j<=2;j++)box(-7.1,5.37+.06*Math.cos(j*4),z+j*.51,.38,.31,.42,j%2?0xeb674c:0xb8152a);
+   box(-6,7.96,z,2.06,.27,.26,wood);
+  }
   for(let j=0;j<7;j++)box(0,8.3+j*.5,0,10,.52,14-2*j,color);
   for(const sign of [-1,1]){
    box(0,9.5,sign*4.13,12.4,.39,9.6,slate,false,sign*.456);
@@ -72,6 +81,11 @@ export function landmarks(root){
   for(let k=-12;k<=12;k++)box(-6.74,4.73,k*.56,.16,1.1,.3,wood);
   box(2.42,11.17,2.31,.92,3.45,.84,0xb49d87);
   if(chapel){
+   // The Swiss cross on a hanging flag faces the road on both approaches.
+   box(-8.1,4,-5,.11,10,.11,0xc4bbae);
+   box(-9.4,7.6,-5,2.71,2.71,.07,0xd4201a);
+   box(-9.4,7.6,-5,.52,1.78,.1,0xffffff);
+   box(-9.4,7.6,-5,1.78,.52,.1,0xffffff);
    box(-1,9,8,5,19,5,0xede6d6);
    box(-1,17,8,5.45,3,5.45,0x55403b);
    for(let j=0;j<21;j++)box(-1,18.5+j*.47,8,6-j*.29,.51,6-j*.29,0x48444c);
@@ -83,6 +97,17 @@ export function landmarks(root){
   for(let i=0;i<7;i++){
    const s=centre+i*37;
    lodge(s,n,22+(i%3)*6,.86+.12*(i%3),[0x956347,0xa57755,0xe3dbc8][i%3],i===3);
+  }
+  // Follow the terrace with a two-rail split timber fence.
+  let last;
+  for(let j=0;j<=64;j++){
+   const t=centre-17+4*j,p=point(t),d=12.6;
+   const foot=at(t,n*d,bank(t,p,n,d)-p.y-.3);
+   beam(foot,foot.clone().addScaledVector(up,1.57),.16,.15,0x684433);
+   if(last)for(const y of [.68,1.26]){
+    beam(last.clone().addScaledVector(up,y),foot.clone().addScaledVector(up,y),.17,.14,0x916c49);
+   }
+   last=foot;
   }
   batch('Village');
  }

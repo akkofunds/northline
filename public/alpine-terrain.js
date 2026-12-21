@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GRAND,frame} from './track.js';
-import {uphill,inside,BORES,CROSSINGS,RAILWAYS,RESERVOIR} from './grand-loop.js';
+import {uphill,inside,BORES,CROSSINGS,RAILWAYS,RESERVOIR,VILLAGES} from './grand-loop.js';
 import {assetURL} from './load-screen.js';
 
 const {smoothstep,lerp}=T.MathUtils;
@@ -21,6 +21,15 @@ export function bank(s,p,n,d){
  const lift=(.18+wall+.39*strength)*ledge*(.74+.42*strength)+rock*Math.min(7,ledge*.35);
  const plunge=-ledge*(.34+.55*strength)+rock*Math.min(2,.09*ledge);
  let y=p.y-.29+lerp(plunge,lift,cut)+Math.sin(s*.56+n)*.14;
+ // Terrace the chalet foundations so sloping grass doesn't swallow
+ // the first floor or hide the front of a balcony.
+ if(face>0&&d>10&&d<64)for(const centre of VILLAGES){
+  if(s<=centre-64||s>=centre+300)continue;
+  const flat=smoothstep(s,centre-64,centre-24)*(1-smoothstep(s,centre+250,centre+300));
+  const terrace=p.y+(d-10)*.23;
+  y=lerp(y,terrace,flat*smoothstep(d,10,18)*(1-smoothstep(d,40,64)));
+  break;
+ }
  y=lerp(y,Math.max(y,p.y+12+ledge*.85),tunnel*smoothstep(d,9,17));
  y=lerp(y,p.y-92-1.1*d,crossing);
  return y;
@@ -39,7 +48,7 @@ export async function surface(){
   shader.uniforms.alpineGrass={value:grass};
   shader.vertexShader='varying vec3 vLand,vSlope;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
-   vLand=position;vSlope=normal;
+   vLand=position;vSlope=normal.y<0.?-normal:normal;
   `);
   shader.fragmentShader='varying vec3 vLand,vSlope;uniform sampler2D alpineStone,alpineGrass;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`
@@ -56,17 +65,44 @@ export async function surface(){
     float steep=abs(normalize(vSlope).y);
     float scree=smoothstep(.48,.87,steep+.39*(fault-.55));
     float high=smoothstep(435.,882.,vLand.y+220.*fault);
-    float snowline=953.+51.*sin(vLand.x*.0017)+38.*cos(vLand.z*.0021);
+    float snowline=895.+51.*sin(vLand.x*.0017)+38.*cos(vLand.z*.0021);
+    // A larger projection preserves the grain of steep ridges at a distance.
+    vec2 folded=vec2(vLand.x*.67+vLand.z*.82,vLand.y*.73+vLand.z*.21);
+    vec3 fissures=texture2D(alpineStone,folded*.00163+cracks.rb*.051).rgb;
+    float gully=clamp(1.36*fissures.r+.42*cracks.g,0.,1.);
+    snowline+=137.*(1.-gully);
     float snow=smoothstep(snowline-164.,snowline+26.,vLand.y+200.*fault-240.*(1.-steep));
     snow*=smoothstep(.48,.95,steep+.21*fault);
     vec3 gneiss=vec3(.44,.46,.48)*(.044+.79*outcrop.r)*(.41+1.14*cracks.r);
-    vec3 pasture=mix(vec3(.032,.069,.018),vec3(.22,.294,.073),min(1.,turf.g*2.5));
+    vec3 pasture=mix(vec3(.023,.051,.009),vec3(.21,.32,.057),min(1.,turf.g*2.8));
     pasture*=.6+.89*fault;
     float stratum=texture2D(alpineStone,q.xz*.029+q.yy*.024).r;
     gneiss*=.64+stratum*1.5;
     pasture*=.5+stratum*1.67;
-    vec3 slope=mix(gneiss,pasture,scree*(1.-high));
-    diffuseColor.rgb=mix(slope,vec3(.69,.79,.90)*(.38+.61*fault+.52*stratum),snow);
+    float farSlope=smoothstep(85.,450.,length(vViewPosition));
+    float exposure=mix(.56,1.23,gully)*(.54+.56*fault);
+    vec3 slope=mix(gneiss*(.29+1.22*exposure),pasture,scree*(1.-high));
+    // Cliffs shed snow, ledges retain it. Evoke deep shadow in the cracks.
+    float shelf=smoothstep(.39,.87,steep+gully*.41+fault*.24-.35);
+    snow*=mix(1.,shelf,farSlope);
+    vec3 ice=mix(vec3(.064,.103,.158),vec3(.99,1.12,1.25),mix(min(1.,exposure+.31),exposure,farSlope));
+    diffuseColor.rgb=mix(slope,ice,snow);
+    diffuseColor.rgb*=mix(1.,.62+gully*.66,farSlope);
+   `).replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    // Rock relief stays coherent across adjacent tiles and scree meshes.
+    vec3 facets=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+    normal=normalize(mix(normal,facets,.21*high*farSlope));
+   `).replace('#include <fog_fragment>',`
+    #ifdef USE_FOG
+     // Dense valley air below, clear blue light higher up. Distance in
+     // metres keeps the horizon consistent as the chase camera turns.
+     float altitude=smoothstep(360.,1650.,vLand.y);
+     float depth=length(vViewPosition)*fogDensity;
+     float veil=1.-exp(-depth*(.64+depth*.52));
+     vec3 haze=fogColor*vec3(.64,.78,.94);
+     gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,veil*(.94-.46*altitude));
+    #endif
    `);
  };
  return material;
@@ -144,6 +180,7 @@ export async function massif(root,material){
  const x0=24000-pitch*n/2,z0=-pitch*n/2;
  const field=new Float32Array(n*n).fill(1e6),roadDistance=new Float32Array(n*n).fill(Infinity);
  const headroom=new Float32Array(n*n).fill(Infinity);
+ const lakeshore=new Uint8Array(n*n);
  // Take the bottom envelope of the valley walls from every road sample.
  // This protects both roads wherever back-to-back bends approach.
  const reach=85;
@@ -159,6 +196,7 @@ export async function massif(root,material){
     const k=i+n*j,rise=(x*dx+z*dz)/Math.max(1,d);
     const clear=145+(1-rise)*105;
     const ramp=Math.max(0,d-clear);
+    if(s>RESERVOIR.from-42&&s<RESERVOIR.to+42&&d<RESERVOIR.width+52)lakeshore[k]=1;
     roadDistance[k]=Math.min(roadDistance[k],d);
     if(d<135)headroom[k]=Math.min(headroom[k],p.y-14);
     const bench=p.y<92||s>20100&&s<25700?127:37;
@@ -189,6 +227,9 @@ export async function massif(root,material){
   const p=point(s);
   stamp(p.x+Math.cos(p.h)*n*787,p.z+Math.sin(p.h)*n*787,p.y+151,720);
  }
+ // Retain the surveyed heights in metres for the atlas. Mark vertices
+ // at the reservoir level so hillside trees never take root in water.
+ const heights=new Int16Array(n*n);
  const chunks=[];
  for(let j=0;j+size<n;j+=size)for(let i=0;i+size<n;i+=size){
   const pos=[],idx=[],clearance=[];
@@ -205,7 +246,9 @@ export async function massif(root,material){
    const fill=floor[k]+relief*.32;
    const y=Math.max(valley,lerp(Math.min(fill,headroom[k]),fill,smoothstep(roadDistance[k],62,134)));
    const v=pos.length/3;
-   pos.push(x,y,z);clearance.push(roadDistance[k]);
+   heights[k]=Math.round(y);
+   const shore=lakeshore[k]&&y<lake+4;
+   pos.push(x,y,z);clearance.push(shore?0:roadDistance[k]);
    if(a&&b){
     const w=v-size-1;idx.push(w-1,v,w,w-1,v-1,v);
    }
@@ -213,13 +256,13 @@ export async function massif(root,material){
   const mesh=tile(root,material,pos,idx,'Valais');
   mesh.userData.clearance=clearance;mesh.receiveShadow=false;chunks.push(mesh);
  }
- return chunks;
+ return {chunks,survey:{heights,n,x0,z0,pitch,extent:Math.floor((n-1)/size)*size}};
 }
 
 // The very distant peaks use a separate depth range. Their high frequency
 // crest stays intact even when the near terrain draw distance is reduced.
 export function rangeBackdrop(root,material){
- const count=1280,rows=68,positions=[],index=[];
+ const count=1440,rows=72,positions=[],index=[];
  function ridge(x,z,size){
   return .5-Math.abs(fractal(x,z,size));
  }
@@ -233,7 +276,8 @@ export function rangeBackdrop(root,material){
    const summit=160+2160*ridge(u,v,2280)+1020*ridge(x,z,780)
       +391*ridge(x,z,243)+169*ridge(x,z,128)+91*ridge(x,z,48)
       +1220*fractal(x,z,3300)+462*Math.sin(5*a+.4);
-   const y=-580+(summit+580)*Math.min(1,(f+.03)*1.39)
+   const peak=306*ridge(u,v,439)+121*ridge(x,z,101)-132;
+   const y=-620+(summit+620+peak)*Math.min(1,(f+.03)*1.39)
      +320*fractal(x,z,1410)+280*fractal(x,z,815);
    const k=positions.length/3;
    positions.push(x,y,z);
@@ -246,12 +290,10 @@ export function rangeBackdrop(root,material){
  mat.onBeforeCompile=shader=>{
   material.onBeforeCompile(shader);
   shader.fragmentShader=shader.fragmentShader
-   .replace('953.+51.','1160.+51.')
+   .replace('895.+51.','845.+51.')
    .replace('steep+.21*fault','steep+.39*fault')
-   .replace('#include <fog_fragment>',`
-    float distanceHaze=mix( .77,.23,smoothstep(100.,2330.,vLand.y));
-    gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,distanceHaze);
-   `);
+   .replace('360.,1650.', '60.,2050.')
+   .replace('.94-.46*altitude', '.98-.68*altitude');
  };
  const mesh=tile(root,mat,positions,index,'Hautes Alpes');
  mesh.receiveShadow=false;mesh.frustumCulled=false;mesh.renderOrder=50;
@@ -261,7 +303,14 @@ export function rangeBackdrop(root,material){
 // Faceted rock outcrops break up the continuous cut slopes. Bake their
 // world positions so the shader's strata line up with the rock underneath.
 export function outcrops(root,material,banks){
- const base=new T.DodecahedronGeometry(1).getAttribute('position');
+ const base=new T.IcosahedronGeometry(1,1).getAttribute('position');
+ // Reuse one connected topology instead of storing every triangle corner.
+ const corners=[],byPoint=new Map(),faces=[];
+ for(let i=0;i<base.count;i++){
+  const p=[base.getX(i),base.getY(i),base.getZ(i)],k=p.join();
+  if(!byPoint.has(k)){byPoint.set(k,corners.length);corners.push(p);}
+  faces.push(byPoint.get(k));
+ }
  for(let a=0;a<length;a+=440){
   const positions=[],indices=[];
   for(let s=a;s<Math.min(length,a+440);s+=7.5){
@@ -269,15 +318,19 @@ export function outcrops(root,material,banks){
    const high=uphill(s);
    if(Math.abs(high)<.3||fractal(s,14,101)<-.08)continue;
    const p=point(s),side=Math.sign(high),c=Math.cos(p.h),u=Math.sin(p.h);
-   const h=2.4+hash(34,s*10)*4,d=14+h+hash(23,s*10)*7;
+   if(VILLAGES.some(a=>s>=a-24&&s<a+246))continue;
+   const h=1.7+hash(34,s*10)*4,d=14+h+hash(23,s*10)*7;
    const y=bank(s,p,side,d)-h*.31;
    const angle=p.h+hash(17,s*10)*.53;
    const co=Math.cos(angle),si=Math.sin(angle);
-   for(let j=0;j<base.count;j++){
-    const x=base.getX(j)*h*.76,z=base.getZ(j)*h*1.1;
-    indices.push(positions.length/3);
-    positions.push(p.x+side*d*c+x*co-z*si,y+h*(base.getY(j)+.21*base.getX(j)),p.z+side*d*u+x*si+z*co);
+   const start=positions.length/3,seed=s*10;
+   for(let j=0;j<corners.length;j++){
+    const [a,b,l]=corners[j],r=h*(.68+.51*hash(j,seed));
+    const x=(a*.74+side*b*.27)*r,z=l*r*(.65+hash(115,seed));
+    const lip=Math.min(b,.54+.28*hash(448,seed));
+    positions.push(p.x+side*d*c+x*co-z*si,y+h*(lip+.25*a+.25*l)*(.7+.52*hash(j+1,seed)),p.z+side*d*u+x*si+z*co);
    }
+   for(const j of faces)indices.push(start+j);
   }
   if(positions.length)banks.push(tile(root,material,positions,indices,'Talus'));
  }

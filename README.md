@@ -78,16 +78,18 @@ Coins, purchases and the selected car use local storage on this site in this bro
 
 ## Alpenpass
 
-Drive 40 miles (64.37 km) through twelve districts, five crossings and eight tunnels. The route climbs about 723 m from the lowest lakeside stretch to its summit. The tightest turn has a radius of roughly 111 m. Press **M** to find your friends and see the next 1.75 km of road. Mile 40 flows straight into the next loop.
+Drive 40 miles (64.37 km) through twelve districts, five crossings and eight tunnels. The route climbs about 723 m from the lowest lakeside stretch to its summit. The tightest turn has a radius of roughly 111 m. Press **M** to find your friends on the [relief map](docs/grand-map.jpg). The cyan line traces the next 1.75 km. On wider screens you can follow your elevation and see the distance to the next three districts. Mile 40 flows straight into the next loop.
 
 | Section | Look for |
 | --- | --- |
 | Lac d’Azur → Val des Pins → Gorge du Loup | Red gondolas, a lakeside village and the [railway viaduct](docs/alpine-rail.jpg) |
-| Fichtenwald → Grünsee → Steinwand | Dense spruce forest, the upper reservoir and cliff tunnels |
-| Weissgrat → Gletscherpass → Alpenwiesen | [Snow-covered ridges](docs/grand-ridge.jpg), ski lifts and a long descent |
+| Fichtenwald → Grünsee → Steinwand | Dense spruce forest, the [Grünsee suspension bridge](docs/grand-lake.jpg) and cliff tunnels |
+| Weissgrat → Gletscherpass → Alpenwiesen | [Weissgrat steel arch](docs/grand-ridge.jpg), ski lifts and a long descent |
 | Sonnenalp → Val Fleuri → Bellevue | [Timber chalets](docs/alpine-village.jpg), high meadows and the return to Lac d’Azur |
 
 ![Alpenpass in daylight](docs/grand-loop.jpg)
+
+Watch for red triangles before sharp bends and blue signs with tunnel lengths. Four open-sided avalanche galleries shelter parts of the mountainside. Look for the lights along the bridge cables after sunset.
 
 The fictional road cuts into a height field derived from the Valais Alps. The terrain uses Mapzen elevation tiles with Copernicus EU-DEM and USGS data. Rock and meadow textures come from Poly Haven. See [terrain sources and processing](public/assets/alpine/CREDITS.md). Terrain, guardrails, signs and forest cells use distance culling. Car geometry and textures remain the same across presets.
 

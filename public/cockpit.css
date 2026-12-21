@@ -93,7 +93,7 @@ body[data-mode=racing] #dial #start:after{content:'Kaze GP'}
 #map-panel.expanded .map-head{grid-row:1;border-bottom:1px solid #ffffff14}
 #map-panel.expanded .map-foot{grid-row:3;border-top:1px solid #ffffff14;justify-content:space-between;color:#bad0e2}
 #map-panel.expanded :is(#map-label,#map-next){position:static;white-space:pre;min-width:0;padding:0;border:none;border-radius:0;box-shadow:none;background:none;color:white;font:inherit;letter-spacing:.065em}
-#map-panel.expanded #map-label{font:900 italic clamp(18px,2.4vw,52px)/1.2 var(--sans);letter-spacing:-.02em}
+#map-panel.expanded #map-label{display:block;font:900 italic clamp(18px,2.4vw,52px)/1.2 var(--sans);letter-spacing:-.02em}
 .map-head i{font-size:1.7em}
 #map-panel #map-detail{color:#839db5;white-space:pre}
 #map-panel #map-toggle{border:0;box-shadow:none;display:flex;align-items:center;gap:.7em;padding:4px;background:none;width:auto;height:auto;font:inherit;letter-spacing:.07em;text-transform:uppercase;color:white}

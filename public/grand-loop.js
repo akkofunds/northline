@@ -27,6 +27,9 @@ export const RAILWAYS=[3830,47650];
 export const BORES=[[2730,3100],[9890,10610],[15220,16020],[28700,29360],[36240,37170],[42350,42900],[54700,55260],[58000,58390]];
 export const CROSSINGS=[[3650,4300],[11100,11680],[22400,23330],[33900,34500],[61300,62000]];
 
+export const LAKE_SPAN=22900, ICE_SPAN=34190;
+export const GALLERIES=[[12456,12616],[27280,27520],[37960,38128],[40880,41016]];
+
 // Which side of the road rises into the cliff. Change banks gradually
 // at the head of each valley and keep the outer edge open to the view.
 export function uphill(s){

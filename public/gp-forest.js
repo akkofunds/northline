@@ -6,7 +6,7 @@ import {gp} from './course.js';
 
 // A patch is aligned to the road tangent. Render all visible patches in
 // one draw and keep them out of the clearcoat and shadow-map passes.
-function meadow(){
+export function meadow(wild=false){
  let seed=9362;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const v=[],c=[],normals=[];
@@ -16,6 +16,30 @@ function meadow(){
   for(const color of [root,root,tip]){
    c.push(color.r,color.g,color.b);
    normals.push(0,1,0);
+  }
+ }
+ if(wild){
+  // Loose clusters of buttercups, rosebay and oxeye daisies. Draw petals
+  // in the same opaque pass as the grass so the field needs no alpha sort.
+  for(let i=0;i<17;i++){
+   const x=random()*7.4-3.7,z=random()*1.4-.7;
+   const tint=[0xf9b733,0xf9cf4f,0xfff8e9,0xdf84c6,0x9274ea][i%5];
+   for(let j=0;j<3;j++){
+    const a=x+random()*.43,b=z+random()*.24,h=.31+random()*.31;
+    tip.setHex(0x91a43c);blade(a,b,h,.012,0,0);
+    tip.setHex(tint);
+    const w=.021+random()*.018;
+    for(let k=0;k<5;k++){
+     const angle=k*Math.PI*.4+j;
+     v.push(a,h,b);
+     c.push(.83,.42,.047);normals.push(0,1,0);
+     for(const side of [-.52,.52]){
+      const dx=w*Math.cos(angle+side),dz=w*Math.sin(angle+side);
+      v.push(a+dx,h+.56*dx+.31*dz,b+dz);
+      c.push(tip.r,tip.g,tip.b);normals.push(0,1,0);
+     }
+    }
+   }
   }
  }
  for(let clump=0;clump<106;clump++){
@@ -39,7 +63,7 @@ function meadow(){
  };
  const mesh=new T.InstancedMesh(geo,mat,144);
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
- mesh.name='Kaze verge';mesh.userData.closeDetail=true;
+ mesh.name=wild?'Alpine wildflowers':'Kaze verge';mesh.userData.closeDetail=true;
  mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;
  return mesh;
 }

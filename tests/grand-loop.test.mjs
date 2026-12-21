@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GRAND,ROAD_SAMPLES,frame,wrapS,deltaS,JUNCTIONS,EDGE,LANES,LANE_WIDTH,inTunnel,district} from '../public/track.js';
-import {BORES,CROSSINGS,SECTORS} from '../public/grand-loop.js';
+import {BORES,CROSSINGS,SECTORS,GALLERIES,ICE_SPAN,LAKE_SPAN,RESERVOIR,uphill} from '../public/grand-loop.js';
 import {gridStart} from '../public/course.js';
 import {createLoopTraffic,stepCircuitTraffic,nearbyTraffic} from '../public/circuit-traffic.js';
 import {createRooms} from '../rooms.mjs';
@@ -44,6 +44,25 @@ test('tunnels and bridges are disjoint and all twelve areas resolve along the dr
  }
  assert.equal(SECTORS.length,12);
  for(const area of SECTORS)assert.equal(district(start+area.start+1).name,area.name);
+});
+
+test('both spans fit their crossings and the gallery roof stays on the uphill side',()=>{
+ for(const [s,half] of [[LAKE_SPAN,288],[ICE_SPAN,112]]){
+  assert(CROSSINGS.some(([a,b])=>a<=s-half&&b>=s+half));
+ }
+ assert(LAKE_SPAN>RESERVOIR.from&&LAKE_SPAN<RESERVOIR.to);
+ for(const [a,b] of GALLERIES){
+  assert.equal((b-a)%8,0);
+  assert(![...BORES,...CROSSINGS].some(([x,y])=>a<y&&b>x));
+  const side=Math.sign(uphill(a));
+  for(let s=a;s<=b;s+=8){
+   assert.equal(Math.sign(uphill(s)),side);
+   const p=frame(start+s),q=frame(start+s+8);
+   // No chord between uprights may lean into the driveable corridor.
+   assert(Math.abs(p.k)*8*8/8<.15);
+   assert(Math.abs(q.y-p.y)<.6);
+  }
+ }
 });
 
 test('twenty shoulder starts clear the live lanes and the concrete parapet',()=>{

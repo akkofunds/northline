@@ -1,6 +1,6 @@
 import {bloomSource} from './material-patch.js';
 import * as THREE from 'three';
-import {SECTORS} from './grand-loop.js';
+import {SECTORS,BORES,GALLERIES,inside} from './grand-loop.js';
 import {ROAD,TUNNELS,basis,deckPoint,frame,isCovered} from './track.js';
 
 export const inGallery=(road,metres)=>road===ROAD.downtown&&metres>=245&&metres<=545;
@@ -75,6 +75,32 @@ export function expressway(scene){
    c.font='bold 37px Arial';c.fillText('ALPENPASS    /    '+String(i+1).padStart(2,'0'),169,192);
   }),.25,330);
  }
+ // Reflective advance warnings use a separate cutout instead of a
+ // rectangular board behind the triangle.
+ for(const n of [-1,1]){
+  print('bend'+n,texture(256,228,c=>{
+   c.translate(128,0);c.scale(n,1);
+   c.lineJoin='round';c.lineCap='round';
+   c.lineWidth=21;c.strokeStyle='#d92b1b';c.fillStyle='#fffdf4';
+   c.beginPath();c.moveTo(0,17);c.lineTo(113,213);c.lineTo(-113,213);c.closePath();
+   c.fill();c.stroke();
+   c.lineWidth=22;c.strokeStyle='#151923';c.beginPath();c.moveTo(-12,178);
+   c.lineTo(-12,149);c.quadraticCurveTo(-12,121,17,121);c.lineTo(25,121);c.stroke();
+  }),.33,315,panel,.38);
+ }
+ for(const [a,b] of BORES){
+  print('bore'+a,texture(288,384,c=>{
+   c.fillStyle='#12539e';c.fillRect(0,0,288,384);
+   c.fillStyle='#f8f9f7';c.fillRect(14,14,260,259);
+   c.fillStyle='#131821';c.beginPath();
+   c.arc(144,148,108,Math.PI,2*Math.PI);c.lineTo(252,254);c.lineTo(36,254);c.fill();
+   c.fillStyle='#fbfcff';c.fillRect(60,151,168,103);
+   c.beginPath();c.arc(144,151,84,Math.PI,2*Math.PI);c.fill();
+   c.fillStyle='#131821';c.beginPath();c.arc(144,156,66,Math.PI,2*Math.PI);
+   c.lineTo(210,254);c.lineTo(78,254);c.fill();
+   c.fillStyle='#fff';c.font='bold 65px Arial';c.textAlign='center';c.fillText((b-a)+' m',144,349);
+  }),.32,350);
+ }
  const R=new THREE.Vector3(),U=new THREE.Vector3(),F=new THREE.Vector3(),P=new THREE.Vector3();
  function put(key,s,x,y,w,h,d=1,turn=0,colour=0xffffff){
   const {r,u,f}=basis(s),p=deckPoint(s,x,y);
@@ -98,6 +124,12 @@ export function expressway(scene){
   for(const x of [8.92,10.87])put('metal',s,x,1.45,.095,2.9,.095);
   put(area.name,s-.1,9.9,2.64,3.85,1.23);
  }
+ for(const [a] of BORES){
+  const s=loop.start+a-79;
+  put('metal',s,9.31,1.3,.082,2.7,.082);
+  put('bore'+a,s-.09,9.31,2.43,1.56,2.08);
+ }
+ let lastBend=-500;
  for(let l=0;l<loop.length;l+=4){
   if(isCovered(loop.index,l))continue;
   const s=loop.start+l;
@@ -114,6 +146,15 @@ export function expressway(scene){
   }
   if(l%20===0){
    const f=frame(s);
+   // Give the driver roughly 4 s of advance notice at 145 km/h.
+   if(Math.abs(f.k)>.0042&&l>lastBend+365&&l>165){
+    const warning=l-160;
+    if(inside(warning,BORES)<-24&&inside(warning,GALLERIES)<-10){
+     put('metal',s-160,9.28,1.06,.095,2.18,.095);
+     put('bend'+Math.sign(f.k),s-160.08,9.28,2.44,1.58,1.41);
+     lastBend=l;
+    }
+   }
    if(Math.abs(f.k)>.0028){
     const x=f.k>0?-7.2:8.7;
     put('white',s,x,1.27,.066,1.28,.066);
