@@ -79,11 +79,23 @@ const SPEED_BLUR={
 // sprites and the bounds of a flame volume into opaque occluders. Exclude
 // them in the normal/depth pass only. Cutout leaves would cast boxy shadows.
 class SolidAO extends GTAOPass{
+ // The normal pass never samples lights. Reusing the colour pass shadows
+ // avoids rendering the entire shadow atlas a second time every frame.
+ renderOverride(renderer,...args){
+  const previous=renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate=false;
+  try{super.renderOverride(renderer,...args);}
+  finally{renderer.shadowMap.autoUpdate=previous;}
+ }
+ setSize(w,h){
+  const ratio=this.scaleFactor??1;
+  super.setSize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)));
+ }
  overrideVisibility(){
   const hidden=this._visibilityCache;
   this.scene.traverseVisible(o=>{
    const m=o.material;
-   if(o.isPoints||o.isLine||(o.isMesh&&(m.depthWrite===false||m.alphaTest>0||o.userData.playerEffect))){
+   if(o.name==='Hautes Alpes'||o.name==='Valais'||o.name==='Kaze highlands'||o.name==='sky'||o.isPoints||o.isLine||(o.isMesh&&(m.depthWrite===false||m.alphaTest>0||o.userData.playerEffect))){
     hidden.set(o,true);o.visible=false;
    }
   });
@@ -124,16 +136,39 @@ export class Post {
     'float v = max(texel.r,max(texel.g,texel.b))*smoothstep(1.01,1.18,texel.a); texel.a=1.;');
    high.needsUpdate=true;
    composer.addPass(bloom);this.bloom=bloom;}
-  if(q.ao){const ao=new SolidAO(this.scene,this.camera,w,h);ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.85;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});composer.addPass(ao);this.ao=ao;}
+  if(q.ao){const ao=new SolidAO(this.scene,this.camera,w,h);ao.scaleFactor=q.reflections>=512?.83:.68;ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.79;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});composer.addPass(ao);this.ao=ao;}
   composer.addPass(this.blur);
   const output=new OutputPass();
-  // Restore a little midtone colour after the AgX shoulder compresses bright paint.
-  output.material.fragmentShader=output.material.fragmentShader.replace('gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );',
-   'vec3 mapped=AgXToneMapping(gl_FragColor.rgb); gl_FragColor.rgb=pow(clamp(mix(vec3(dot(mapped,vec3(.2126,.7152,.0722))),mapped,1.13),0.,1.),vec3(1.09));');
+  this.pixel=new THREE.Vector2(1/w,1/h);
+  output.uniforms.pixel={value:this.pixel};
+  output.material.fragmentShader=output.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse;uniform vec2 pixel;');
+  // Reuse the output pass for bounded local contrast and film response.
+  // Work on luminance so the edge of a headlight can't tint adjacent paint.
+  output.material.fragmentShader=output.material.fragmentShader.replace('gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );',`
+   vec3 src=max(vec3(0.),gl_FragColor.rgb);
+   vec3 weights=vec3(.2126,.7152,.0722);
+   float y=dot(src,weights);
+
+   vec3 blur=.25*(texture2D(tDiffuse,vUv+vec2(pixel.x,0.)).rgb
+    +texture2D(tDiffuse,vUv-vec2(pixel.x,0.)).rgb
+    +texture2D(tDiffuse,vUv+vec2(0.,pixel.y)).rgb
+    +texture2D(tDiffuse,vUv-vec2(0.,pixel.y)).rgb);
+   float detail=clamp((y-dot(blur,weights))/(y+.08),-.22,.22);
+   src*=1.+.42*detail;
+   vec3 film=AgXToneMapping(src);
+   float mid=dot(film,weights);
+   float lift=1.-smoothstep(.05,.44,mid);
+   vec3 balance=mix(vec3(1.034,1.01,.966),vec3(.91,.994,1.088),lift);
+   vec3 graded=mix(vec3(mid),film,1.+.24*(1.-smoothstep(.21,.79,mid)));
+   graded=pow(clamp(graded*balance,0.,1.),vec3(1.105));
+   // A gentle toe below mid-grey, neutral whites in the shoulder.
+   graded+=.21*graded*(1.-graded)*(2.*graded-1.);
+   gl_FragColor.rgb=mix(graded,film,smoothstep(.72,.995,mid));
+  `);
   composer.addPass(output);
   this.composer=composer;
  }
- setSize(width,height){if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(width,height);}}
+ setSize(width,height){if(this.composer){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(width,height);this.pixel.set(1/this.composer.readBuffer.width,1/this.composer.readBuffer.height);}}
  speedBlur(speed,yaw=0,dt=.016,strength=0,view=2){
   const b=this.blur;
   b.enabled=this.exposure.update(speed,yaw,dt,strength);

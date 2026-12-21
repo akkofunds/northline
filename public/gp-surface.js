@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GP_EDGE} from './gp-path.js';
-import {noise} from './night-materials.js';
+import {noise,nightUniforms} from './night-materials.js';
 
 // Both materials share a mipmapped, linear noise field with the expressway.
 // The longitudinal UV is negative in the mountain passes. Keep the original
@@ -19,7 +19,14 @@ const pavement=`
  #endif
  float sealer=smoothstep(.6,.72,tar.g+.15*(chips.r-.5));
  float margin=smoothstep(6.6,${GP_EDGE.toFixed(2)},edge);
- float wear=1.+stone-.12*sealer-.12*margin;
+ float wear=.91+stone-.19*sealer-.19*margin;
+ // Rubber follows the actual racing line used for the AO UV set.
+ float band=abs((vAoMapUv.x-.5)*26.);
+ float polish=(1.-smoothstep(.095,.58,abs(band-.92)+.14*(tar.g-.5)));
+ float debris=smoothstep(4.3,7.1,edge)*smoothstep(.65,.86,chips.r);
+ wear*=1.-polish*(.15+.14*streak.g)-.38*debris;
+ float aggregate=smoothstep(.091,.87,chips.r+streak.b*.18);
+ wear*=.84+.27*aggregate;
  vec3 pavement=vec3(.099,.106,.117)*wear;
  // Worn paint, drainage seams and the dappled shade of the canopy.
  float aa=clamp(fwidth(m.x)*.6,.004,.095);
@@ -30,16 +37,26 @@ const pavement=`
  pavement*=1.-seam*.31;
  pavement=mix(pavement,mix(vec3(.77,.8,.79),vec3(.98,.43,.044),line),paint);
  float canopy=smoothstep(.3,.64,tar.a*.62+tar.b*.38+.12*(chips.g-.5));
- pavement*=1.-pass*(.20+.25*margin)*canopy;
+ pavement*=1.-pass*(.31+.31*margin)*canopy;
+ // Skylight under the cantilevered grandstand and pools of light
+ // from the floodlights make the pit straight legible at night.
+ float pit=1.-smoothstep(304.,339.,m.y);
+ pit=max(pit,smoothstep(16011.,16058.,m.y));
+ float awning=smoothstep(2.,9.,m.x+1.35*tar.r);
+ pavement*=1.-pit*awning*.32;
+ float pool=.5+.5*cos(.08056*m.y);
+ float litEdge=(.19+.81*pool*pool)*smoothstep(1.,9.,edge);
+ totalEmissiveRadiance+=pavement*circuitLights*(.16+.74*litEdge)*vec3(.83,.95,1.16);
  diffuseColor.rgb*=pavement;
 `;
 export function trackSurface(rubber){
  const surface=new T.MeshStandardMaterial({map:noise(),aoMap:rubber,vertexColors:true,side:T.DoubleSide,roughness:.82});
  surface.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader
+  shader.uniforms.circuitLights=nightUniforms.lamps;
+  shader.fragmentShader='uniform float circuitLights;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',pavement)
    .replace('#include <roughnessmap_fragment>',`
-    float roughnessFactor=clamp(roughness+.10*(chips.b-.5)-.058*sealer+.06*margin-.046*paint,.63,.93);
+    float roughnessFactor=clamp(roughness+.16*(chips.b-.5)-.097*sealer+.06*margin-.081*paint-.125*polish,.45,.93);
    `);
  };
  return surface;

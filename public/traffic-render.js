@@ -1,3 +1,4 @@
+import {uploadInstances} from './render-budget.js';
 import {contactShadows} from './contact-shadow.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
@@ -264,14 +265,16 @@ export class TrafficRenderer {
    if(entry.wheelCenter){const c=entry.wheelCenter;this.matrix.multiply(this.hub.makeTranslation(c.x,c.y,c.z));if(entry.front)this.matrix.multiply(this.turn.makeRotationY(st.steer));this.matrix.multiply(this.spin.makeRotationX(-st.spin));rx+=c.x;rs-=c.z;ru=c.y;}
    mesh.setMatrixAt(i,this.matrix);road.setXYZW(i,rx,rs,ru,st.road.w);fwd.setXYZ(i,st.fwd.x,st.fwd.y,st.fwd.z);if(plate)plate.setX(i,st.plate);i++;
   }
-  mesh.count=i;mesh.instanceMatrix.needsUpdate=true;road.needsUpdate=true;fwd.needsUpdate=true;if(mesh.instanceColor&&entry.paint)mesh.instanceColor.needsUpdate=true;if(plate)plate.needsUpdate=true;
+  mesh.count=i;uploadInstances(mesh.instanceMatrix,i);uploadInstances(road,i);uploadInstances(fwd,i);
+  if(entry.paint)uploadInstances(mesh.instanceColor,i);
+  uploadInstances(plate,i);
  }
  // Lamps: one instance per vehicle with its state (braking, indicator side
  // and when it came on; headlights always on).
  writeLamps(mesh,list){
   const state=mesh.geometry.attributes.aLampState;let i=mesh.count;
   for(const st of list){if(i>=this.capacity)break;mesh.setMatrixAt(i,st.matrix);state.setXYZW(i,st.t.braking?1:0,st.signal,st.signalStart,1);i++;}
-  mesh.count=i;mesh.instanceMatrix.needsUpdate=true;state.needsUpdate=true;
+  mesh.count=i;uploadInstances(mesh.instanceMatrix,i);uploadInstances(state,i);
  }
  // Glows on the lit lamps: headlights at night, tail lamps at night and brake
  // lamps always, indicators while they flash, the M4's light guides.
@@ -321,7 +324,7 @@ export class TrafficRenderer {
    if(!t.parked)this.lampsFor(st,this.models[kind].lamps);
    if(!visible)continue;
    st.plate=this.plates.slotFor(t);
-   if(this.low)this.shadows.add(kind,B,st.yaw,P);
+   if(this.low||d<165*165)this.shadows.add(kind,B,st.yaw,P);
    const level=d<near*near?0:d<mid*mid?1:d<far*far?2:3;
    // Even on Low, keep other players' textured paint and plates close up.
    const full=this.low&&t.player&&d<45*45;
@@ -343,6 +346,6 @@ export class TrafficRenderer {
   lampUniforms.lampClock.value=this.clock;lampUniforms.lampNight.value=this.night;lampUniforms.lampFog.value=fogDensity;
   // Empty instanced meshes are skipped entirely instead of issuing empty draws.
   for(const mesh of this.meshes)mesh.visible=mesh.count>0;for(const mesh of this.lampMeshes)mesh.visible=mesh.count>0;
-  for(const mesh of this.lightEffects){const g=mesh.geometry;for(const a of mesh.userData.buffers)a.needsUpdate=true;const strength=this.lamps*(mesh===this.pools?this.poolLevel:1);mesh.visible=g.instanceCount>0&&strength>.005;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=strength;}
+  for(const mesh of this.lightEffects){const g=mesh.geometry;for(const a of mesh.userData.buffers)uploadInstances(a,g.instanceCount);const strength=this.lamps*(mesh===this.pools?this.poolLevel:1);mesh.visible=g.instanceCount>0&&strength>.005;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=strength;}
  }
 }

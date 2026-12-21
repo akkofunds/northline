@@ -119,12 +119,24 @@ void main(){
   vec4 cloud=texture2D(clouds,uv+wind);
   vec4 detail=texture2D(clouds,uv.yx*3.37+wind.yx*2.34);
   float depth=cloud.r+.33*(detail.r-.5)+.065*(cloud.a-.5);
-  float opacity=smoothstep(.523,.609,depth)*smoothstep(.018,.16,h);
+  // Backlit high wisps above a thicker cloud deck. Shade the bank
+  // from a second sample towards the sun so it keeps depth at dusk.
+  vec4 dome=texture2D(clouds,uv*.87+wind+.016*sunDir.xz);
+  float curl=detail.a;
+  float cirrus=smoothstep(.52,.8,texture2D(clouds,uv*vec2(.79,3.6)-wind*.62).r+.06*(curl-.5));
+  float opacity=smoothstep(.488,.624,depth+.063*(curl-.5))*smoothstep(.018,.14,h);
+  float occlusion=smoothstep(.49,.77,texture2D(clouds,uv+wind+.018*sunDir.xz).r);
+  col=mix(col,cloudLit,.16*cirrus*smoothstep(.04,.55,h));
   float relief=dot((cloud.gb-.5)+.25*(detail.bg-.5),sunDir.xz);
   float rim=1.-smoothstep(.54,.71,depth);
-  float light=clamp(.27+.57*rim+1.05*relief+.36*(cloud.a-.5),0.,1.);
+  float light=clamp(.47+.58*rim+.86*relief+.27*(cloud.a-.5)-.52*occlusion+.22*(dome.r-.5),0.,1.);
   vec3 bank=mix(cloudColor,cloudLit,mix(.80*exp(-h*4.),light,sunLit));
-  bank*=1.+sunLit*(.28+1.6*rim*pow(max(0.,cs),6.));
+  bank*=1.+sunLit*(.21+1.84*rim*pow(max(0.,cs),6.));
+  bank*=mix(vec3(1.),vec3(.69,.78,.9),occlusion*(1.-rim)*sunLit);
+  // Forward scattering and the warm lower rim of clouds near sunset.
+  float glare=pow(max(cs,0.),12.);
+  bank+=sunColor*sunGlow*rim*(.24+glare)*(.18+.82*(1.-sunLit));
+  col+=sunColor*sunGlow*.75*glare*(1.-.74*opacity);
   bank+=sunColor*(.23+rim)*sunGlow*pow(max(0.,cs),19.);
   col=mix(col*mix(vec3(1.),vec3(.61,.81,1.05),sunLit*smoothstep(.015,.29,h)),bank,opacity*.94);
  }
@@ -180,7 +192,7 @@ export function lighting(scene,renderer,light){
   const id=!enable?'':sun<-6?'shanghai_bund':sun<10?'venice_sunset':'kloppenheim_06_puresky';
   if(requested===id)return pending;
   requested=id;hdr?.dispose();hdr=null;environment();
-  if(!id)return pending=null;
+  if(!id){lastSky=-1e9;return pending=null;}
   level=sun<-6?.11:sun<10?.48:.54;
   return pending=new RGBELoader().loadAsync('./assets/'+id+'.hdr').then(texture=>{
    try{
@@ -190,7 +202,7 @@ export function lighting(scene,renderer,light){
  }
  function bakeEnvironment(){const old=envTarget;envTarget=pmrem.fromScene(envScene,0,.1,1000);environment();old?.dispose();}
 
- let mode='live',baked=null,lastBake=-1e9,lastSky=-1e9;const key={},sunV=[0,0,0],moonV=[0,0,0];
+ let mode='live',baked=null,lastSky=-1e9;const key={},sunV=[0,0,0],moonV=[0,0,0];
  // What the rest of the game reads: light levels (day, sun, lamps, stars,
  // twilight), window shares, the light's direction, the Central Time clock.
  const state={mode,levels:lightLevels(-90),windows:{office:.3,home:.5},lightDir:new THREE.Vector3(0,1,0),sun:{elevation:-90,azimuth:0},moon:{elevation:30,azimuth:0},clock:null,hour:22};
@@ -209,7 +221,7 @@ export function lighting(scene,renderer,light){
   // One directional light: the sun while it is up; then the moon, or the
   // glow of the city sky from overhead when the moon is down.
   const illumination=s.moon.illumination??.5;
-  if(s.sun.elevation>-1.5){light.color.copy(k.sun);light.intensity=k.sunLight;state.lightDir.set(...sunV);}
+  if(s.sun.elevation>-1.5){light.color.copy(k.sun);light.intensity=k.sunLight*(1+.29*L.day);state.lightDir.set(...sunV);}
   else{
    const night=1-L.day,moonLight=moonUp*(.18+.34*illumination);
    if(moonUp>.05&&s.moon.elevation>4){light.color.set('#9fb4ff');light.intensity=Math.max(moonLight,.16)*night;state.lightDir.set(...moonV);}
@@ -218,13 +230,14 @@ export function lighting(scene,renderer,light){
   // Keep the light high enough that shadows stay inside the shadow camera.
   if(state.lightDir.y<.08){state.lightDir.y=.08;state.lightDir.normalize();}
   light.userData.dir=state.lightDir.clone();light.userData.base=light.intensity;
-  if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi;}
+  if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi*(1-.13*L.day);}
   if(scene.fog){scene.fog.color.copy(k.fog);scene.userData.fogDensity=k.fogDensity;scene.fog.density=k.fogDensity*(scene.userData.fogScale||1);}
   renderer.toneMappingExposure=k.exposure;state.env=k.env;environment();if(physical)reflections();
   scene.userData.atmosphere={mode,sunDir:uniforms.sunDir.value.clone(),moonDir:uniforms.moonDir.value.clone(),horizon:k.horizon.clone(),glow:k.glow.clone(),windows:L.lamps,levels:L};
-  // Bake the reflections again once the sky has moved on (or a minute has gone).
+  // Rebuild the fallback only after a visible sky change. The selected
+  // HDR image already supplies the reflections on physical presets.
   const sig=[mode,Math.round(s.sun.elevation/.4),Math.round(s.sun.azimuth/1.5),Math.round(s.moon.elevation/1.5)].join();
-  if(sig!==baked||now-lastBake>60000){baked=sig;lastBake=now;bakeEnvironment();}
+  if(!hdr&&sig!==baked){baked=sig;bakeEnvironment();}
  }
  return {
   state,reflections,

@@ -1,3 +1,4 @@
+import {drawRidge} from './render-budget.js';
 import * as T from 'three';
 import {GRAND,frame} from './track.js';
 import {uphill,inside,BORES,CROSSINGS,RAILWAYS,RESERVOIR,VILLAGES} from './grand-loop.js';
@@ -297,7 +298,20 @@ export function rangeBackdrop(root,material){
  };
  const mesh=tile(root,mat,positions,index,'Hautes Alpes');
  mesh.receiveShadow=false;mesh.frustumCulled=false;mesh.renderOrder=50;
- return camera=>mesh.position.copy(camera.position);
+ // Each azimuth occupies a contiguous block of indices. Repeat just
+ // the index stream so a view across north is still one draw. Compute
+ // normals before repeating it to preserve the original vertex weights.
+ mesh.layers.disable(1); // outside the 260 m paint probe
+ const geometry=mesh.geometry,indices=geometry.index.array;
+ const wrapped=new Uint32Array(indices.length*2);
+ wrapped.set(indices);wrapped.set(indices,indices.length);
+ geometry.setIndex(new T.BufferAttribute(wrapped,1));
+ const direction=new T.Vector3(),stride=6*rows;
+ return camera=>{
+  mesh.position.copy(camera.position);
+  direction.set(0,0,-1).applyQuaternion(camera.quaternion);
+  drawRidge(geometry,camera,direction,count,stride);
+ };
 }
 
 // Faceted rock outcrops break up the continuous cut slopes. Bake their

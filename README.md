@@ -151,6 +151,14 @@ The **chase camera** sits low behind the car. It follows the direction of travel
 
 ## Graphics
 
+| [Kaze GP](docs/kaze-skyline.jpg) | [Pit straight at dusk](docs/kaze-pits.jpg) |
+| --- | --- |
+| ![Kaze highlands](docs/kaze-skyline.jpg) | ![Kaze grandstand](docs/kaze-pits.jpg) |
+
+In the [garage](docs/showroom-light.jpg), High through MAX reflect the current car and overhead fixtures in the concrete floor. On the road, all presets draw soft shadows under the tires and light on the pavement behind the car. High through MAX add local contrast and color grading in the existing output pass.
+
+On [Alpenpass](docs/alpine-sunset.jpg), the camera selects the visible arc of the distant peaks. The wrap across north uses one draw call. Kaze keeps nearby trees all around the camera and limits distant trees to the viewing direction. Both maps upload only the active portion of each pooled traffic buffer.
+
 Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off with reduced motion), saves on this device and adapts to speed, turn rate and frame time. Set it to zero to skip the effect. It softens motion at 20–30 FPS. The effect uses the current frame and adds no interpolated frames.
 
 | Preset | What it adds |

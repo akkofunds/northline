@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {uploadInstances} from './render-budget.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {assetURL} from './load-screen.js';
 import {gpTurns,forestPass,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
@@ -174,7 +175,8 @@ export async function forest(root,landscape){
    }
   }
  }
- let cx=Infinity,cz=Infinity,low;
+ let cx=Infinity,cz=Infinity,low,aspect=0,angle=0;
+ const view=new T.Vector3(),lastView=new T.Vector3();
  function add(tree,kind){
   for(const {mesh,leaf} of meshes.get(kind)){
    if(mesh.count===mesh.instanceMatrix.count)continue;
@@ -185,8 +187,15 @@ export async function forest(root,landscape){
  }
  return (camera,lightweight)=>{
   const {x,z}=camera.position;
-  if(low===lightweight&&(cx-x)**2+(cz-z)**2<100)return;
-  cx=x;cz=z;low=lightweight;
+  view.set(0,0,-1).applyQuaternion(camera.quaternion);
+  if(low===lightweight&&aspect===camera.aspect&&Math.abs(angle-camera.fov)<3&&
+     (cx-x)**2+(cz-z)**2<100&&view.dot(lastView)>.993)return;
+  cx=x;cz=z;low=lightweight;aspect=camera.aspect;angle=camera.fov;lastView.copy(view);
+  // Include trees just outside the lens for camera rotation between
+  // cell updates. Keep a full ring nearby for shadows and paint reflections.
+  const half=Math.atan(Math.tan(angle*Math.PI/360)*Math.hypot(1,aspect));
+  const pitch=Math.acos(Math.min(1,Math.hypot(view.x,view.z)));
+  const threshold=Math.cos(Math.min(Math.PI,half+pitch+.43))*Math.hypot(view.x,view.z);
   if(!landscape&&!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
   const close=low?73:145,far=low?230:430,bush=low?65:124;
@@ -197,6 +206,7 @@ export async function forest(root,landscape){
     if(!cell)continue;
     for(const t of cell){
      const d=(t.x-x)**2+(t.z-z)**2;
+     if(d>108*108&&(t.x-x)*view.x+(t.z-z)*view.z<Math.sqrt(d)*threshold)continue;
      if(t.kind==='verge'){
       if(!low&&d<86*86)add(t,t.kind);
      }else if(t.kind==='bush'){
@@ -206,8 +216,8 @@ export async function forest(root,landscape){
    }
   }
   for(const list of meshes.values())for(const {mesh} of list){
-   mesh.instanceMatrix.needsUpdate=true;
-   if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+   uploadInstances(mesh.instanceMatrix,mesh.count);
+   uploadInstances(mesh.instanceColor,mesh.count);
   }
  };
 }

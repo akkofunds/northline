@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {highlands,spectators} from './kaze-scenery.js';
+import {bloomSource} from './material-patch.js';
 import {forest} from './gp-forest.js';
 import {gp} from './course.js';
 import {rockCut,trackSurface} from './gp-surface.js';
@@ -17,7 +19,10 @@ export async function buildGP(scene){
  const root=new T.Group();root.name='Kaze Grand Prix';scene.add(root);
  const cube=new T.BoxGeometry();
  const woodland=await forest(root);
+ highlands(root);const fans=spectators(root,gp);
  const plain=new T.MeshLambertMaterial(),glow=new T.MeshBasicMaterial();
+ const glazing=new T.MeshStandardMaterial({metalness:.61,roughness:.18,envMapIntensity:1.2});
+ const led=new T.MeshBasicMaterial({color:0xffffff});bloomSource(led);
  const batches=new Map(),groups=[],M=new T.Matrix4();
  // Spatial batches keep the far end of the lap off the GPU on low presets.
  function instance(mat,geo,x,y,z,l,h,w,angle,color){
@@ -244,7 +249,8 @@ export async function buildGP(scene){
    bar(p,n*18.2,12,7,.8,7.5,red);
   }
   bar(p,0,7.12,4.2,.7,33,0x435365);
-  bar(p,0,9.1,3.5,3.3,33,0x284866);
+  bar(p,0,9.1,3.5,3.3,33,0x57728c,glazing);
+  bar(p,0,7.34,3.64,.075,32,0xffe6cc,led);
   bar(p,0,10.92,4.66,.42,33,ice);
   for(let j=-7;j<=7;j++)bar(p,j*2,9.1,3.74,3.3,.14,steel);
   face(gp.section(s-2.18),0,8.45,12,2.2,sign('NORTHLINE',s===4850?'#b52514':'#112238'));
@@ -282,22 +288,33 @@ export async function buildGP(scene){
   bar(p,-22,5.35,10,10.7,12,0xcad0d8);
   bar(p,-15.93,2.22,8.9,4.4,.22,0x293444);
   bar(p,-15.8,4.97,10,.8,.52,i%4?blue:red);
-  bar(p,-15.92,7.4,9.65,3.3,.22,0x26425a);
+  bar(p,-15.92,7.4,9.65,3.3,.22,0x40596c,glazing);
+  for(const y of [.28,2.18,4.24])bar(p,-15.76,y,8.93,.14,.14,steel);
+  for(let j=0;j<13;j++)bar(p,-15.73,2.36+.13*j,8.91,.05,.11,0x596170);
+  bar(p,-15.51,4.47,9.26,.11,.16,0xffe9c8,led);
+  bar(p,-15.41,5.39,10,.25,1.52,black);
+  bar(p,-15.36,9.39,10,.22,1.48,steel);
+  bar(p,-16.7,11.86,10,.11,.13,steel);
+  for(let k=-2;k<=2;k++)bar(gp.section(i*10+2*k),-16.7,11.52,.088,.86,.08,steel);
+  for(const y of [6.16,8.63])bar(p,-15.75,y,9.86,.085,.11,steel);
   bar(p,-20,10.82,10,.68,15,0xe2e6e8);
   for(let n=0;n<4;n++)bar(gp.section(i*10+n*2.5-3.75),-15.75,7.4,.12,3.33,.2,steel);
   if(i%5===1)face(p,-15.36,7.5,13,2.1,sign('KAZE  MOTORSPORT'),0);
   bar(p,27,8.1,.3,16.2,.3,steel);
   bar(p,23.4,15.2,10,.39,18.7,ice);
   bar(p,14.12,15,10,.9,.33,i%4?blue:red);
+  bar(p,14.23,14.53,9.94,.065,.26,0xffefe6,led);
+  bar(p,17.2,14.41,10,.18,.18,steel);
+  bar(p,23.4,14.89,.26,.57,18.6,0x374254);
+  bar(p,28.14,10.2,10,7,.19,0x263444);
+  bar(p,16.08,1.8,10,.14,.08,steel);
+  for(const side of [17.2,23,26.4])bar(p,side,14.68,8.51,.12,.35,0xfff2df,led);
+  if(i%3===0)bar(p,27.9,11.73,8.6,2.14,.42,i%2?blue:red);
   for(let j=0;j<11;j++){
    const y=j*.78+.95;
    bar(p,16.5+j*1.03,y/2,10,y,1.07,0x9399a1);
    bar(p,16.5+j*1.03,y+.25,10,.49,1,j%4===0?ice:blue);
-   for(let k=0;k<11;k++)if(random()>.33){
-    const q=gp.section(i*10+k*.89-4.45);
-    bar(q,16.4+j*1.03,y+.72,.56,.74,.44,[red,black,ice,0xefa338,0x335fb9][Math.floor(random()*5)]);
-    bar(q,16.39+j*1.03,y+1.24,.29,.31,.29,random()>.6?0x573b2d:0xc98765);
-   }
+
   }
  }
  // Broad direction bands on the outside of slower corners.
@@ -335,17 +352,33 @@ export async function buildGP(scene){
  // A wheel beyond the first turn provides a sight line from the pit exit.
  const wheel=new T.Group();wheel.position.set(966,59,32);wheel.rotation.y=-1.14;root.add(wheel);
  const disc=new T.Group();wheel.add(disc);
+ const rim=new T.MeshBasicMaterial({color:ice});bloomSource(rim);
  for(const radius of [47,50]){
-  const ring=new T.Mesh(new T.TorusGeometry(radius,.54,5,80),new T.MeshBasicMaterial({color:ice}));disc.add(ring);
+  const ring=new T.Mesh(new T.TorusGeometry(radius,.54,5,96),rim);disc.add(ring);
  }
+ // Two draws for the cabins and spokes, with upright gondolas as the
+ // rim rotates. No per-frame allocation or new draw per passenger car.
+ const arms=new T.InstancedMesh(cube,plain,24),cabins=new T.InstancedMesh(cube,glazing,24);
+ cabins.instanceMatrix.setUsage(T.DynamicDrawUsage);
  for(let i=0;i<24;i++){
   const t=i*Math.PI/12;
-  const arm=new T.Mesh(cube,plain);arm.scale.set(.27,49,.32);arm.rotation.z=t;arm.position.set(-24.5*Math.sin(t),24.5*Math.cos(t),0);disc.add(arm);
-  const car=new T.Mesh(cube,new T.MeshLambertMaterial({color:i%2?red:blue}));
-  car.scale.set(4,3.5,4);car.position.set(-49*Math.sin(t),49*Math.cos(t),0);disc.add(car);
+  arms.setMatrixAt(i,M.makeRotationZ(t).scale(new T.Vector3(.32,49,.38)).setPosition(-24.5*Math.sin(t),24.5*Math.cos(t),0));
+  cabins.setColorAt(i,tint.set(i%2?red:blue));
  }
+ disc.add(arms);wheel.add(cabins);
  for(const n of [-1,1]){
   const leg=new T.Mesh(cube,plain);leg.scale.set(2,67,2);leg.position.set(n*13,-29,-3);leg.rotation.z=n*.42;wheel.add(leg);
+ }
+ function rotateWheel(time,camera,night){
+  wheel.visible=wheel.position.distanceToSquared(camera.position)<1850**2;
+  if(!wheel.visible)return;
+  disc.rotation.z=time*.044;
+  rim.color.setScalar(1+night*2.7);
+  for(let i=0;i<24;i++){
+   const t=disc.rotation.z+i*Math.PI/12;
+   cabins.setMatrixAt(i,M.makeScale(4,3.8,4).setPosition(-49*Math.sin(t),49*Math.cos(t)-1.54,0));
+  }
+  cabins.instanceMatrix.needsUpdate=true;
  }
  for(const {mat,geo,items} of batches.values()){
   const mesh=new T.InstancedMesh(geo,mat,items.length);
@@ -363,7 +396,8 @@ export async function buildGP(scene){
   }
   asphalt.envMapIntensity=q.physical?.22:.72;
   asphalt.roughness=.84-q.wet*.086;},update(time,night,elapsed,camera){
-  woodland(camera,low);
+  woodland(camera,low);fans(night);rotateWheel(time,camera,night);
+  led.color.setScalar(1.51+night*3.3);glow.color.setScalar(1+night*1.75);
   for(const mesh of groups){
    const b=mesh.isInstancedMesh?mesh.boundingSphere:mesh.geometry.boundingSphere;
    mesh.visible=camera.position.distanceToSquared(b.center)<(range+b.radius)**2;

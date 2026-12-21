@@ -113,8 +113,8 @@ body.map-open #hud :is(#notice,footer,#slip-indicator,#race-hud){display:none}
 @media(max-height:520px){#dash #map-panel.expanded{height:94vh}}
 #dash #map-panel.expanded #map-name,#dash.map-open .speedo{display:none}
 #dash .speedo{right:var(--edge);font-size:var(--face)}
-#tach{position:absolute;inset:0;filter:drop-shadow(0px 1px 2px #0006);width:100%;height:100%}
-#needle{transform-origin:100px 100px;filter:drop-shadow(0px 0px 4px #fff9);transition:transform 60ms linear}
+#tach{position:absolute;inset:0;width:100%;height:100%}
+#needle{transform-origin:100px 100px;stroke:#101926aa;stroke-width:1.7;paint-order:stroke fill}
 #tach.limit #needle{fill:#ff1863}
 #dash .speed-read,#dash .prnd,#dash .tank{position:absolute;border:0;padding:0;margin:0}
 #dash .prnd{display:grid;place-items:center;top:39%;left:39%;width:22%;height:22%;border-radius:50%;border:2px solid #fff6;background:#18203532;font-size:inherit}

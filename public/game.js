@@ -1,3 +1,4 @@
+import {chassisLight} from './contact-shadow.js';
 import {RoadReflections} from './road-reflections.js';
 import {physicalPaint,finishCoat} from './paint.js';
 import {instruments} from './instruments.js';
@@ -166,15 +167,7 @@ function area(){
 // and rolling about its centre of mass on the suspension; the wheels stay
 // with the player, on the road.
 const player=new THREE.Group();player.matrixAutoUpdate=false;scene.add(player);
-// A soft contact patch keeps the tyres grounded even with shadow maps off.
-{
- const c=document.createElement('canvas');c.width=c.height=128;
- const g=c.getContext('2d'),shade=g.createRadialGradient(64,64,20,64,64,64);
- shade.addColorStop(0,'#000d');shade.addColorStop(.62,'#0009');shade.addColorStop(1,'#0000');
- g.fillStyle=shade;g.fillRect(0,0,128,128);
- const patch=new THREE.Mesh(new THREE.PlaneGeometry(3.6,7.3),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
- patch.userData.playerEffect=true;patch.rotation.x=-Math.PI/2;patch.position.y=.045;player.add(patch);
-}
+const footprint=chassisLight(player);
 const body=new THREE.Group();body.name='car body';player.add(body);
 const afterfire=new Afterfire(),plume=exhaust(body,true);
 const PIVOT=new THREE.Vector3(0,.55,0),pivot=new THREE.Vector3();
@@ -188,7 +181,8 @@ scene.traverse(o=>{if(o.isLight)o.layers.enable(1);});
 // and the P1 when first driven or when another driver turns up in one.
 function makeRide(id,view){
  const parts=new THREE.Group(),hubs=new THREE.Group();parts.name=CARS[id].short+' body';hubs.name=CARS[id].short+' wheels';parts.visible=hubs.visible=false;body.add(parts);player.add(hubs);
- return {id,parts,hubs,...view,wheels:null,cabin:null,lamps:null,paints:[],plates:[],applyGarage:null,garage:loadGarage(undefined,id),ready:false};
+ const label=id==='aventador'?'Aventador SVJ':CARS[id].make+' '+CARS[id].model;
+ return {id,parts,hubs,label,...view,wheels:null,cabin:null,lamps:null,paints:[],plates:[],applyGarage:null,garage:loadGarage(undefined,id),ready:false};
 }
 const rides={
  bmw:makeRide('bmw',{eye:[-.355,1.045,.16],bonnet:[0,1.13,-.95],headlamps:[.72,.72,-2.1],cabinBox:CABIN_BOX}),
@@ -375,6 +369,10 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
    screen.progress(94,'Rendering the first view','Uploading textures');await screen.paint();
    for(let i=0;i<2;i++){
     update(.001,performance.now()/1000);
+    // Hidden effects otherwise compile on the first shift or slide.
+    // This local flash never enters the physics or multiplayer state.
+    if(i===0)plume.update(ride.id,255,.016,null,false,quality.lean);
+    smoke.warm(i===0);
     post.render(.016,blurStrength>0);await screen.paint();
    }
    last=performance.now();accumulator=0;$('start').disabled=false;screen.finish();
@@ -986,10 +984,12 @@ function update(dt,time){
  world?.cull(camera,Math.min(quality.worldRange,quality.lean?1250:2700));
  if(started)sky.update(time,camera);
  const lamps=started?daylight():1;
+ footprint(car.spec,lamps,braking,started&&car.reverse,plume.active?plume.intensity:0);
  if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time,car.s);courseScene?.update(time,lamps,lap?.elapsed,camera);nightUniforms.time.value=time;
  for(const l of headlights)l.intensity=started&&quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  audio.cockpit=cam===0;if(frameCount%6===0)audio.room=courseScene?acoustics(ridgeTunnel(curveS)?'tunnel':'open',false):acoustics(section(car.s),isCovered(roadIndex(car.s),localS(car.s)));audioFrame.active=started&&!paused;audioFrame.dt=dt;audio.update(car,audioFrame);
+ instruments(ride.id,ride.label,car.spec.redline,indicatedRpm(car),dt);
  if(frameCount%3===0)hud();
  if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('notice').textContent='';}
  if(started&&routeMap&&frameCount%2===0){
@@ -1032,7 +1032,6 @@ function hud(){
  const gear=!started||paused?'P':car.reverse?'R':Math.abs(car.u)<.5?'N':'D',mph=Math.round(Math.hypot(car.u,car.v)*2.23694);
  hudText('performance',Math.round(fps)+' FPS');
  hudText('speed',mph);if(dash.dataset.gear!==gear)dash.dataset.gear=gear;hudText('gear',gear==='D'?car.gear:gear);
- instruments(ride.id,ride.id==='aventador'?'Aventador SVJ':CARS[ride.id].make+' '+CARS[ride.id].model,car.spec.redline,indicatedRpm(car));
  hudText('score',Math.floor(score).toLocaleString());hudText('distance',(travelled/MILE).toFixed(2));hudText('combo',combo>1?`${combo.toFixed(1)}×`:'');hudText('camera-label',cam===0?CARS[ride.id].cockpit:cam===1?'BONNET CAMERA':'CHASE CAMERA');
  // The dash clock tells the time in the scene: Chicago's clock when the sky is
  // live, the fixed sky's own hour for Day, Sunset and Night.
@@ -1046,6 +1045,7 @@ function frameLoop(now){
  const raw=Math.max(.001,(now-last)/1000),dt=Math.min(raw,.08);
  last=now;fps=THREE.MathUtils.damp(fps,1/raw,2,dt);
  update(dt,now/1000);
+ if(!started&&studio&&modelReady&&!loading)studio.reflect(camera,dt,quality.physical);
  if(started&&(!paused||roadReflections.dirty))roadReflections.render(renderer,scene,carPos,ride);
  post.render(dt);
  if(frameCount%30===0){
