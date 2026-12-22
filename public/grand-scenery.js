@@ -1,22 +1,24 @@
 import * as T from 'three';
+import {mountainSurface,setElevation,heightGLSL} from './mountain.js';
 import {crossings} from './alpine-crossings.js';
 import {railway} from './alpine-rail.js';
 import {woodlands} from './alpine-forest.js';
 import {GRAND,deckPoint} from './track.js';
 import {LOWER_LAKE,RESERVOIR} from './grand-loop.js';
-import {surface,massif,slopes,rangeBackdrop,outcrops} from './alpine-terrain.js';
+import {surface,massif,slopes,outcrops} from './alpine-terrain.js';
 import {noise} from './night-materials.js';
 import {landmarks} from './grand-landmarks.js';
 
 const start=GRAND.start;
-function water(root){
+function water(root,land){
  const mat=new T.MeshStandardMaterial({color:0x087c84,roughness:.29,metalness:.12,side:T.DoubleSide});
  const clock={value:0};
  mat.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,land);
   shader.uniforms.ripples={value:noise()};shader.uniforms.elapsed=clock;
   shader.vertexShader='varying vec3 vSea;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\nvSea=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='varying vec3 vSea; uniform sampler2D ripples; uniform float elapsed;\n'+shader.fragmentShader
+  shader.fragmentShader=heightGLSL+'varying vec3 vSea; uniform sampler2D ripples; uniform float elapsed;\n'+shader.fragmentShader
    .replace('#include <normal_fragment_maps>',`
     vec2 p=vSea.xz*.026;
     vec2 wave=texture2D(ripples,p*vec2(.6,2.1)+.01*elapsed).rg
@@ -32,8 +34,21 @@ function water(root){
     vec3 body=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
     vec3 depth=body*mix(vec3(.3,.58,.83),vec3(.85,1.41,1.5),basin);
     vec3 sheen=reflectedLight.indirectSpecular+reflectedLight.directSpecular;
-    outgoingLight=depth*(.96-glint*.54)+min(sheen,vec3(.85))*vec3(.28,.5,.61)
-     +glint*body.g*vec3(.13,.51,.87)*(.7+chop.x);
+    // Estimate the reflected skyline on the same terrain as the road.
+    // The mip level grows with distance and ripples break up the reflection.
+    vec3 direction=reflect(normalize(vSea-cameraPosition),
+      normalize(vec3(wave.x*.064,1.,wave.y*.064)));
+    float land=0.;
+    for(int j=0;j<8;j++){
+     float reach=53.*exp2(float(j));
+     vec3 ray=vSea+direction*reach;
+     float height=(groundY(ray.xz,float(j)*.63)-ray.y)/reach;
+     land=max(land,smoothstep(-.028,.042,height)*(1.-float(j)*.076));
+    }
+    float ripple=pow(1.-min(1.,abs(chop.x+wave.x*.4)),5.);
+    vec3 mirror=mix(vec3(.85,1.21,1.68),vec3(.043,.16,.24),land);
+    outgoingLight=depth*(.84-glint*.63)+min(sheen,vec3(.9))*vec3(.29,.53,.68)*(1.-.78*land)
+     +glint*body.g*mirror*(1.37+.49*chop.x+.42*ripple);
     #include <opaque_fragment>
    `);
  };
@@ -56,25 +71,22 @@ function water(root){
 
 export async function grandScenery(scene){
  const root=new T.Group();root.name='Alpenpass';scene.add(root);
- const material=await surface();
- const terrain=massif(root,material),backdrop=rangeBackdrop(root,material);
- const banks=slopes(root,material),clock=water(root);
+ const [material,stone]=await Promise.all([surface(),mountainSurface()]);
+ const terrain=massif(root,stone);
+ const banks=slopes(root,material),clock=water(root,stone.userData.land);
  outcrops(root,material,banks);
  const structures=landmarks(root),rail=railway(root),bridges=crossings(root);
- const {chunks:range,survey}=await terrain,woods=await woodlands(root,range);
+ const {chunks:range,survey,terrainRange}=await terrain,woods=await woodlands(root,range);
+ setElevation(stone.userData.land,survey);
  let lean=false;
  return {
   survey,
   quality(q){lean=q.lean;},
   update(camera,lamps,time,s=start){
-   clock.value=time;backdrop(camera);
+   clock.value=time;terrainRange(camera,lean);
    for(const mesh of banks){
     const b=mesh.geometry.boundingSphere;
     mesh.visible=camera.position.distanceToSquared(b.center)<((lean?1120:2300)+b.radius)**2;
-   }
-   for(const mesh of range){
-    const b=mesh.geometry.boundingSphere;
-    mesh.visible=camera.position.distanceToSquared(b.center)<((lean?5600:7900)+b.radius)**2;
    }
    structures(camera,lamps,lean,time);woods(camera,lean,s);rail(camera,time);bridges(camera,lamps,lean);
   }

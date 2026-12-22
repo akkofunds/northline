@@ -3,8 +3,8 @@ import {highlands,spectators} from './kaze-scenery.js';
 import {bloomSource} from './material-patch.js';
 import {forest} from './gp-forest.js';
 import {gp} from './course.js';
-import {rockCut,trackSurface} from './gp-surface.js';
-import {forestPass,passDepth,gpTurns,gpBox,GP_EDGE,GP_WALL,TUNNEL_IN,TUNNEL_OUT,ridgeTunnel} from './gp-path.js';
+import {rockCut,trackSurface,tunnelLining} from './gp-surface.js';
+import {forestPass,passBank,gpTurns,gpBox,GP_EDGE,GP_WALL,TUNNEL_IN,TUNNEL_OUT,ridgeTunnel} from './gp-path.js';
 
 const ice=0xf4f7f9,red=0xeb3829,blue=0x1254ad,steel=0x687382,black=0x161d29;
 function canvasMap(w,h,draw){
@@ -18,8 +18,8 @@ export async function buildGP(scene){
  const random=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;};
  const root=new T.Group();root.name='Kaze Grand Prix';scene.add(root);
  const cube=new T.BoxGeometry();
- const woodland=await forest(root);
- highlands(root);const fans=spectators(root,gp);
+ const [woodland]=await Promise.all([forest(root),highlands(root)]);
+ const fans=spectators(root,gp);
  const plain=new T.MeshLambertMaterial(),glow=new T.MeshBasicMaterial();
  const glazing=new T.MeshStandardMaterial({metalness:.61,roughness:.18,envMapIntensity:1.2});
  const led=new T.MeshBasicMaterial({color:0xffffff});bloomSource(led);
@@ -69,7 +69,7 @@ export async function buildGP(scene){
   }
  });
  rubber.channel=1;rubber.colorSpace=T.NoColorSpace;
- const asphalt=trackSurface(rubber),rock=rockCut();
+ const asphalt=trackSurface(rubber),rock=rockCut(),lining=tunnelLining();
  const grassMap=canvasMap(256,256,c=>{
   c.fillStyle='#c3c8a0';c.fillRect(0,0,256,256);
   c.fillStyle='#bac398';c.fillRect(0,0,256,128);
@@ -106,12 +106,8 @@ export async function buildGP(scene){
  const count=Math.ceil(gp.length/3),step=gp.length/count;
  const section=i=>gp.section(i*step);
  function bankProfile(d,p,n){
-  const fade=T.MathUtils.smoothstep(passDepth(d),3,32);
-  const height=fade*(.55+Math.max(0,n*Math.sin(.013*d)+.36*Math.cos(.035*d))*10);
-  const shoulder=21.6+Math.sin(d*.28),crest=25+1.4*Math.sin(d*.076);
-  const slope=r=>-3.5*(r-20)/23*(1-fade);
-  return [pos(p,n*20,0),pos(p,n*shoulder,height*.63+slope(shoulder)),
-          pos(p,n*crest,height+slope(crest)),pos(p,n*43,-3.5)];
+  const {shoulder,crest,base,top}=passBank(d,n);
+  return [pos(p,n*20,0),pos(p,n*shoulder,base),pos(p,n*crest,top),pos(p,n*43,-3.5)];
  }
  const line=s=>4.85*Math.tanh(118*gp.curvature(s)-59*gp.curvature(s-115)-59*gp.curvature(s+115));
  let a=section(0),here=line(0);
@@ -167,12 +163,12 @@ export async function buildGP(scene){
    if(!(i%2))bar(a,side+n*.26,1.65,.11,3.35,.11,steel);
    if(!tunnel&&i%5===0)bar(a,n*14.32,.8,.56,.105,.105,0xffc047,glow);
    if(tunnel){
-    road(n*14.4,0,n*14.4,6.2,0x626a75);
-    road(n*14.4,6.2,n*11,9,0x3f4958);
+    road(n*14.4,0,n*14.4,6.2,0x9da6a9,lining,6.2,step,s);
+    strip(lining,pos(a,n*14.4,6.2),pos(a,n*11,9),pos(b,n*14.4,6.2),pos(b,n*11,9),0x6b7785,9,step,s,6.2);
     road(n*14,1.04,n*14,1.47,0xf27923);
     road(n*14,1.61,n*14,1.76,ice);
     bar(a,14.27*n,3.58,.27,6.9,.32,steel);
-    bar(a,8.2*n,8.58,2.54,.18,.7,0xffedbf,glow);
+    bar(a,8.2*n,8.58,2.54,.18,.7,0xffedbf,led);
     bar(a,5.7*n,8.8,3.15,.37,.48,steel);
     if(i%4===0)bar(a,n*14.18,1.7,.27,.45,.27,0x65faff,glow);
    }else if(i%26===0){
@@ -181,7 +177,7 @@ export async function buildGP(scene){
    }
   }
   if(tunnel){
-   road(-11,9,11,9,0x303848);
+   strip(lining,pos(a,-11,9),pos(a,11,9),pos(b,-11,9),pos(b,11,9),0x67645f,34,step,s,12);
    if(i%3===0)bar(a,0,8.78,.66,.32,22.7,black);
    for(const n of [-1,1])road(n*11,9,n*39,-.6,0x587044,verge,3,step/8,s/8);
   }
@@ -191,8 +187,9 @@ export async function buildGP(scene){
  const heights=land.attributes.position,colors=[];
  for(let i=0;i<heights.count;i++){
   const x=heights.getX(i),z=heights.getZ(i)-820,d=Math.hypot(x-90,(z+820)*1.65);
-  const far=Math.max(0,d-2510),h=-3+far*(.13+.057*Math.sin(x*.005+z*.003)+.023*Math.cos(z*.012)+random()*.012);
-  heights.setXYZ(i,x,h,z);tint.set(h>165?0x728da6:h>70?0x466778:far>0?0x395d49:0x708946).multiplyScalar(.86+random()*.14);colors.push(tint.r,tint.g,tint.b);
+  // The old raised horizon occluded the volcano through a second fog layer.
+  const far=Math.max(0,d-2510),h=-3-far*.056;
+  heights.setXYZ(i,x,h,z);tint.set(far>0?0x395d49:0x708946).multiplyScalar(.86+random()*.14);colors.push(tint.r,tint.g,tint.b);
  }
  land.setAttribute('color',new T.Float32BufferAttribute(colors,3));land.computeVertexNormals();
  root.add(new T.Mesh(land,stripes));

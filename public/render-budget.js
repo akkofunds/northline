@@ -15,15 +15,23 @@ export function uploadInstances(attribute,count){
  attribute.needsUpdate=true;
 }
 
-export function drawRidge(geometry,camera,direction,count,stride){
- // Enclose all four screen corners in a cone. Expand its azimuth as
- // the driver looks up or down, including all angles at either pole.
- const radius=Math.tan(camera.fov*Math.PI/360)*Math.hypot(1,camera.aspect)/camera.zoom;
- const sinHalf=radius/Math.sqrt(1+radius*radius);
- const horizontal=Math.hypot(direction.x,direction.z);
- if(horizontal<=sinHalf){geometry.setDrawRange(0,count*stride);return;}
- const half=Math.asin(sinHalf/horizontal);
- const centre=Math.atan2(direction.x,-direction.z),scale=count/(2*Math.PI);
- const first=Math.floor((centre-half)*scale)-2,last=Math.ceil((centre+half)*scale)+2;
- geometry.setDrawRange(((first+count)%count)*stride,(last-first)*stride);
+// Outer tiles are cheaper to draw, but share their entire border with the
+// full-resolution terrain. Split only the cells touching a finer edge.
+export function mountainGrid(size,step){
+ const index=[],row=size+1;
+ for(let z=0;z<size;z+=step)for(let x=0;x<size;x+=step){
+  const a=z*row+x,b=a+step,c=a+step*row,d=c+step;
+  if(step===1||x&&z&&x+step<size&&z+step<size){
+   index.push(a,d,b,a,c,d);
+   continue;
+  }
+  const center=a+(row+1)*step/2;
+  function edge(start,end,inc,outer){
+   if(outer)for(let v=start;v!==end;v+=inc)index.push(center,v,v+inc);
+   else index.push(center,start,end);
+  }
+  edge(a,c,row,x===0);edge(c,d,1,z+step===size);
+  edge(d,b,-row,x+step===size);edge(b,a,-1,z===0);
+ }
+ return index;
 }

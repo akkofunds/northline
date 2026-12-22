@@ -1,6 +1,7 @@
 import * as THREE from './assets/three.module.js';
 import {EDGE,RAMP_EDGE,LANE_WIDTH,MODE,LAMP_SPACING,DASH_PERIOD,LOT,LOT_SHIFT,LOT_LAYOUT,AUX} from './track.js';
 export {MODE};
+import {pavementDetail} from './asphalt.js';
 import {patch} from './material-patch.js';
 
 // Street lighting along the expressways. Lamps hang from poles on the
@@ -109,6 +110,7 @@ void streetLighting(inout ReflectedLight reflectedLight,const in PhysicalMateria
 export function streetLit(material,{key,extraPars='',extraFragment='',extraUniforms={}}={}){
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,nightUniforms,extraUniforms);
+  if(key==='asphalt')pavementDetail(shader,'vRoad.xy');
   shader.vertexShader=LIT_VERTEX+'\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vRoad=aRoad;vFwd=aFwd;vRight=aRight;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
   shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+extraPars+'\n'+shader.fragmentShader
    .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LIT_FRAGMENT_PARS)

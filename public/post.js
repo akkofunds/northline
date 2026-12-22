@@ -95,7 +95,7 @@ class SolidAO extends GTAOPass{
   const hidden=this._visibilityCache;
   this.scene.traverseVisible(o=>{
    const m=o.material;
-   if(o.name==='Hautes Alpes'||o.name==='Valais'||o.name==='Kaze highlands'||o.name==='sky'||o.isPoints||o.isLine||(o.isMesh&&(m.depthWrite===false||m.alphaTest>0||o.userData.playerEffect))){
+   if(o.name==='Valais'||o.name==='Kaze highlands'||o.name==='sky'||o.isPoints||o.isLine||(o.isMesh&&(m.depthWrite===false||m.alphaTest>0||o.userData.playerEffect))){
     hidden.set(o,true);o.visible=false;
    }
   });

@@ -1,54 +1,53 @@
 import * as T from 'three';
-import {noise} from './night-materials.js';
+import {mountainSurface} from './mountain.js';
 
-// An eroded volcanic cone to the east of the pits. All ranges sit
-// outside the circuit, fixed in world space for parallax on the bends.
-export function highlands(root){
- const stone=new T.MeshLambertMaterial({side:T.DoubleSide});
- stone.onBeforeCompile=shader=>{
-  shader.uniforms.strata={value:noise()};
-  shader.vertexShader='varying vec3 vRidge;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-   '#include <begin_vertex>\nvRidge=position;');
-  shader.fragmentShader='varying vec3 vRidge; uniform sampler2D strata;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-   vec2 slope=vec2(vRidge.z+.43*vRidge.x,vRidge.y+.22*vRidge.z);
-   vec4 gullies=texture2D(strata,slope*vec2(.0026,.00094));
-   vec4 moss=texture2D(strata,vRidge.xz*.035+.11*gullies.rg);
-   float h=vRidge.y+214.*(gullies.g-.5)+113.*(moss.g-.5);
-   float rock=smoothstep(310.,640.,h);
-   float frost=smoothstep(620.,810.,h+190.*(gullies.b-.5));
-   vec3 trees=mix(vec3(.011,.036,.029),vec3(.08,.16,.069),moss.r*gullies.g*2.);
-   vec3 base=mix(trees,vec3(.106,.115,.147)*(.22+1.1*gullies.g),rock);
-   diffuseColor.rgb=mix(base,vec3(.59,.73,.91)*(.31+.75*gullies.g+.54*moss.r),frost);
-  `).replace('#include <fog_fragment>',`
-   #ifdef USE_FOG
-    float haze=1.-exp(-.00028*length(vViewPosition));
-    float cap=smoothstep(170.,1190.,vRidge.y);
-    gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*vec3(.57,.73,.96),haze*(.92-.67*cap));
-   #endif
-  `);
- };
- const count=840,rows=45,stride=rows+1;
- for(let start=0;start<count;start+=70){
+// A stratovolcano beyond the first straight. Concentrate samples on
+// its crest, keeping the long lower slopes and wooded foothills cheaper.
+export async function highlands(root){
+ const stone=await mountainSurface(true);
+ const count=640,rows=56,stride=rows+1;
+ for(let start=0;start<count;start+=80){
   const positions=[],faces=[];
-  for(let i=start;i<=start+70;i++){
+  for(let i=start;i<=start+80;i++){
    const theta=i/count*Math.PI*2,c=Math.cos(theta),s=Math.sin(theta);
    for(let j=0;j<=rows;j++){
-    const t=j/rows,r=2540+3780*t;
+    const t=j/rows,r=2530+5020*t;
     const x=r*c,z=r*s-820;
-    const dx=x-4930,dz=z+317,dist=Math.hypot(dx,dz);
-    const angle=Math.atan2(dz,dx),flute=angle+.00018*dist;
-    const flanks=38*Math.sin(flute*31)+21*Math.sin(flute*71)+13*Math.sin(flute*112);
-    const rim=9*Math.sin(angle*8)+7*Math.cos(angle*12);
-    const cone=1230+rim-.69*Math.max(0,dist-126)+Math.min(1,dist/320)*flanks;
-    const folds=Math.sin(.003*x+.002*z)*69+39*Math.cos(.007*z-.003*x)
-     +22*Math.sin(.019*x+.012*z)+16*Math.sin(.026*x-.053*z);
-    const peak=164+103*Math.sin(theta*7)+90*Math.cos(theta*11)+folds+170*t;
-    const y=-54+Math.max(18,cone,peak)*T.MathUtils.smoothstep(t,0,.19);
+    const folds=78*Math.sin(.0023*x+.002*z)+56*Math.cos(.004*z-.0032*x)
+     +29*Math.sin(.012*x+.008*z)+14*Math.sin(.019*x-.039*z);
+    const peak=174+116*Math.sin(theta*6)+115*Math.cos(theta*9)+folds+195*t;
+    const y=-18+Math.max(18,peak)*T.MathUtils.smoothstep(t,0,.14);
     const k=positions.length/3;
     positions.push(x,y,z);
     if(i>start&&j>0)faces.push(k-stride-1,k-1,k,k-stride-1,k,k-stride);
    }
   }
+  add(positions,faces);
+ }
+ const positions=[],faces=[],rays=384,bands=78;
+ for(let i=0;i<rays;i++){
+  const a=i*Math.PI*2/rays;
+  for(let j=0;j<=bands;j++){
+   const f=j/bands,r=1+3330*f**1.35;
+   const phase=a+.000088*r+.011*Math.sin(a*9+r*.003);
+   const rib=16*Math.cos(19*phase)+12*Math.sin(37*phase+.65)+7*Math.sin(83*phase);
+   const bend=1+.048*Math.cos(3*phase)+.024*Math.sin(8*phase);
+   const distance=Math.max(0,r*bend-182);
+   const cap=1360+14*Math.cos(5*a)+5*Math.sin(a*17);
+   const shelf=Math.max(0,1-distance/3640);
+   const lift=cap*shelf**2.05;
+   const apron=T.MathUtils.smoothstep(r,86,553);
+   const y=lift-65*(1-T.MathUtils.smoothstep(r,0,182))
+      +apron*(rib+27*Math.sin(7*phase)+5*Math.cos(r*.025+phase*12))
+      -140*T.MathUtils.smoothstep(r,2540,3170);
+   positions.push(5480+r*Math.cos(a),y,-606+r*Math.sin(a));
+   if(!j)continue;
+   const k=i*(bands+1)+j,l=((i+1)%rays)*(bands+1)+j;
+   faces.push(k-1,l-1,k,k,l-1,l);
+  }
+ }
+ add(positions,faces);
+ function add(positions,faces){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geo.setIndex(faces);geo.computeVertexNormals();

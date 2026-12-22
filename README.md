@@ -157,7 +157,7 @@ The **chase camera** sits low behind the car. It follows the direction of travel
 
 In the [garage](docs/showroom-light.jpg), High through MAX reflect the current car and overhead fixtures in the concrete floor. On the road, all presets draw soft shadows under the tires and light on the pavement behind the car. High through MAX add local contrast and color grading in the existing output pass.
 
-On [Alpenpass](docs/alpine-sunset.jpg), the camera selects the visible arc of the distant peaks. The wrap across north uses one draw call. Kaze keeps nearby trees all around the camera and limits distant trees to the viewing direction. Both maps upload only the active portion of each pooled traffic buffer.
+On [Alpenpass](docs/alpine-sunset.jpg), the peaks stay fixed in the world as the road passes through valleys. Near and far terrain share their border vertices. A lower-resolution copy of the elevations supplies soft shadows on the ridges and a reflected skyline on the lakes. Kaze keeps nearby trees all around the camera and limits distant trees to the viewing direction. Both maps upload only the active portion of each pooled traffic buffer.
 
 Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off with reduced motion), saves on this device and adapts to speed, turn rate and frame time. Set it to zero to skip the effect. It softens motion at 20–30 FPS. The effect uses the current frame and adds no interpolated frames.
 
@@ -169,7 +169,7 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
 | **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
 
-Kaze and the expressway share one linear noise texture for road grain. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze and draw nearby grass beside the forest guardrails in one batch. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
+Both circuits use [Poly Haven’s Asphalt 01](https://polyhaven.com/a/asphalt_01) by Charlotte Baglioni and Dario Barresi, [CC0](https://polyhaven.com/license). The local 1K diffuse and OpenGL normal maps add aggregate and fine surface detail. The road shaders filter the grain with distance. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze and draw nearby grass beside the forest guardrails in one batch. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
 
 The sky combines two moving cloud layers with lighting based on the sun’s position. Ultra and MAX add a local cubemap to the clearcoat of the car you drive. All six faces load before driving, then one face updates per frame. The map is 64 px per face on Ultra and 128 px on MAX. Lower presets skip this extra render pass.
 
@@ -186,6 +186,8 @@ The first active driver simulates the expressway fleet. Each guest receives a ne
 For development, `npm start` runs a standalone host with 20 seats per public room and six per private code. Set `NORTHLINE_RELAY=1` to run the hosted room logic against a local memory store. The included Dockerfile and Render blueprint support a dedicated host. If the room API is unreachable, the browser offers the older four-player WebRTC private rooms, which require a network that permits direct peer connections.
 
 ## Build and validation
+
+The browser check in [survey-road.mjs](scripts/survey-road.mjs) samples five points across the loaded route every five metres. In a Playwright runner, import its named export and call `await page.evaluate(surveyRoad)` once the car is on the road. Check `gaps` for missing pavement and `hits` for geometry between 13 cm and five metres above it. Run it in both modes.
 
 Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The Alpenpass tests measure the full three-dimensional road, check the seam, grades, bends and starting grid, and compare traffic snapshots for two drivers. The legacy street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
 

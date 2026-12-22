@@ -1,3 +1,4 @@
+import {loadPavement} from './asphalt.js';
 import {chassisLight} from './contact-shadow.js';
 import {RoadReflections} from './road-reflections.js';
 import {physicalPaint,finishCoat} from './paint.js';
@@ -63,7 +64,7 @@ renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(pixelRatio());re
 renderer.shadowMap.enabled=quality.shadows>0;renderer.shadowMap.type=THREE.PCFSoftShadowMap;$('world').appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#141a26',.00042);
 const smoke=tyreSmoke(scene),rubber=skidMarks(scene),sparks=impactSparks(scene);
-const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.05,9500);scene.add(camera);
+const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,.05,32000);scene.add(camera);
 scene.add(new THREE.HemisphereLight('#24324f','#3b2a1c',.55));
 const moon=new THREE.DirectionalLight('#9fb4ff',.42);moon.castShadow=quality.shadows>0;moon.shadow.bias=-.0004;moon.shadow.normalBias=.03;Object.assign(moon.shadow.camera,{left:-40,right:40,top:40,bottom:-40,near:1,far:300});scene.add(moon,moon.target);
 // The sky: Chicago's real sun and moon (Live), or a fixed day, sunset or night.
@@ -128,12 +129,12 @@ async function prepare(){
    for(const k of ['lamp','parkLamp','cable'])lampHeads.push({material:world.materials[k],on:world.materials[k].color.clone(),off:new THREE.Color(k==='cable'?'#3a3d42':'#6d6e6c')});
    routeMap=new GrandMap($('route-map'));
    screen.progress(46,'Raising the Alps','Valais ridges, fir forests and glacial lakes');await screen.paint();
-   [scenery]=await Promise.all([grandScenery(scene),traffic.load()]);
+   [scenery]=await Promise.all([grandScenery(scene),traffic.load(),loadPavement()]);
    routeMap.terrain=scenery.survey;
    screen.progress(65,'Preparing traffic','Lac d’Azur');await screen.paint();
   }else{
    screen.progress(25,'Loading circuit','Kaze GP · '+GP_LAPS+' laps of '+GP_KM+' km');await screen.paint();
-   courseScene=await buildGP(scene);
+   [courseScene]=await Promise.all([buildGP(scene),loadPavement()]);
    screen.progress(68,'Setting the grid','Timing, floodlights and map');await screen.paint();
    // Keep the track and grid legible at night even on Low,
    // which has neither headlight beams nor bloom.

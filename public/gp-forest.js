@@ -2,7 +2,7 @@ import * as T from 'three';
 import {uploadInstances} from './render-budget.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {assetURL} from './load-screen.js';
-import {gpTurns,forestPass,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
+import {gpTurns,forestPass,passBank,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
 import {gp} from './course.js';
 
 // A patch is aligned to the road tangent. Render all visible patches in
@@ -69,8 +69,32 @@ export function meadow(wild=false){
  return mesh;
 }
 
+// The maple GLB marks its leaf cards as MASK, but the RGB atlas carries
+// no alpha. Match the three clusters on the atlas with a lobed silhouette
+// and slim stems. Only the maple needs this extra sampler.
+function mapleMask(){
+ const c=document.createElement('canvas');c.width=c.height=512;
+ const pen=c.getContext('2d');pen.scale(2,2);
+ pen.fillStyle='black';pen.fillRect(0,0,256,256);
+ pen.fillStyle=pen.strokeStyle='white';pen.lineWidth=2.8;
+ const blade=[[0,-1],[.1,-.73],[.19,-.79],[.15,-.48],[.33,-.57],[.27,-.26],
+  [.66,-.63],[.59,-.46],[.87,-.47],[.69,-.12],[1,-.16],[.79,.02],[.94,.09],
+  [.54,.23],[.8,.38],[.68,.43],[.74,.59],[.29,.53],[.39,.76],[0,.44]];
+ const branch=(x,y,r,angle)=>{
+  pen.beginPath();pen.moveTo(133,80);pen.lineTo(x,y);pen.stroke();
+  pen.save();pen.translate(x,y);pen.rotate(angle);pen.scale(r,r);
+  pen.beginPath();
+  for(const [a,b] of blade)pen.lineTo(a,b);
+  for(let i=blade.length-1;i>=0;i--)pen.lineTo(-blade[i][0],blade[i][1]);
+  pen.closePath();pen.fill();pen.restore();
+ };
+ branch(84,47,68,-.94);branch(175,64,62,1.25);branch(109,163,67,-2.94);
+ pen.beginPath();pen.moveTo(133,0);pen.lineTo(133,80);pen.stroke();
+ const map=new T.CanvasTexture(c);map.flipY=false;map.anisotropy=2;
+ return map;
+}
+
 // The packed oak contains a second, low-detail mesh for the forest canopy.
-// Only rebuild the visible sets as the car crosses the next 10 m of track.
 export async function forest(root,landscape){
  // Partition by world position once. A tight bend can show two different
  // parts of the circuit at once, so distance along the centreline isn't enough.
@@ -86,7 +110,14 @@ export async function forest(root,landscape){
     // The maple was packed for a night scene with a bright emissive leaf
     // texture. Light it from the circuit sky so the edges don't glow.
     const leaf=!!o.material.alphaTest;
-    const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.54:0,alphaToCoverage:leaf});
+    const maple=leaf&&name==='maple';
+    const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.32:0,alphaToCoverage:leaf});
+    if(maple){
+     m.alphaMap=mapleMask();
+     // The leaf UVs span -1 to 0. Match the colour texture's wrap mode.
+     m.alphaMap.wrapS=m.map.wrapS;m.alphaMap.wrapT=m.map.wrapT;
+     m.color.setRGB(2.45,1.56,1.15);
+    }
     // Fade only nearby foliage if an orbit goes through the roadside
     // canopy. Dither the transition without sorting transparent trees.
     m.onBeforeCompile=shader=>{
@@ -120,10 +151,13 @@ export async function forest(root,landscape){
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const pink=[0xffc3d0,0xff92ad,0xffd8dc,0xf687ae];
  const summer=[0x87a75c,0x99b46a,0x63855a,0x7ba460],autumn=[0xff8a39,0xff5322,0xffbf4e,0xee4123];
- function plant(p,offset,h,kind,fall){
+ function plant(p,offset,h,kind,fall,bank=null){
   const x=p.x-offset*p.uz,z=p.z+offset*p.ux,d=Math.abs(offset);
   if(!landscape&&d>26&&gp.near(x,z)<13)return;
-  const y=landscape?p.y:Math.max(d<43?p.y+p.bank*offset-3.5*Math.max(0,d-20)/23:-Infinity,-3);
+  let y=landscape?p.y:Math.max(d<43?p.y+p.bank*offset-3.5*Math.max(0,d-20)/23:-Infinity,-3);
+  if(bank&&d>=bank.crest&&d<43){
+   y=bank.top+(-3.5-bank.top)*(d-bank.crest)/(43-bank.crest);
+  }
   const bush=kind==='bush',width=h*(.88+random()*.4);
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
    .scale(new T.Vector3(width,h,width)).setPosition(x,y-(bush?.22:.55),z);
@@ -141,8 +175,12 @@ export async function forest(root,landscape){
    if(forestPass(s)){
     // Leave clear sightlines to brake markers and occasional gaps for rock faces.
     const marker=gpTurns.some(t=>Math.sign(t.angle)===-side&&Math.abs(t.angle)>=1.08&&t.entry-s>42&&t.entry-s<170);
-    if(!marker&&Math.sin(.013*s)*side<.72)plant(p,side*(19+random()*1.7),1.56+random()*.73,'oak',false);
-    plant(p,side*(28+random()*7),2.25+random()*.83,'grove',false);
+    const bank=passBank(s,side);
+    if(!marker&&Math.sin(.013*s)*side<.72){
+     const distance=(bank.top>1.2?bank.crest+.58:18.1)+random()*1.3;
+     plant(p,side*distance,1.56+random()*.73,'oak',false,bank);
+    }
+    plant(p,side*(28+random()*7),2.25+random()*.83,'grove',false,bank);
     plant(p,side*(42+random()*18),2.5+random(),'grove',false);
     for(let j=0;j<3;j++)plant(gp.section(s+2.1*j),side*(16.4+random()*1.8),marker?.72:1.18+random()*1.25,'bush',false);
     continue;

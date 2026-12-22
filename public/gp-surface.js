@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {pavementDetail} from './asphalt.js';
+import {TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
 import {GP_EDGE} from './gp-path.js';
 import {noise,nightUniforms} from './night-materials.js';
 
@@ -47,12 +49,18 @@ const pavement=`
  float pool=.5+.5*cos(.08056*m.y);
  float litEdge=(.19+.81*pool*pool)*smoothstep(1.,9.,edge);
  totalEmissiveRadiance+=pavement*circuitLights*(.16+.74*litEdge)*vec3(.83,.95,1.16);
- diffuseColor.rgb*=pavement;
+ float bore=smoothstep(${TUNNEL_IN-6}.,${TUNNEL_IN+19}.,m.y)*(1.-smoothstep(${TUNNEL_OUT-19}.,${TUNNEL_OUT+6}.,m.y));
+ float spot=pow(.5+.5*cos(.35*m.y),2.);
+ float scatter=exp(-.092*pow(abs(edge-6.3),2.));
+ vec3 sodium=vec3(1.28,.86,.50)*(.12+.37*spot)+vec3(.34,.48,.65)*.34;
+ totalEmissiveRadiance+=bore*pavement*sodium*(.44+1.03*scatter);
+ diffuseColor.rgb*=pavement*(1.-bore*.67);
 `;
 export function trackSurface(rubber){
  const surface=new T.MeshStandardMaterial({map:noise(),aoMap:rubber,vertexColors:true,side:T.DoubleSide,roughness:.82});
  surface.onBeforeCompile=shader=>{
   shader.uniforms.circuitLights=nightUniforms.lamps;
+  pavementDetail(shader,'m');
   shader.fragmentShader='uniform float circuitLights;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',pavement)
    .replace('#include <roughnessmap_fragment>',`
@@ -76,4 +84,31 @@ export function rockCut(){
   `);
  };
  return rock;
+}
+
+// Continuous wall panels and warm lamp pools in the covered straight.
+// UV.x measures metres across the section, UV.y is the track station.
+export function tunnelLining(){
+ const material=new T.MeshBasicMaterial({map:noise(),side:T.DoubleSide,vertexColors:true});
+ material.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   vec2 p=vMapUv;
+   vec4 stains=texture2D(map,p*.034);
+   vec4 grit=texture2D(map,p*.62);
+   float roof=step(10.,p.x);
+   float crossSection=mix(p.x,abs(p.x-23.),roof);
+   float mainLamp=.44+.56*pow(.5+.5*cos(.35*p.y),2.);
+   float light=mix(smoothstep(1.,7.,p.x),exp(-.55*abs(crossSection-8.2)),roof);
+   float streak=exp(-3.2*abs(crossSection-8.2))*roof;
+   vec2 joint=abs(fract(p*vec2(1.86,.67))-.5);
+   float grout=smoothstep(.473,.5,max(joint.x,joint.y));
+   float dirt=.77+.28*stains.a+.21*(grit.r-.5)-.14*grout;
+   float lower=mix(.36,1.,smoothstep(.1,2.9,p.x));
+   vec3 cool=vec3(.15,.24,.38)*(.76+.35*stains.b);
+   vec3 warm=vec3(1.52,.81,.36)*(.24+1.48*light)*mainLamp;
+   diffuseColor.rgb*=dirt*lower*(cool+warm);
+   diffuseColor.rgb+=streak*vec3(.86,.57,.33);
+  `);
+ };
+ return material;
 }

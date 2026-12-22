@@ -1,4 +1,4 @@
-import {drawRidge} from './render-budget.js';
+import {mountainGrid} from './render-budget.js';
 import * as T from 'three';
 import {GRAND,frame} from './track.js';
 import {uphill,inside,BORES,CROSSINGS,RAILWAYS,RESERVOIR,VILLAGES} from './grand-loop.js';
@@ -16,9 +16,9 @@ export function bank(s,p,n,d){
  const tunnel=smoothstep(inside(s,BORES),-69,12);
  const crossing=smoothstep(inside(s,CROSSINGS),-135,5);
  const ledge=Math.max(0,d-11);
- const strength=.58+.24*Math.sin(s*.0061)+.16*Math.sin(s*.014);
- const rock=.6*Math.sin(.103*s+.3*d)+.3*Math.sin(.269*s-.13*d)+.1*Math.cos(.68*s+.77*d);
- const wall=.98*smoothstep(Math.sin(s*.0021-2.3),-.3,.36)*(1-smoothstep(d,18,39));
+ const strength=.51+.22*Math.sin(s*.0061)+.16*Math.sin(s*.014);
+ const rock=.59*Math.sin(.061*s+.17*d)+.29*Math.sin(.136*s-.13*d)+.12*Math.cos(.32*s+.41*d);
+ const wall=(1-.48*smoothstep(p.y,535,715))*.98*smoothstep(Math.sin(s*.0021-2.3),-.3,.36)*(1-smoothstep(d,18,39));
  const lift=(.18+wall+.39*strength)*ledge*(.74+.42*strength)+rock*Math.min(7,ledge*.35);
  const plunge=-ledge*(.34+.55*strength)+rock*Math.min(2,.09*ledge);
  let y=p.y-.29+lerp(plunge,lift,cut)+Math.sin(s*.56+n)*.14;
@@ -130,8 +130,8 @@ export function slopes(root,material){
     const d=(n<0?7.05:8.55)+width[j],v=pos.length/3;
     // Fold the outer skirt down inside the distant massif. It must
     // never reach back across the lane on the inside of a hairpin.
-    const rim=12*Math.sin(.028*s+n)+7*Math.sin(.074*s+n);
-    const y=bank(s,p,n,d)-smoothstep(d,48+rim,109)*(p.y<92?189:110)-(j===width.length-1?790:0);
+    const rim=17*Math.sin(.028*s+n)+10*Math.sin(.074*s+n);
+    const y=bank(s,p,n,d)-smoothstep(d,35+rim,120)*(p.y<92?139:84)-(j===width.length-1?790:0);
     pos.push(p.x+n*d*Math.cos(p.h),y,p.z+n*d*Math.sin(p.h));
     if(j&&i>a){
      const k=v-width.length;
@@ -181,14 +181,15 @@ export async function massif(root,material){
  const x0=24000-pitch*n/2,z0=-pitch*n/2;
  const field=new Float32Array(n*n).fill(1e6),roadDistance=new Float32Array(n*n).fill(Infinity);
  const headroom=new Float32Array(n*n).fill(Infinity);
+ const apron=new Float32Array(n*n).fill(-1000);
  const lakeshore=new Uint8Array(n*n);
  // Take the bottom envelope of the valley walls from every road sample.
  // This protects both roads wherever back-to-back bends approach.
- const reach=85;
+ const reach=108;
  for(let s=0;s<length;s+=42){
   const p=point(s),a=Math.round((p.x-x0)/pitch),b=Math.round((p.z-z0)/pitch);
   const dx=Math.cos(p.h)*uphill(s),dz=Math.sin(p.h)*uphill(s);
-  const ravine=inside(s,CROSSINGS)>-40;
+  const ravine=inside(s,CROSSINGS)>-40,falloff=.59+.15*Math.sin(.009*s);
   for(let j=b-reach;j<=b+reach;j++){
    const z=z0+j*pitch-p.z;
    for(let i=a-reach;i<=a+reach;i++){
@@ -200,8 +201,15 @@ export async function massif(root,material){
     if(s>RESERVOIR.from-42&&s<RESERVOIR.to+42&&d<RESERVOIR.width+52)lakeshore[k]=1;
     roadDistance[k]=Math.min(roadDistance[k],d);
     if(d<135)headroom[k]=Math.min(headroom[k],p.y-14);
+    // Raise a tapered spur under each shelf road. A high road above a
+    // deep surveyed valley otherwise exposes the back of its rock skirt.
+    if(!ravine&&d<1420&&p.y>90){
+     const shoulder=smoothstep(d,80,395);
+     const lip=p.y-11-92*(1-smoothstep(p.y,90,166))-d*lerp(.21+.13*Math.cos(.021*s),falloff,shoulder);
+     if(lip>apron[k])apron[k]=lip;
+    }
     const bench=p.y<92||s>20100&&s<25700?127:37;
-    const e=p.y-bench+(ravine?-86:0)+(d-110)*.18+ramp*ramp*.00032;
+    const e=p.y-bench+(ravine?-86:0)+(d-110)*.18+ramp*ramp*.00039*(1+Math.max(0,d-1940)*.00058);
     if(e<field[k])field[k]=e;
    }
   }
@@ -214,104 +222,94 @@ export async function massif(root,material){
   for(let j=iz-count;j<=iz+count;j++)for(let i=ix-count;i<=ix+count;i++){
    const d=Math.hypot(x-x0-i*pitch,z-z0-j*pitch);
    const k=i+n*j;
-   if(d<radius)floor[k]=Math.max(floor[k],height-.48*d);
+   if(d<radius)floor[k]=Math.max(floor[k],height-.55*d-.00054*d*d);
   }
  };
  const {from,to,width,height:lake}=RESERVOIR;
  for(let s=from;s<=to;s+=20){
   const p=point(s),stride=s===from||s===to?20:2*width;
   for(let x=-width;x<=width;x+=stride){
-   stamp(p.x+Math.cos(p.h)*x,p.z+Math.sin(p.h)*x,lake+29,235);
+   stamp(p.x+Math.cos(p.h)*x,p.z+Math.sin(p.h)*x,lake+35,975);
   }
  }
  for(const s of RAILWAYS)for(const n of [-1,1]){
   const p=point(s);
-  stamp(p.x+Math.cos(p.h)*n*787,p.z+Math.sin(p.h)*n*787,p.y+151,720);
+  stamp(p.x+Math.cos(p.h)*n*787,p.z+Math.sin(p.h)*n*787,p.y+151,994);
  }
  // Retain the surveyed heights in metres for the atlas. Mark vertices
  // at the reservoir level so hillside trees never take root in water.
  const heights=new Int16Array(n*n);
- const chunks=[];
+ const chunks=[],remote=new Map(),grids=[1,2,4].map(step=>mountainGrid(size,step));
  for(let j=0;j+size<n;j+=size)for(let i=0;i+size<n;i+=size){
-  const pos=[],idx=[],clearance=[];
+  const pos=[],clearance=[];
+  let closest=Infinity;
   for(let b=0;b<=size;b++)for(let a=0;a<=size;a++){
    const k=i+a+(j+b)*n,x=x0+(i+a)*pitch,z=z0+(j+b)*pitch;
    const height=image[k*4]*32+image[k*4+1];
-   const relief=12*(hash(i+a,j+b)-.5)+21*fractal(x,z,140)+42*fractal(x,z,410);
-   const summit=Math.max(75,(height-1770)*.88);
+   const small=fractal(x,z,91),fold=fractal(x,z,573);
+   const coarse=fractal(x+149*fold,z+84*small,1460);
+   const rising=smoothstep(roadDistance[k],380,2300);
+   const relief=5*(hash(i+a,j+b)-.5)+21*fractal(x,z,140)+48*fold;
+   // Keep the surveyed spurs and hanging valleys. Carry the skyline on
+   // fixed, glacially cut folds at the map perimeter, beyond the road.
+   const rim=smoothstep(Math.max(Math.abs(x-24000),Math.abs(z)),8250,12900);
+   const spur=1-2*Math.abs(coarse);
+   const flank=spur*spur*(.61+.65*fold+.25*small);
+   const ridge=295*fold+116*small+132*fractal(x,z,263);
+   const summit=Math.max(108,(height-1820)*.99)+rising*(ridge+rim*(138+732*flank));
    const e=field[k];
    // A smooth minimum keeps the eroded ridges visible without a hard
    // rim around the excavated valley.
    const h=Math.max(0,1-Math.abs(summit-e)/435);
    const valley=Math.min(e+13,Math.min(e,summit)-109*h*h+relief+Math.min(0,(height-2870)*.19)*h);
-   const fill=floor[k]+relief*.32;
-   const y=Math.max(valley,lerp(Math.min(fill,headroom[k]),fill,smoothstep(roadDistance[k],62,134)));
-   const v=pos.length/3;
+   const fill=Math.max(floor[k]+relief*.32,Math.min(apron[k]+relief*.46,e+smoothstep(roadDistance[k],25,93)*161));
+   const toe=Math.min(headroom[k],fill);
+   const y=Math.max(valley,lerp(toe,fill,smoothstep(roadDistance[k],62,134)));
    heights[k]=Math.round(y);
+   closest=Math.min(closest,roadDistance[k]);
    const shore=lakeshore[k]&&y<lake+4;
    pos.push(x,y,z);clearance.push(shore?0:roadDistance[k]);
-   if(a&&b){
-    const w=v-size-1;idx.push(w-1,v,w,w-1,v-1,v);
-   }
   }
-  const mesh=tile(root,material,pos,idx,'Valais');
-  mesh.userData.clearance=clearance;mesh.receiveShadow=false;chunks.push(mesh);
- }
- return {chunks,survey:{heights,n,x0,z0,pitch,extent:Math.floor((n-1)/size)*size}};
-}
-
-// The very distant peaks use a separate depth range. Their high frequency
-// crest stays intact even when the near terrain draw distance is reduced.
-export function rangeBackdrop(root,material){
- const count=1440,rows=72,positions=[],index=[];
- function ridge(x,z,size){
-  return .5-Math.abs(fractal(x,z,size));
- }
- for(let i=0;i<=count;i++){
-  const a=i*Math.PI*2/count;
-  for(let j=0;j<=rows;j++){
-   const f=j/rows;
-   const radius=4270+4410*f;
-   const x=radius*Math.sin(a),z=-radius*Math.cos(a);
-   const u=x+fractal(x,z,870)*780,v=z+fractal(x,z,990)*720;
-   const summit=160+2160*ridge(u,v,2280)+1020*ridge(x,z,780)
-      +391*ridge(x,z,243)+169*ridge(x,z,128)+91*ridge(x,z,48)
-      +1220*fractal(x,z,3300)+462*Math.sin(5*a+.4);
-   const peak=306*ridge(u,v,439)+121*ridge(x,z,101)-132;
-   const y=-620+(summit+620+peak)*Math.min(1,(f+.03)*1.39)
-     +320*fractal(x,z,1410)+280*fractal(x,z,815);
-   const k=positions.length/3;
-   positions.push(x,y,z);
-   if(i&&j){
-    const w=k-rows-1;index.push(w-1,k,w,w-1,k-1,k);
-   }
+  if(closest<1450){
+   const mesh=tile(root,material,pos,grids[0],'Valais');
+   mesh.userData.clearance=clearance;mesh.receiveShadow=false;chunks.push(mesh);
+  }else{
+   // Outer land never comes within reach of a tree or a car. Batch four
+   // tiles per side and retain every boundary vertex, even at low detail.
+   const key=(i>>7)+16*(j>>7);
+   if(!remote.has(key))remote.set(key,{verts:[],indices:[]});
+   const {verts,indices}=remote.get(key),offset=verts.length/3;
+   verts.push(...pos);
+   for(const v of grids[closest<2450?1:2])indices.push(v+offset);
   }
  }
- const mat=material.clone();
- mat.onBeforeCompile=shader=>{
-  material.onBeforeCompile(shader);
-  shader.fragmentShader=shader.fragmentShader
-   .replace('895.+51.','845.+51.')
-   .replace('steep+.21*fault','steep+.39*fault')
-   .replace('360.,1650.', '60.,2050.')
-   .replace('.94-.46*altitude', '.98-.68*altitude');
- };
- const mesh=tile(root,mat,positions,index,'Hautes Alpes');
- mesh.receiveShadow=false;mesh.frustumCulled=false;mesh.renderOrder=50;
- // Each azimuth occupies a contiguous block of indices. Repeat just
- // the index stream so a view across north is still one draw. Compute
- // normals before repeating it to preserve the original vertex weights.
- mesh.layers.disable(1); // outside the 260 m paint probe
- const geometry=mesh.geometry,indices=geometry.index.array;
- const wrapped=new Uint32Array(indices.length*2);
- wrapped.set(indices);wrapped.set(indices,indices.length);
- geometry.setIndex(new T.BufferAttribute(wrapped,1));
- const direction=new T.Vector3(),stride=6*rows;
- return camera=>{
-  mesh.position.copy(camera.position);
-  direction.set(0,0,-1).applyQuaternion(camera.quaternion);
-  drawRidge(geometry,camera,direction,count,stride);
- };
+ const all=chunks.slice();
+ for(const {verts,indices} of remote.values()){
+  const mesh=tile(root,material,verts,indices,'Valais');
+  mesh.layers.disable(1);mesh.userData.closeDetail=true;mesh.receiveShadow=false;
+  all.push(mesh);
+ }
+ // Derivatives are taken on the original, continuous survey so adjoining
+ // chunks share their lighting as well as their positions.
+ const extent=Math.floor((n-1)/size)*size;
+ for(const {geometry} of all){
+  const {position,normal}=geometry.attributes;
+  for(let i=0;i<position.count;i++){
+   const x=(position.getX(i)-x0)/pitch,z=(position.getZ(i)-z0)/pitch,k=x+n*z;
+   if(x>0&&z>0&&x<extent&&z<extent)normal.setXYZ(i,heights[k-1]-heights[k+1],pitch*2,heights[k-n]-heights[k+n]);
+  }
+  geometry.normalizeNormals();
+ }
+ const lod=grids.map(indices=>new T.Uint16BufferAttribute(indices,1));
+ function terrainRange(camera,lean){
+  const near=lean?1200:1780,far=lean?2800:4620;
+  for(const {geometry:g} of chunks){
+   const b=g.boundingSphere,d=camera.position.distanceToSquared(b.center);
+   const index=lod[d<(near+b.radius)**2?0:d<(far+b.radius)**2?1:2];
+   if(g.index!==index)g.setIndex(index);
+  }
+ }
+ return {chunks,terrainRange,survey:{heights,n,x0,z0,pitch,extent}};
 }
 
 // Faceted rock outcrops break up the continuous cut slopes. Bake their
@@ -333,7 +331,7 @@ export function outcrops(root,material,banks){
    if(Math.abs(high)<.3||fractal(s,14,101)<-.08)continue;
    const p=point(s),side=Math.sign(high),c=Math.cos(p.h),u=Math.sin(p.h);
    if(VILLAGES.some(a=>s>=a-24&&s<a+246))continue;
-   const h=1.7+hash(34,s*10)*4,d=14+h+hash(23,s*10)*7;
+   const h=(1.7+hash(34,s*10)*4)*(1-.42*smoothstep(p.y,550,730)),d=14+h+hash(23,s*10)*7;
    const y=bank(s,p,side,d)-h*.31;
    const angle=p.h+hash(17,s*10)*.53;
    const co=Math.cos(angle),si=Math.sin(angle);
