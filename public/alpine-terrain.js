@@ -22,13 +22,17 @@ export function bank(s,p,n,d){
  const lift=(.18+wall+.39*strength)*ledge*(.74+.42*strength)+rock*Math.min(7,ledge*.35);
  const plunge=-ledge*(.34+.55*strength)+rock*Math.min(2,.09*ledge);
  let y=p.y-.29+lerp(plunge,lift,cut)+Math.sin(s*.56+n)*.14;
+ // Apply the lip before the village terrace. Trees and architecture
+ // must see the same fold as the rendered slope.
+ const rim=17*Math.sin(.028*s+n)+10*Math.sin(.074*s+n);
+ y-=smoothstep(d,35+rim,120)*(p.y<92?139:84);
  // Terrace the chalet foundations so sloping grass doesn't swallow
  // the first floor or hide the front of a balcony.
- if(face>0&&d>10&&d<64)for(const centre of VILLAGES){
+ if(face>0&&d>10&&d<79)for(const centre of VILLAGES){
   if(s<=centre-64||s>=centre+300)continue;
   const flat=smoothstep(s,centre-64,centre-24)*(1-smoothstep(s,centre+250,centre+300));
   const terrace=p.y+(d-10)*.23;
-  y=lerp(y,terrace,flat*smoothstep(d,10,18)*(1-smoothstep(d,40,64)));
+  y=lerp(y,terrace,flat*smoothstep(d,10,18)*(1-smoothstep(d,52,79)));
   break;
  }
  y=lerp(y,Math.max(y,p.y+12+ledge*.85),tunnel*smoothstep(d,9,17));
@@ -130,8 +134,7 @@ export function slopes(root,material){
     const d=(n<0?7.05:8.55)+width[j],v=pos.length/3;
     // Fold the outer skirt down inside the distant massif. It must
     // never reach back across the lane on the inside of a hairpin.
-    const rim=17*Math.sin(.028*s+n)+10*Math.sin(.074*s+n);
-    const y=bank(s,p,n,d)-smoothstep(d,35+rim,120)*(p.y<92?139:84)-(j===width.length-1?790:0);
+    const y=bank(s,p,n,d)-(j===width.length-1?790:0);
     pos.push(p.x+n*d*Math.cos(p.h),y,p.z+n*d*Math.sin(p.h));
     if(j&&i>a){
      const k=v-width.length;

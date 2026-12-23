@@ -1,5 +1,6 @@
 import {loadPavement} from './asphalt.js';
 import {chassisLight} from './contact-shadow.js';
+import {CockpitMirrors} from './cockpit-mirrors.js';
 import {RoadReflections} from './road-reflections.js';
 import {physicalPaint,finishCoat} from './paint.js';
 import {instruments} from './instruments.js';
@@ -74,6 +75,7 @@ if(!TIME_MODES.includes(savedTime))savedTime=null;
 let timeMode=savedTime||'night';
 const sky=lighting(scene,renderer,moon);sky.setMode(timeMode);
 const post=new Post(renderer,scene,camera);
+const mirrors=new CockpitMirrors(renderer.extensions.has('EXT_color_buffer_float'));
 const roadReflections=new RoadReflections();
 
 // ---------------------------------------------------------------- the city
@@ -129,12 +131,12 @@ async function prepare(){
    for(const k of ['lamp','parkLamp','cable'])lampHeads.push({material:world.materials[k],on:world.materials[k].color.clone(),off:new THREE.Color(k==='cable'?'#3a3d42':'#6d6e6c')});
    routeMap=new GrandMap($('route-map'));
    screen.progress(46,'Raising the Alps','Valais ridges, fir forests and glacial lakes');await screen.paint();
-   [scenery]=await Promise.all([grandScenery(scene),traffic.load(),loadPavement()]);
+   [scenery]=await Promise.all([grandScenery(scene),traffic.load(),loadPavement(screen.assetURL)]);
    routeMap.terrain=scenery.survey;
    screen.progress(65,'Preparing traffic','Lac d’Azur');await screen.paint();
   }else{
    screen.progress(25,'Loading circuit','Kaze GP · '+GP_LAPS+' laps of '+GP_KM+' km');await screen.paint();
-   [courseScene]=await Promise.all([buildGP(scene),loadPavement()]);
+   [courseScene]=await Promise.all([buildGP(scene),loadPavement(screen.assetURL)]);
    screen.progress(68,'Setting the grid','Timing, floodlights and map');await screen.paint();
    // Keep the track and grid legible at night even on Low,
    // which has neither headlight beams nor bloom.
@@ -201,7 +203,7 @@ const streetLit=roots=>{const lit=new Set();for(const root of roots)root.travers
 const traffic=new TrafficRenderer(scene,240);
 async function readyToDrive(){if(!modelReady)return;
  // Multiplayer needs the BMW even on courses that have no traffic.
- traffic.addBMW(player);studio?.populate(traffic);traffic.ready=trafficReady=true;
+ traffic.addBMW(player);mirrors.fit(rides.bmw);studio?.populate(traffic);traffic.ready=trafficReady=true;
  // After the traffic BMWs are taken from the model, so they keep their own paint and plates.
  const m4=rides.bmw;m4.applyGarage=garageRig({paints:m4.paints,plates:m4.plates,makeCanvas,makeTexture});m4.garage=m4.applyGarage(m4.garage);
  bmwDone();
@@ -265,7 +267,7 @@ function loadModel(id,restore=false){
   r.applyGarage=garageRig({paints:r.paints,interior:rig.interior,plates:r.plates,makeCanvas,makeTexture,defaults:GARAGE_DEFAULTS[id]});r.garage=r.applyGarage(r.garage);
   // Its shaders compile in the background before it is first shown.
   const shown=r.parts.visible;r.parts.visible=r.hubs.visible=true;renderer.compileAsync(r.parts,camera,scene).catch(()=>{});r.parts.visible=r.hubs.visible=shown;
-  r.ready=true;
+  mirrors.fit(r);r.ready=true;
  }).catch(e=>{modelLoads[id]=null;throw e;});
 }
 // Another driver's SVJ or P1: the traffic renderer builds its copy once.
@@ -367,13 +369,31 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
    update(.001,performance.now()/1000);
    await renderer.compileAsync(scene,camera);
    roadReflections.render(renderer,scene,carPos,ride);
+   // Compile the cabin glazing, rear-only traffic LOD and mirror render
+   // target behind the loader. Leave the chosen camera and its blend
+   // untouched when the first playable frame arrives.
+   screen.progress(90,'Preparing cockpit','Glass and mirrors');await screen.paint();
+   const chosen=cam;
+   try{
+    cam=0;motionRig.reset();
+    update(.001,performance.now()/1000);
+    await mirrors.warm(renderer,scene);
+    mirrors.render(renderer,scene,ride);
+    post.render(.016);
+   }finally{
+    cam=chosen;motionRig.reset();chaseInit=false;
+   }
    screen.progress(94,'Rendering the first view','Uploading textures');await screen.paint();
    for(let i=0;i<2;i++){
     update(.001,performance.now()/1000);
     // Hidden effects otherwise compile on the first shift or slide.
     // This local flash never enters the physics or multiplayer state.
-    if(i===0)plume.update(ride.id,255,.016,null,false,quality.lean);
+    if(i===0){
+     traffic.warmBodies();
+     plume.update(ride.id,255,.016,null,false,quality.lean);
+    }
     smoke.warm(i===0);
+    mirrors.render(renderer,scene,ride);
     post.render(.016,blurStrength>0);await screen.paint();
    }
    last=performance.now();accumulator=0;$('start').disabled=false;screen.finish();
@@ -954,7 +974,8 @@ function update(dt,time){
  if(started&&!launching&&(convoy.code||remotePoses.size))updatePeers(dt,time*1000);
  if(started)placeCar(drawnPose(live));
  else {player.matrix.identity();player.matrixWorldNeedsUpdate=true;carPos.set(0,0,0);carLighting.carOrigin.value.set(0,0,0);}
- traffic.update(drawables(),dt,camera,scene.fog.density);
+ const rear=mirrors.prepare(ride,started&&!editing&&cam===0,quality.lean,dt);
+ traffic.update(drawables(),dt,camera,scene.fog.density,rear);
  if(car!==afterfire.car||!live||paused||lap?.lock)afterfire.reset(car);
  plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive,quality.lean,car.v);
  for(const [id,pose] of remotePoses){
@@ -986,7 +1007,7 @@ function update(dt,time){
  if(started)sky.update(time,camera);
  const lamps=started?daylight():1;
  footprint(car.spec,lamps,braking,started&&car.reverse,plume.active?plume.intensity:0);
- if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time,car.s);courseScene?.update(time,lamps,lap?.elapsed,camera);nightUniforms.time.value=time;
+ if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time,car.s);courseScene?.update(time,lamps,lap?.elapsed,camera,curveS);nightUniforms.time.value=time;
  for(const l of headlights)l.intensity=started&&quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  audio.cockpit=cam===0;if(frameCount%6===0)audio.room=courseScene?acoustics(ridgeTunnel(curveS)?'tunnel':'open',false):acoustics(section(car.s),isCovered(roadIndex(car.s),localS(car.s)));audioFrame.active=started&&!paused;audioFrame.dt=dt;audio.update(car,audioFrame);
@@ -1048,6 +1069,7 @@ function frameLoop(now){
  update(dt,now/1000);
  if(!started&&studio&&modelReady&&!loading)studio.reflect(camera,dt,quality.physical);
  if(started&&(!paused||roadReflections.dirty))roadReflections.render(renderer,scene,carPos,ride);
+ mirrors.render(renderer,scene,ride);
  post.render(dt);
  if(frameCount%30===0){
   const d=renderer.domElement.dataset,info=renderer.info.render;let brakingCount=0;fleetKinds.clear();

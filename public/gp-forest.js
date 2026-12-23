@@ -3,6 +3,7 @@ import {uploadInstances} from './render-budget.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {assetURL} from './load-screen.js';
 import {gpTurns,forestPass,passBank,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
+import {terraces} from './kaze-venue.js';
 import {gp} from './course.js';
 
 // A patch is aligned to the road tangent. Render all visible patches in
@@ -185,6 +186,7 @@ export async function forest(root,landscape){
     for(let j=0;j<3;j++)plant(gp.section(s+2.1*j),side*(16.4+random()*1.8),marker?.72:1.18+random()*1.25,'bush',false);
     continue;
    }
+   if(terraces.some(([at,n,count])=>side===n&&s>at-11&&s<at+count*7+11))continue;
    const view=side>0&&s>7360&&s<8120;
    if(!view){
     const fall=ridge&&random()<.72||random()<.18;

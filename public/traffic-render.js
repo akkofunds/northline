@@ -303,9 +303,23 @@ export class TrafficRenderer {
   p.attributes.aPos.setXYZ(n,e[8]*z+e[12],e[9]*z+e[13],e[10]*z+e[14]);p.attributes.aFwd.setXYZ(n,-e[8],-e[9],-e[10]);p.attributes.aRight.setXYZ(n,e[0]*1.25,e[1]*1.25,e[2]*1.25);
   p.attributes.aColor.setXYZW(n,.3,.27,.22,z<-6?20:16);p.instanceCount=n+1;
  }
+ // During the hidden loading frames submit one instance of each active
+ // quality's near body. Otherwise a rare model's first overtake can
+ // compile a whole set of paint, depth and cabin shaders during play.
+ warmBodies(){
+  const tier=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high;
+  for(let i=0;i<this.models.length;i++){
+   const model=this.models[i];
+   if(!model)continue;
+   for(const {mesh} of model.sets[tier.sets[i][0]]){
+    if(mesh.count)continue;
+    mesh.count=1;mesh.visible=true;
+   }
+  }
+ }
  // list: vehicles to draw ({id, kind, color, distance, x, vx, speed,
  // acceleration, braking, signal}); camera: the view, for culling and detail.
- update(list,dt,camera,fogDensity=0){
+ update(list,dt,camera,fogDensity=0,rear=null){
   if(!this.ready)return;this.clock+=dt;camera.updateMatrixWorld();camera.getWorldPosition(this.eye);
   this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.bands;
@@ -322,12 +336,12 @@ export class TrafficRenderer {
    const visible=this.frustum.intersectsSphere(this.sphere);
    // Lamps and their light on the road show even when the body is off screen.
    if(!t.parked)this.lampsFor(st,this.models[kind].lamps);
-   if(!visible)continue;
+   if(!visible&&!(rear&&d<180*180&&rear.intersectsSphere(this.sphere)))continue;
    st.plate=this.plates.slotFor(t);
    if(this.low||d<165*165)this.shadows.add(kind,B,st.yaw,P);
-   const level=d<near*near?0:d<mid*mid?1:d<far*far?2:3;
+   const level=visible?(d<near*near?0:d<mid*mid?1:d<far*far?2:3):(d<36*36?1:2);
    // Even on Low, keep other players' textured paint and plates close up.
-   const full=this.low&&t.player&&d<45*45;
+   const full=visible&&this.low&&t.player&&d<45*45;
    lists[kind][full?6:level].push(st);
    if(level<2&&!t.parked){lists[kind][4].push(st);if(signal)lists[kind][5].push(st);}
   }

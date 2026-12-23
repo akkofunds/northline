@@ -6,8 +6,8 @@ Choose **Mode** on the right dial to switch between **No Hesi** and **Racing** a
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
-| [No Hesi](docs/grand-loop.jpg) | Lac d’Azur shoulder | Merge left into three lanes of traffic on [Alpenpass](docs/grand-map.jpg), a 40-mile Swiss Alps loop. Climb through forests and rock cuts, cross the [lake](docs/grand-lake.jpg) and descend into chalet villages. |
-| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. The track stays level. The [forest passes](docs/forest-pass.jpg) have a yellow centre stripe, white shoulders, steel rails and grass runoff. |
+| [No Hesi](docs/grand-loop.jpg) | Lac d’Azur shoulder | Merge left into three lanes of traffic on [Alpenpass](docs/grand-map.jpg), a 40-mile Swiss Alps loop. Climb through forests and rock cuts, cross the [lake](docs/grand-lake.jpg) and descend into [terraced villages](docs/alpine-village.jpg). Look for the [Glacier local](docs/alpine-rail.jpg) on the two railway viaducts. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. Pass the [grandstands](docs/kaze-skyline.jpg) at the first turn and follow the green arrows through the [ridge tunnel](docs/kaze-tunnel.jpg). The track stays level. The [forest passes](docs/forest-pass.jpg) have a yellow centre stripe, white shoulders, steel rails and grass runoff. |
 
 Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. Both routes default to daylight. Your saved sky preference takes priority.
 
@@ -143,7 +143,7 @@ During a slide, spinning the rear tires uses some of their cornering grip. The r
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
 
-**Cockpit:** C switches to the driver's seat of either car. The cabin is lit a little brighter than the glare outside would leave it, as your eyes would adjust, so the dashboard, the wheel and the trim show their detail by day and at night; the darker a surface, the more it is lifted, so bright trim does not wash out. The outside views, the paint and the glass are unchanged.
+Press **C** to cycle to the [cockpit](docs/cockpit-mirrors.jpg) and **V** to return to chase view. The M4, SVJ and P1 show the road, traffic and other drivers in the centre and door mirrors. The view follows the body of the car as it turns or slides. Each mirror takes a different crop from a single rear camera. Low and Balanced use a smaller rear image, and the extra camera switches off outside the cockpit.
 
 **Lights:** your car's brake lights come on as you brake (or the bend assist does). The M4's reverse lamps light when you back up. Z / X (or LB / RB) work the indicators: they tick on the dash and sweep outwards along the lamps as the M4's sequential indicators do. The SVJ lights its Y-shaped tail lamps and headlights, the brake strip under its wing and its amber indicators front and rear. The P1, as the US car does, lights the C-shaped LED strips round its tail for its tail lamps, brake lamps and indicators, the brake lamp on its roof scoop, its headlamps and the eyebrow blades above them, white running lights that flash amber as its front indicators. Friends in your room see your brake lights and indicators.
 
@@ -168,6 +168,8 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **High** | AgX tone mapping, HDR environment lighting, clearcoat matched to the paint finish, 2048 directional shadows, 4× MSAA, selective lamp and sign bloom, damp asphalt and glass reflections. |
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
 | **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
+
+Look along the [Alpenpass shoulder](docs/alpine-road.jpg) for the bolted guardrail posts, reflective studs and drain grates. The [ribbed kerbs on Kaze](docs/kaze-kerb.jpg) follow the two edges of the bend independently. Both routes reuse small meshes modelled in Blender near the car. The driving surface and contact physics stay continuous underneath them.
 
 Both circuits use [Poly Haven’s Asphalt 01](https://polyhaven.com/a/asphalt_01) by Charlotte Baglioni and Dario Barresi, [CC0](https://polyhaven.com/license). The local 1K diffuse and OpenGL normal maps add aggregate and fine surface detail. The road shaders filter the grain with distance. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze and draw nearby grass beside the forest guardrails in one batch. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
 
@@ -195,9 +197,17 @@ To check a multiplayer drive locally, start the server and join the same public 
 
 ### Model pipeline
 
+To rebuild the road pieces from the repository root, run these commands with Blender 5.x available on the path. The first exports the source meshes. The next two pack the game asset and bake the asphalt wear texture.
+
+```sh
+blender --background --factory-startup --python scripts/road-kit.py
+node scripts/pack-assets.mjs road-kit.glb
+node scripts/bake-asphalt.mjs
+```
+
 Keep original GLBs in **models/**, outside the site root. Run **npm run assets:pack** to rebuild the matching files in **public/assets/**. The glTF Transform CLI runs with **--simplify false**. The packer preserves float positions for wheel, exhaust and building alignment, quantizes compatible attributes, applies Meshopt compression and encodes WebP textures up to 2048 px without upscaling. It decodes and compares every model before replacing the served files. The browser decoder is distributed with its [MIT license](public/assets/MESHOPT-LICENSE.md).
 
-The 17 models total 29.1 MB after packing, down from 64.6 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+The 18 models total 29.1 MB after packing, down from 64.7 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
 
 High through MAX load a local CC0 panorama according to the sun angle. The three environments come from Poly Haven. [Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky), [Venice Sunset](https://polyhaven.com/a/venice_sunset), [Shanghai Bund](https://polyhaven.com/a/shanghai_bund). The procedural sky remains available if a panorama cannot load.
 

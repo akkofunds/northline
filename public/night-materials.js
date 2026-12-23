@@ -216,10 +216,23 @@ const ASPHALT_FRAGMENT=`{
  vec4 wear=texture2D(noiseMap,vec2(x*.093,s*.0019));
  float edgeDist=min(x+7.,8.5-x);
  float run=1.-smoothstep(.03,.12+fwx,abs(abs(x)-5.99+.012*n1.b));
- float gutter=1.-smoothstep(-.04,.81,edgeDist);
+ float gutter=1.-smoothstep(-.04,1.03,edgeDist);
  float tar=1.-smoothstep(.008,.026+fwx,abs(lanePos-.13+.034*n1.b+.15*(wear.a-.5)));
  shade*=.92+.24*wear.r-.24*tar-.32*run;
- shade*=1.-.51*gutter;
+ shade*=1.-.61*gutter;
+ // Narrow strips of poured concrete under the rail and a darker
+ // longitudinal joint between the gutter and the compacted asphalt.
+ float drain=1.-smoothstep(.501-fwx,.515+fwx,edgeDist);
+ float coldJoint=1.-smoothstep(.014,.034+fwx,abs(edgeDist-.52));
+ shade*=1.-.52*coldJoint;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.244,.222)*(.78+.46*n3.r),drain);
+ // Cool patches where the direct sun is cut by banks of valley cloud.
+ float valley=texture2D(noiseMap,vec2(x*.009+s*.00148,s*.00291)).a;
+ float shelter=smoothstep(.42,.76,valley+.07*(wear.b-.5));
+ shade*=1.-.27*shelter;
+ float fringe=smoothstep(3.,8.,abs(x)+.67*n1.g);
+ float leaves=smoothstep(.51,.65,n2.g*.63+wear.b*.21+n1.b*.16);
+ shade*=1.-.48*fringe*leaves;
  float chip=smoothstep(.18,.69,n1.r*.21+n3.b*.79);
  shade*=.86+.25*chip;
  // Dust builds outside the travel lanes. Occasional dark transverse
@@ -252,7 +265,7 @@ const ASPHALT_FRAGMENT=`{
   if(aux>.05){edgeR=lineMask(x,5.55,.3,fwx)*dashMask(s,6.,.5,fws);edgeR=max(edgeR,lineMask(x,5.55+aux*${((EDGE.right-RAMP_EDGE.left+1.85-5.55)/AUX).toFixed(4)},.15,fwx));}
   float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
   // Clean white shoulder lines, broken lane dividers and cat’s eyes.
-  float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s,10.,.019,fws);
+  float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s-1.413,9.,.019,fws);
   totalEmissiveRadiance+=vec3(.9,.49,.14)*stud;
   paintMask=max(edgeL,max(edgeR,lanes));
   paint=vec3(.91,.92,.89)*paintMask*worn;

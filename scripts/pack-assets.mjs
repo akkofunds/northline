@@ -17,7 +17,8 @@ const cli=join(root,'node_modules/@gltf-transform/cli/bin/cli.js');
 const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).setVertexLayout(VertexLayout.SEPARATE)
  .registerDependencies({'meshopt.encoder':MeshoptEncoder,'meshopt.decoder':MeshoptDecoder});
 await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready]);
-const files=readdirSync(source,{recursive:true}).filter(f=>f.endsWith('.glb')).sort();
+const selected=process.argv[2];
+const files=readdirSync(source,{recursive:true}).filter(f=>f.endsWith('.glb')&&(!selected||f===selected)).sort();
 assert(files.length);
 const tmp=mkdtempSync(join(root,'.pack-'));
 const signature=doc=>{

@@ -14,7 +14,25 @@ function masonry(){
  }
  const map=new T.CanvasTexture(panel);
  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(.12,.12);map.colorSpace=T.SRGBColorSpace;
- return new T.MeshStandardMaterial({map,roughness:.91});
+ const material=new T.MeshStandardMaterial({map,roughness:.91});
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 spanPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nspanPoint=position;');
+  shader.fragmentShader='varying vec3 spanPoint;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   vec2 p=spanPoint.xy;
+   vec2 q=vec2(p.x,max(p.y-10.,0.));
+   float r=length(q)-18.;
+   float edge=1.-smoothstep(1.38,1.47,r);
+   float radial=atan(q.y,q.x)*18.+min(0.,p.y-10.)*sign(p.x);
+   float key=1.-smoothstep(.425,.5,abs(fract(radial*1.24)-.5));
+   vec3 rim=vec3(.42,.362,.28)*(.56+.44*key)*(.61+.39*smoothstep(0.,.35,r));
+   vec3 wall=texture2D(map,p*.104).rgb;
+   wall*=.74+.38*texture2D(map,vec2(p.x*.18,p.y*.013)).r;
+   wall*=1.-.45*smoothstep(28.7,31.,p.y);
+   float reveal=smoothstep(2.93,3.,abs(spanPoint.z));
+   diffuseColor.rgb*=mix(wall*.34,mix(wall,rim,edge),reveal);
+  `);
+ };
+ return material;
 }
 function span(){
  const arch=new T.Shape();
@@ -41,10 +59,20 @@ export function railway(root){
   group.name='Alpine Railway';group.rotation.y=-p.h;group.position.set(p.x,p.y,p.z);
   const bridge=new T.InstancedMesh(arch,stone,33);
   for(let i=-16;i<=16;i++)bridge.setMatrixAt(i+16,new T.Matrix4().makeTranslation(44*i,0,0));
-  bridge.castShadow=true;group.add(bridge);
+  bridge.castShadow=bridge.receiveShadow=true;group.add(bridge);
   const steel=0x383d43;
   group.add(rack(metal,box=>{
-   box(0,31.13,0,1452,.42,6.4,0x999892);
+   box(0,31.13,0,1452,.42,7.4,0xd0bfaa);
+   box(0,30.51,0,1452,.77,6.72,0x7a6350);
+   box(0,29.96,0,1452,.32,7.09,0xbbab91);
+   for(let j=-16;j<16;j++){
+    const x=j*44+22;
+    box(x,-85,0,5.96,210,7.31,0x927e67);
+    for(const y of [9.6,10.3,20.1])box(x,y,0,6.35,.46,7.86,0xc5af91);
+    box(x,24.88,0,2.45,9.33,6.7,0x87735d);
+    box(x,24.35,0,1.2,7.52,6.82,0x594b40);
+   }
+   for(let x=-724;x<725;x+=4.4)box(x,29.47,0,.56,.79,6.64,0xa79076);
    for(const n of [-1,1]){
     box(0,31.58,n*.8,1452,.16,.22,steel);
     box(0,32.05,n*3,1452,.18,.17,steel);

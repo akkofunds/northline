@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {assetURL} from './load-screen.js';
 import {pavementDetail} from './asphalt.js';
 import {TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
 import {GP_EDGE} from './gp-path.js';
@@ -27,6 +28,11 @@ const pavement=`
  float polish=(1.-smoothstep(.095,.58,abs(band-.92)+.14*(tar.g-.5)));
  float debris=smoothstep(4.3,7.1,edge)*smoothstep(.65,.86,chips.r);
  wear*=1.-polish*(.15+.14*streak.g)-.38*debris;
+ // Twin brake deposits converge before the apex. Each skid has
+ // a tight centre, feathered rubber and ragged edges in the aggregate.
+ float marks=smoothstep(.024,.27,abs(band-1.04+.15*(tar.b-.5)));
+ float brakingZone=smoothstep(.42,.68,streak.a*.62+tar.a*.38);
+ wear*=1.-(1.-marks)*(.1+.37*brakingZone);
  float aggregate=smoothstep(.091,.87,chips.r+streak.b*.18);
  wear*=.84+.27*aggregate;
  vec3 pavement=vec3(.099,.106,.117)*wear;
@@ -70,17 +76,22 @@ export function trackSurface(rubber){
  return surface;
 }
 
-export function rockCut(){
+export async function rockCut(){
+ const stone=await new T.TextureLoader().loadAsync(assetURL('./assets/alpine/gneiss.webp'));
+ stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.colorSpace=T.SRGBColorSpace;
  const rock=new T.MeshLambertMaterial({map:noise(),vertexColors:true,side:T.DoubleSide});
  rock.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.uniforms.stone={value:stone};
+  shader.fragmentShader='uniform sampler2D stone;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 p=vMapUv;
    vec4 broad=texture2D(map,p*.27);
    vec4 face=texture2D(map,p*vec2(1.2,.65)+.055*broad.rg);
    float moss=smoothstep(.49,.67,broad.g*.8+face.r*.2);
-   float layer=abs(fract(p.x*6.+broad.r*.38+broad.g*1.4+p.y*.5)-.5);
-   vec3 rock=mix(vec3(.16,.158,.149),vec3(.064,.096,.037),moss);
-   diffuseColor.rgb*=rock*(.44+.86*(face.b-.5)+.63*broad.r)*(.52+.48*smoothstep(0.,.094,layer));
+   vec3 grain=texture2D(stone,p*vec2(1.82,.77)+.052*broad.gb).rgb;
+   vec3 split=texture2D(stone,p*vec2(.63,.39)+face.rb*.036).rgb;
+   float layer=smoothstep(.083,.36,split.r*.85+grain.r*.44);
+   vec3 rock=mix(grain*vec3(.58,.63,.68),grain*vec3(.25,.43,.11),moss);
+   diffuseColor.rgb*=rock*(.44+.86*(face.b-.5)+.63*broad.r)*(.38+.94*layer);
   `);
  };
  return rock;
@@ -105,8 +116,14 @@ export function tunnelLining(){
    float dirt=.77+.28*stains.a+.21*(grit.r-.5)-.14*grout;
    float lower=mix(.36,1.,smoothstep(.1,2.9,p.x));
    vec3 cool=vec3(.15,.24,.38)*(.76+.35*stains.b);
-   vec3 warm=vec3(1.52,.81,.36)*(.24+1.48*light)*mainLamp;
-   diffuseColor.rgb*=dirt*lower*(cool+warm);
+   vec3 warm=vec3(1.62,.75,.28)*(.15+2.24*light)*mainLamp;
+   float porcelain=1.-smoothstep(4.38,4.65,p.x);
+   float tile=abs(fract(p.x*3.)-.5);
+   float tileJoint=abs(fract(p.y*1.48)-.5);
+   float finish=1.-.33*smoothstep(.432,.498,max(tile,tileJoint));
+   vec3 glaze=vec3(.068,.125,.18)*pow(.5+.5*cos(p.y*.698),2.);
+   diffuseColor.rgb*=dirt*lower*(cool+warm)*mix(1.,finish,porcelain);
+   diffuseColor.rgb+=glaze*porcelain+vec3(.82,.43,.17)*exp(-1.19*abs(p.x-1.82));
    diffuseColor.rgb+=streak*vec3(.86,.57,.33);
   `);
  };

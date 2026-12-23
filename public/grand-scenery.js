@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mountainSurface,setElevation,heightGLSL} from './mountain.js';
 import {crossings} from './alpine-crossings.js';
+import {roadKit} from './road-kit.js';
 import {railway} from './alpine-rail.js';
 import {woodlands} from './alpine-forest.js';
 import {GRAND,deckPoint} from './track.js';
@@ -71,7 +72,7 @@ function water(root,land){
 
 export async function grandScenery(scene){
  const root=new T.Group();root.name='Alpenpass';scene.add(root);
- const [material,stone]=await Promise.all([surface(),mountainSurface()]);
+ const [material,stone,hardware]=await Promise.all([surface(),mountainSurface(),roadKit(root)]);
  const terrain=massif(root,stone);
  const banks=slopes(root,material),clock=water(root,stone.userData.land);
  outcrops(root,material,banks);
@@ -83,7 +84,7 @@ export async function grandScenery(scene){
   survey,
   quality(q){lean=q.lean;},
   update(camera,lamps,time,s=start){
-   clock.value=time;terrainRange(camera,lean);
+   clock.value=time;terrainRange(camera,lean);hardware(s-start,lean);
    for(const mesh of banks){
     const b=mesh.geometry.boundingSphere;
     mesh.visible=camera.position.distanceToSquared(b.center)<((lean?1120:2300)+b.radius)**2;

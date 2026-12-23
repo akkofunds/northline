@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {terraces} from './kaze-venue.js';
 import {mountainSurface} from './mountain.js';
 
 // A stratovolcano beyond the first straight. Concentrate samples on
@@ -72,7 +73,9 @@ export function spectators(root,gp){
   if(random()<.115)continue;
   const x=64*j+32,y=row*128+51+random()*16;
   const skin=pick(['#bd8062','#e2af89','#955d49','#f4c9ac','#946b5b']);
-  const tee=pick(['#2c3e53','#ede8d7','#eb3421','#2157ab','#eaac31','#262934','#d2d5cc','#b93f35']);
+  const fabric=pick(['#2c3e53','#ede8d7','#d54432','#275399','#cf9b38','#262934','#d2d5cc','#b93f35']);
+  const tee=g.createLinearGradient(x-20,y+21,x+21,y+62);
+  tee.addColorStop(0,fabric);tee.addColorStop(.46,fabric);tee.addColorStop(1,'#141b27');
   g.save();g.beginPath();g.rect(x-32,row*128,64,128);g.clip();
   for(const n of [-1,1]){
    const cheer=random()<.21;
@@ -82,31 +85,43 @@ export function spectators(root,gp){
   oval(x,y+55,19,42,tee);oval(x,y+32,24,16,tee);
   oval(x,y+13,7,10,skin);oval(x,y,12,15,skin);
   oval(x,y-9,13,8,'#292427');
+  // Recess the eyes, shade the neck and pick out small patches of
+  // reflected sky in sunglasses and on the outside of the sleeve.
+  oval(x+1,y+2,10,4,'#482e2c56');
+  oval(x+5,y+2,2,1.4,'#2a2324');oval(x-4,y+2,2,1.4,'#292329');
+  oval(x+1,y+9,4,.92,'#572d25');oval(x-1,y+16,6,2,'#51261975');
+  if(j%3===1){oval(x-4,y+2,5,3,'#252638');oval(x+5,y+2,5,3,'#242935');oval(x+4,y+1,4,.85,'#92afcc');}
+  oval(x-14,y+23,5.9,2.3,'#ece1e038');
   if(random()<.5){oval(x,y-13,14,8,tee);oval(x+3,y-8,17,2,tee);}
   g.fillStyle='#11182b68';g.fillRect(x-22,y+48,44,18);
   g.restore();
  }
  const map=new T.CanvasTexture(atlas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
- const mat=new T.MeshBasicMaterial({map,color:0xb6bec7,side:T.DoubleSide,alphaTest:.39,alphaToCoverage:true});
- for(let block=-2;block<4;block++){
-  const positions=[],indices=[],uv=[];
-  for(let i=block*8;i<block*8+8;i++)for(let j=0;j<11;j++){
-   const r=16.4+j*1.03,y=j*.78+1.29;
+ const mat=new T.MeshBasicMaterial({map,vertexColors:true,color:0xb6bec7,side:T.DoubleSide,alphaTest:.39,alphaToCoverage:true});
+ const sections=terraces.map(([s,side,count])=>({s,side,count,tiers:8,step:7}));
+ for(let b=-2;b<4;b++)sections.push({s:b*80,side:1,count:8,tiers:11,step:10});
+ for(const {s,side,count,tiers,step} of sections){
+  const positions=[],indices=[],uv=[],colors=[];
+  for(let i=0;i<count;i++)for(let j=0;j<tiers;j++){
+   const r=side*(16.4+j*1.03),y=j*.78+1.29;
    const z=Math.floor(random()*4)/4,x=Math.floor(random()*22)/32;
-   for(let k=0;k<10;k++){
-    const p=gp.section(i*10+k*.94-4.55);
+   for(let k=0;k<step;k++){
+    const p=gp.section(s+i*step+k*.94-step*.455);
     const X=p.x-r*p.uz,Z=p.z+r*p.ux;
     // Turn each fan slightly towards the start for a three-quarter view.
     const l=positions.length/3;
-    for(const n of [-1,1])positions.push(X+n*.41,y,Z-n*.32,X+n*.41,y+1.87,Z-n*.32);
+    const dx=.41*p.ux+.32*p.uz*side,dz=.41*p.uz-.32*p.ux*side;
+    for(const n of [-1,1])positions.push(X+n*dx,y,Z+n*dz,X+n*dx,y+1.87,Z+n*dz);
+    const light=(1-.51*j/tiers)*(.7+.39*random());
+    for(const m of [.44,1,.44,1])colors.push(m*light,m*light,m*light*1.05);
     const u=x+k/32;
     uv.push(u,z,u,z+.25,u+1/32,z,u+1/32,z+.25);
     indices.push(l,l+1,l+2,l+1,l+3,l+2);
    }
   }
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);
-  const mesh=new T.Mesh(geo,mat);mesh.name='Home straight supporters';mesh.userData.closeDetail=true;
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);
+  const mesh=new T.Mesh(geo,mat);mesh.name=step===10?'Home straight supporters':'Trackside supporters';mesh.userData.closeDetail=true;
   root.add(mesh);
  }
  return night=>mat.color.setScalar(.49-.24*night);

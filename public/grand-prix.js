@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {roadKit} from './road-kit.js';
+import {venue,terraces} from './kaze-venue.js';
 import {highlands,spectators} from './kaze-scenery.js';
 import {bloomSource} from './material-patch.js';
 import {forest} from './gp-forest.js';
@@ -18,7 +20,7 @@ export async function buildGP(scene){
  const random=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;};
  const root=new T.Group();root.name='Kaze Grand Prix';scene.add(root);
  const cube=new T.BoxGeometry();
- const [woodland]=await Promise.all([forest(root),highlands(root)]);
+ const [woodland,rock,hardware]=await Promise.all([forest(root),rockCut(),roadKit(root,gp),highlands(root)]);
  const fans=spectators(root,gp);
  const plain=new T.MeshLambertMaterial(),glow=new T.MeshBasicMaterial();
  const glazing=new T.MeshStandardMaterial({metalness:.61,roughness:.18,envMapIntensity:1.2});
@@ -33,6 +35,42 @@ export async function buildGP(scene){
  }
  function bar(p,r,y,l,h,w,color,mat=plain,turn=0){
   instance(mat,cube,...pos(p,r,y),l,h,w,Math.atan2(-p.uz,p.ux)+turn,color);
+ }
+ venue({bar,instance,plain,glazing,led,canvasMap,pos,root,groups});
+ // The outside terraces follow the bend. Roof cantilevers and seat
+ // boards widen towards the outside so their edges meet on curves.
+ const joint=new T.BoxGeometry().rotateX(.59);
+ const cantilever=new T.BoxGeometry().rotateX(.083);
+ for(const [start,side,count] of terraces)for(let i=0;i<count;i++){
+  const s=start+i*7,p=gp.section(s);
+  const r=side*21.1,turn=Math.atan2(-p.uz,p.ux);
+  const width=7.12*(1-r*gp.curvature(s));
+  for(let j=0;j<8;j++){
+   const d=side*(16.5+j*1.03),y=j*.78+.95;
+   bar(p,d,(y-3)/2,width,y+3,1.13,0x686862);
+   bar(p,d,y+.25,width,.5,1,(j+i)%5?blue:ice);
+  }
+
+  bar(p,side*26.05,4.8,.32,15,.32,steel);
+  bar(p,side*26.05,9.12,width,5.12,.22,0x26323a);
+  bar(p,side*15.92,1.53,width,.16,.19,steel);
+  bar(p,side*15.92,2.41,width,.09,.11,steel);
+  bar(p,side*15.91,2,.11,1.04,.16,steel);
+  instance(plain,cantilever,...pos(p,r,12.04),width,.37,12.1,turn+(side===1?0:Math.PI),0xe4e4e1);
+  instance(plain,joint,...pos(p,side*23.94,10.31),.19,.22,5.05,turn+(side===1?0:Math.PI),steel);
+  // Tie back both canopy edges to the outer columns.
+  for(const k of [-1,1]){
+   const post=gp.section(s+k*3.4);
+   bar(post,side*25.7,8.8,.14,6.4,.14,steel);
+   bar(post,side*21,11.46,.19,.27,11.12,steel);
+   bar(post,side*15.6,7.05,.095,9.23,.095,steel);
+  }
+  bar(p,side*15.24,12.42,width,.88,.31,i%5===0?red:blue);
+  bar(p,side*15.35,11.96,width,.07,.22,0xffeac6,led);
+  if(i%2===0){
+   bar(p,side*25,13.82,.08,5.04,.08,steel);
+   bar(gp.section(s+1.11),side*25,15.49,2.18,1.28,.045,i%4?red:ice);
+  }
  }
  const signCache=new Map();
  function sign(copy,bg='#092958',fg='#ffffff'){
@@ -69,7 +107,7 @@ export async function buildGP(scene){
   }
  });
  rubber.channel=1;rubber.colorSpace=T.NoColorSpace;
- const asphalt=trackSurface(rubber),rock=rockCut(),lining=tunnelLining();
+ const asphalt=trackSurface(rubber),lining=tunnelLining();
  const grassMap=canvasMap(256,256,c=>{
   c.fillStyle='#c3c8a0';c.fillRect(0,0,256,256);
   c.fillStyle='#bac398';c.fillRect(0,0,256,128);
@@ -82,6 +120,23 @@ export async function buildGP(scene){
  const fence=new T.MeshBasicMaterial({side:T.DoubleSide,alphaTest:.4,map:canvasMap(128,128,c=>{
   c.strokeStyle='#56606c';c.lineWidth=1.5;c.beginPath();
   for(let n=-128;n<256;n+=16){c.moveTo(n,0);c.lineTo(n+128,128);c.moveTo(n,0);c.lineTo(n-128,128);}c.stroke();
+ })});
+ // Broken paint and cast ribs on the rumble strips. Preserve
+ // the original width of the safety area in both directions.
+ const kerb=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,map:canvasMap(256,512,c=>{
+  c.fillStyle='#deded9';c.fillRect(0,0,256,512);
+  for(let y=0;y<512;y+=64){
+   const rib=c.createLinearGradient(0,y,0,y+64);
+   for(const [at,col] of [[0,'#5c5854'],[.09,'#bab7b3'],[.34,'#ffffff'],[.7,'#e2e1d7'],[1,'#929090']])rib.addColorStop(at,col);
+   c.fillStyle=rib;c.fillRect(21,y,212,64);
+  }
+  for(let k=0;k<7200;k++){
+   c.fillStyle=k%4?'#272a3021':'#fffbdf42';
+   c.fillRect(random()*256,random()*512,random()*4,random()*9);
+  }
+  for(let k=0;k<104;k++){
+   c.fillStyle='#17161c24';c.fillRect(12+random()*172,random()*512,random()*4,random()*200);
+  }
  })});
  const ribbons=new Map();
  function strip(mat,a,b,c,d,col=ice,u=1,v=1,start=0,left=0){
@@ -150,9 +205,17 @@ export async function buildGP(scene){
    }
    road(n*8.37,.018,n*8.58,.018,ice);
    if(!straight&&i%2===0)road(n*11.06,.056,n*11.25,.056,ice);
-   road(n*GP_EDGE,.002,n*9.93,.05,(i>>1)%2?red:ice);
-   road(n*9.93,.031,n*11.4,.03,0x476461);
-   road(n*11.4,.03,n*14.2,.025,straight?0x666b72:0x575c61);
+   road(n*GP_EDGE,.002,n*9.93,.05,i%2?red:ice,kerb);
+   road(n*9.93,.031,n*11.4,.03,0x347569,verge,1,step/4,s/4);
+   road(n*11.4,.03,n*14.2,.025,straight?0x818888:0x747779,verge,1,step/6,s/6);
+   if(!straight&&!tunnel&&Math.abs(gp.curvature(s+18))>.004){
+    // Recess the outside drainage channel and paint staggered white
+    // diagonal bars on the exposed concrete beyond the kerb.
+    const mark=(t,d)=>pos(gp.section(t),n*d,.047);
+    strip(stripes,mark(s,11.5),mark(s+1,11.5),mark(s+1.42,13.28),mark(s+2.42,13.28),0xb9bcb2);
+   }
+   road(n*13.49,.05,n*14.19,.048,0x464949);
+   road(n*14.19,.048,n*14.44,.04,0x252831);
    road(n*14.2,.024,n*20,0,straight?0x646a74:0x749756,straight?stripes:verge,1,step/9,s/9);
    road(n*20,0,n*43,-3.5,0x789751,verge,3,step/9,s/9);
    const side=n*GP_WALL;
@@ -167,7 +230,11 @@ export async function buildGP(scene){
     strip(lining,pos(a,n*14.4,6.2),pos(a,n*11,9),pos(b,n*14.4,6.2),pos(b,n*11,9),0x6b7785,9,step,s,6.2);
     road(n*14,1.04,n*14,1.47,0xf27923);
     road(n*14,1.61,n*14,1.76,ice);
-    bar(a,14.27*n,3.58,.27,6.9,.32,steel);
+    if(i%6===0)bar(a,14.27*n,3.58,.27,6.9,.32,steel);
+    for(const y of [4.78,4.95,5.12])bar(a,n*14.12,y,3.11,.122,.16,black);
+    bar(a,n*10.4,8.61,3.14,.21,.21,black);
+    bar(a,n*13.92,1.78,3.13,.064,.1,0xffcf94,led);
+    if(i%3===0)bar(a,n*13.91,2.22,1.9,.09,.13,0x92f6e4,led);
     bar(a,8.2*n,8.58,2.54,.18,.7,0xffedbf,led);
     bar(a,5.7*n,8.8,3.15,.37,.48,steel);
     if(i%4===0)bar(a,n*14.18,1.7,.27,.45,.27,0x65faff,glow);
@@ -178,7 +245,8 @@ export async function buildGP(scene){
   }
   if(tunnel){
    strip(lining,pos(a,-11,9),pos(a,11,9),pos(b,-11,9),pos(b,11,9),0x67645f,34,step,s,12);
-   if(i%3===0)bar(a,0,8.78,.66,.32,22.7,black);
+   if(i%6===0)bar(a,0,8.78,.41,.26,22.7,black);
+   if(i%2===0)for(const n of [-1,1])bar(a,n*1.45,8.6,6.14,.32,.24,0x44464c);
    for(const n of [-1,1])road(n*11,9,n*39,-.6,0x587044,verge,3,step/8,s/8);
   }
   here=next;a=b;if(i%100===99||i===count-1)flush();
@@ -206,6 +274,15 @@ export async function buildGP(scene){
   for(const n of [-1,1])bar(p,n*15.1,4,.78,8,.86,steel);
   bar(p,0,7.8,1,2.55,31.3,black);
   face(gp.section(s-.55),0,7.8,15.6,2.42,sign(text,'#101929'));
+  for(const n of [-1,1]){
+   bar(p,n*11.7,7.8,1.18,2.36,7.61,n===1?blue:red);
+   for(const y of [6.38,9.19])bar(p,n*7.68,y,1.42,.16,15.74,steel);
+   bar(p,n*15.1,3,1.5,5.96,1.67,0x73777e);
+   for(let k=0;k<6;k++)bar(p,n*15.1,1.04+k*.67,1.56,.22,1.73,k%2?ice:red);
+  }
+  bar(p,0,9.84,.085,.095,31.32,steel);
+  for(let j=-14;j<=14;j+=2)bar(p,j,9.54,.084,.85,.083,steel);
+  bar(p,0,6.5,1.08,.08,27.11,0xffe5be,led);
   if(start){
    bar(p,0,5.96,.65,1.43,5.66,black);
    for(const side of [-1,0,1]){
@@ -392,7 +469,8 @@ export async function buildGP(scene){
    asphalt.needsUpdate=true;
   }
   asphalt.envMapIntensity=q.physical?.22:.72;
-  asphalt.roughness=.84-q.wet*.086;},update(time,night,elapsed,camera){
+  asphalt.roughness=.84-q.wet*.086;},update(time,night,elapsed,camera,station){
+  hardware(station,low);
   woodland(camera,low);fans(night);rotateWheel(time,camera,night);
   led.color.setScalar(1.51+night*3.3);glow.color.setScalar(1+night*1.75);
   for(const mesh of groups){

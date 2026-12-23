@@ -124,7 +124,16 @@ export async function woodlands(root,hills){
    for(const n of [-1,1]){
     const high=uphill(s)*n>0;
     if(!high&&style==='lake'&&Math.sin(.023*s)>.04)continue;
-    if(high&&VILLAGES.some(c=>s>=c-27&&s<c+249))continue;
+    const offset=high?VILLAGES.find(c=>s>=c-27&&s<c+249):undefined;
+    if(offset!==undefined){
+     const d=15.75;
+     if(Math.cos(s*.079)>.02)plant({x:p.x,z:p.z,y:bank(s,p,n,d),ux:Math.sin(p.h),uz:-Math.cos(p.h)},n*d,1.32,'bush',false);
+     if(Math.abs(((s-offset+24)%24)-12)<2.32){
+      const x=19;
+      tree(p.x+n*x*Math.cos(p.h),bank(s,p,n,x)-1.16,p.z+n*x*Math.sin(p.h),8+4*Math.sin(s*.42));
+     }
+     continue;
+    }
     const cluster=Math.sin(s*.015)+.5*Math.sin(s*.032+n);
     if((style==='pasture'||style==='village')&&cluster<.35)continue;
     const density=style==='woods'?1:.53+cluster*.35;

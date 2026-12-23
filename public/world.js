@@ -232,9 +232,9 @@ export function buildWorld(scene,loopOnly=false){
      // The W-beam and the exposed lip of the tarmac follow the exact
      // same road samples as the collision boundary.
      const profile=points=>n>0?points:points.reverse();
-     sweep(d,geo.barrier,a,b,()=>profile([[x,0],[x,.12],[x+n*.48,.12],[x+n*.48,-.05]]),wallMode);
-     sweep(d,geo.metal,a,b,()=>profile([[x+.11*n,.46],[x,.51],[x,.59],[x+.07*n,.65],
-       [x,.72],[x,.8],[x+.12*n,.84],[x+.16*n,.83],[x+.16*n,.46]]));
+     sweep(d,geo.barrier,a,b,()=>profile([[x,0],[x,.078],[x+n*.041,.12],[x+n*.42,.12],[x+n*.48,.079],[x+n*.48,-.05]]),wallMode);
+     sweep(d,geo.metal,a,b,()=>profile([[x+.15*n,.437],[x+.106*n,.44],[x+.021*n,.491],[x,.518],[x,.569],[x+.016*n,.59],[x+.079*n,.634],[x+.079*n,.66],
+       [x+.016*n,.7],[x,.725],[x,.789],[x+.021*n,.81],[x+.11*n,.848],[x+.16*n,.843],[x+.16*n,.46]]));
      for(const [i0,i1] of runs(d,a,b,k=>d.FLAG[k]&SECTION.tunnel))
       sweep(d,geo.barrier,i0,i1,()=>profile([[x+.2*n,0],[x+.32*n,1.1],[x+.76*n,1.1]]),wallMode);
     }

@@ -6,21 +6,23 @@ import {assetURL} from './load-screen.js';
 // It is data, so keep it linear. The mountain meshes provide the larger
 // forms and their real silhouettes, parallax and lighting.
 export async function mountainSurface(volcano=false){
- const relief=await new T.TextureLoader().loadAsync(assetURL('./assets/alpine/relief.webp'));
+ const loader=new T.TextureLoader();
+ const [relief,cliff]=await Promise.all(['relief','gneiss'].map(name=>loader.loadAsync(assetURL('./assets/alpine/'+name+'.webp'))));
+ cliff.wrapS=cliff.wrapT=T.RepeatWrapping;cliff.colorSpace=T.SRGBColorSpace;
  relief.wrapS=relief.wrapT=T.RepeatWrapping;
  relief.anisotropy=2;
  const material=new T.MeshLambertMaterial({side:T.DoubleSide});
  if(!volcano)material.userData.land=surveyUniforms();
  material.defines={...material.defines,VOLCANO:volcano?1:0};
  material.onBeforeCompile=shader=>{
-  shader.uniforms.relief={value:relief};
+  shader.uniforms.relief={value:relief};shader.uniforms.cliff={value:cliff};
   if(!volcano)Object.assign(shader.uniforms,material.userData.land);
   shader.vertexShader='varying vec3 terrainPos,terrainUp;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    terrainPos=position;
    terrainUp=normal.y<0.?-normal:normal;
   `);
-  shader.fragmentShader=(volcano?'':heightGLSL)+'varying vec3 terrainPos,terrainUp; uniform sampler2D relief;\n'+shader.fragmentShader
+  shader.fragmentShader=(volcano?'':heightGLSL)+'varying vec3 terrainPos,terrainUp; uniform sampler2D relief,cliff;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`
     vec3 p=terrainPos;
     vec3 slope=normalize(terrainUp);
@@ -49,11 +51,11 @@ export async function mountainSurface(volcano=false){
     float basin=clamp(.56+variation-.54*trough,.14,.94);
     float bed=altitude+353.*variation+72.*cos(.003*p.x+.002*p.z)+128.*slope.z;
     #if VOLCANO==1
-     float snowLine=801.;
+     float snowLine=706.;
      float timber=378.;
      float threshold=.795;
     #else
-     float snowLine=1210.;
+     float snowLine=1075.;
      float timber=620.;
      float threshold=.714;
     #endif
@@ -61,12 +63,20 @@ export async function mountainSurface(volcano=false){
     // the snow line. Dirty snow in the gullies takes on the sky colour.
     float cap=smoothstep(snowLine-210.,snowLine+440.,bed);
     float shelter=pitch+.25*trough+.09*(talus.r-.5)+.18*(cap-1.);
-    float ice=cap*smoothstep(threshold-.088,threshold+.09,shelter);
+    // Resolve vertical ribs on the cliff face instead of stretching
+    // the summit texture down it. Mineral veins interrupt the snow edge.
+    vec2 strata=vec2(p.x*.78+p.z*.625,p.y+.17*p.x-.21*p.z);
+    vec3 faults=texture2D(cliff,strata*.0021+.037*talus.rb).rgb;
+    float split=clamp(faults.r*2.16-.39,-.34,.52);
+    float ice=cap*smoothstep(threshold-.068,threshold+.081,shelter+.24*split);
+    ice=max(ice,.72*smoothstep(.60,.86,trough+.35*split)*smoothstep(snowLine-520.,snowLine+130.,bed));
     float woods=(1.-smoothstep(timber-130.,timber+188.,bed))*smoothstep(.53,.87,pitch);
     vec3 rock=mix(vec3(.036,.043,.054),vec3(.235,.218,.206),dust);
     vec3 pine=mix(vec3(.008,.036,.031),vec3(.122,.171,.066),smoothstep(.31,.86,dust+.28*variation));
     vec3 snow=mix(vec3(.285,.435,.65),vec3(.94,.98,1.04),clamp(.39+basin,0.,1.));
-    vec3 soil=mix(rock,pine,woods);
+    rock*=vec3(.77,.84,.92)*clamp(.84+1.41*split,.28,1.46);
+    snow*=mix(.84+split*.45,1.13,smoothstep(.78,.97,pitch));
+    vec3 soil=mix(rock,pine*(.84+.63*split),woods);
     diffuseColor.rgb=mix(soil*(.39+1.08*basin),snow,ice);
    `).replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
@@ -97,10 +107,15 @@ export async function mountainSurface(volcano=false){
      float range=length(vViewPosition);
      float foot=1.-smoothstep(375.,1700.,altitude);
      float path=range*(.000052+foot*.000135);
-     float stratus=(altitude-490.+195.*variation)/179.;
+     // Broken banks of low cloud wrap the shoulders behind the trees.
+     vec4 cloud=texture2D(relief,grain*vec2(.00026,.00092)+cuts.bb*.036);
+     float stratus=(altitude-535.+135.*variation+265.*(cloud.b-.5)+91.*sin(p.z*.002+p.x*.003))/131.;
      float pocket=exp(-stratus*stratus);
-     float veil=1.-exp(-path*(.86+.27*path)-pocket*.52*smoothstep(1080.,4610.,range));
+     float curl=smoothstep(.33,.76,cloud.b+.21*(talus.r-.5)+.27*variation);
+     float fogBank=pocket*(.13+1.16*curl)*smoothstep(590.,3600.,range);
+     float veil=1.-exp(-path*(.68+.21*path)-fogBank);
      vec3 air=fogColor*mix(vec3(.45,.61,.84),vec3(.91,.955,1.),smoothstep(850.,14700.,range));
+     air=mix(air,fogColor*vec3(1.19,1.16,1.13),clamp(fogBank,0.,1.));
      gl_FragColor.rgb=mix(gl_FragColor.rgb,air,veil);
     #endif
    `);

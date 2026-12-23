@@ -1,7 +1,9 @@
 import * as T from 'three';
 import {GRAND,deckPoint} from './track.js';
+import {lakes,villageSigns} from './alpine-lakes.js';
+import {hamlets} from './alpine-hamlets.js';
 import {bank,point} from './alpine-terrain.js';
-import {BORES,VILLAGES,uphill} from './grand-loop.js';
+import {BORES,VILLAGES,uphill,waterLevel} from './grand-loop.js';
 import {bloomSource} from './material-patch.js';
 
 function at(s,x,y){
@@ -33,71 +35,10 @@ export function landmarks(root){
    meshes.push(mesh);root.add(mesh);list.length=0;
   }
  }
- // Pitched eaves, chalet balconies and shutters in the lower valleys.
- function lodge(s,n,x,scale,color,chapel=false){
-  const p=point(s),c=Math.cos(p.h),u=Math.sin(p.h);
-  const base=bank(s,p,n,x)-.6;
-  const angle=-p.h+(n<0?Math.PI:0);
-  function box(a,b,z,w,h,d,paint,lit=false,tilt=0){
-   const m=new T.Matrix4().makeRotationY(angle);
-   const pos=new T.Vector3(a*scale,b*scale,z*scale).applyMatrix4(m);
-   pos.add(new T.Vector3(p.x+n*c*x,base,p.z+n*u*x));
-   if(tilt)m.multiply(new T.Matrix4().makeRotationX(tilt));
-   m.scale(new T.Vector3(w*scale,h*scale,d*scale)).setPosition(pos);
-   parts[+lit].push({m,c:paint});
-  }
-  const wood=0x5f3823,slate=0x393941,glass=0x426176;
-  box(0,-5.2,0,10,17.4,14,0xd2cab6);
-  box(0,5.8,0,10,4.8,14,color);
-  for(const y of [3.6,7.91])box(0,y,0,10.35,.26,14.36,wood);
-  for(const z of [-6.82,6.82])box(-5.1,5.84,z,.26,4.5,.27,wood);
-  // Timber balconies with geranium boxes and projecting roof beams.
-  for(const z of [-5.1,0,5.1]){
-   box(-6.85,5.01,z,.44,.35,2.73,0x442821);
-   box(-6.91,5.22,z,.55,.3,2.82,0x41622b);
-   for(let j=-2;j<=2;j++)box(-7.1,5.37+.06*Math.cos(j*4),z+j*.51,.38,.31,.42,j%2?0xeb674c:0xb8152a);
-   box(-6,7.96,z,2.06,.27,.26,wood);
-  }
-  for(let j=0;j<7;j++)box(0,8.3+j*.5,0,10,.52,14-2*j,color);
-  for(const sign of [-1,1]){
-   box(0,9.5,sign*4.13,12.4,.39,9.6,slate,false,sign*.456);
-   for(const x of [-4,0,4])for(const y of [2,6]){
-    box(x,y,sign*7.04,1.2,1.84,.16,glass);
-    box(x,y,sign*7.14,.1,1.84,.09,0xdac1a3);
-   }
-  }
-  for(const z of [-4.6,0,4.6]){
-   for(const y of [2.2,6.1]){
-    box(-5.03,y,z,.12,2.1,1.87,wood);
-    box(-5.13,y,z,.17,1.84,1.56,glass);
-    if(y>4||z>0)box(-5.21,y,z,.028,1.7,1.49,0xf6b561,true);
-    box(-5.25,y,z,.1,1.84,.08,0xe8e3d7);
-    box(-5.25,y+.3,z,.1,.08,1.66,0xe8e3d7);
-    for(const k of [-1,1])box(-5.15,y,z+k*1.29,.21,2,.72,0x365245);
-   }
-  }
-  box(-5.83,4.27,0,2,.29,14.1,wood);
-  box(-6.76,5.26,0,.17,.17,14.1,wood);
-  for(let k=-12;k<=12;k++)box(-6.74,4.73,k*.56,.16,1.1,.3,wood);
-  box(2.42,11.17,2.31,.92,3.45,.84,0xb49d87);
-  if(chapel){
-   // The Swiss cross on a hanging flag faces the road on both approaches.
-   box(-8.1,4,-5,.11,10,.11,0xc4bbae);
-   box(-9.4,7.6,-5,2.71,2.71,.07,0xd4201a);
-   box(-9.4,7.6,-5,.52,1.78,.1,0xffffff);
-   box(-9.4,7.6,-5,1.78,.52,.1,0xffffff);
-   box(-1,9,8,5,19,5,0xede6d6);
-   box(-1,17,8,5.45,3,5.45,0x55403b);
-   for(let j=0;j<21;j++)box(-1,18.5+j*.47,8,6-j*.29,.51,6-j*.29,0x48444c);
-   box(-1,28.8,8,.16,3,.16,wood);box(-1,29.3,8,.16,.18,1.7,wood);
-  }
- }
+ lakes(root);villageSigns(root,at,beam,batch);
+ hamlets(root,parts,batch,meshes);
  for(const centre of VILLAGES){
   const n=Math.sign(uphill(centre));
-  for(let i=0;i<7;i++){
-   const s=centre+i*37;
-   lodge(s,n,22+(i%3)*6,.86+.12*(i%3),[0x956347,0xa57755,0xe3dbc8][i%3],i===3);
-  }
   // Follow the terrace with a two-rail split timber fence.
   let last;
   for(let j=0;j<=64;j++){
@@ -117,6 +58,19 @@ export function landmarks(root){
  for(const s of [712,7040,13550,19130,21680,32520,39060,46440,51730,60830]){
   const n=Math.sign(uphill(s)),A=at(s-34,-n*84,9),B=at(s+53,n*103,94);
   const base=(f,z,out)=>{out.lerpVectors(A,B,f);out.y-=47*f*(1-f);out.z+=z;return out;};
+  // A reinforced landing and pile cap where the lake lift starts.
+  if(s===712){
+   const y=waterLevel(s);
+   const v=(x,h,z)=>new T.Vector3(A.x+x,y+h,A.z+z);
+   beam(v(0,-13,0),v(0,1.04,0),7,8,0x796f64);
+   beam(v(0,.92,0),v(0,1.44,0),9,12,0xb5ad98);
+   for(const n of [-1,1]){
+    beam(v(-4.5,1.6,n*5.9),v(4.5,1.6,n*5.9),.25,.25,0x242733);
+    for(const x of [-4,0,4])beam(v(x,1.4,n*5.9),v(x,2.65,n*5.9),.1,.11,0x464038);
+    beam(v(-4,2.63,n*5.9),v(4,2.63,n*5.9),.085,.083,0x52473c);
+    beam(v(n*2.9,1.45,0),A.clone().add(new T.Vector3(0,-5,0)),.44,.44,0x545655);
+   }
+  }
   // The sheaves sit above both cable paths, with open space over the road.
   for(const p of [A,B]){
    const foot=p.clone();foot.y-=190;
@@ -170,7 +124,7 @@ export function landmarks(root){
   }
   light.color.setRGB(.07+lamps*1.75,.14+lamps*1.2,.41+lamps*.7);
   for(const mesh of meshes){
-   const b=mesh.boundingSphere;
+   const b=mesh.boundingSphere??mesh.geometry.boundingSphere;
    mesh.visible=camera.position.distanceToSquared(b.center)<((lean?1250:2450)+b.radius)**2;
   }
  };

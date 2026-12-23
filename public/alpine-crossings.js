@@ -79,6 +79,16 @@ export function crossings(root){
     beam(at(s+face*2.435,x,4),at(s+face*2.435,x,44),.13,.075,0xffe6b8,lights,axis);
    }
   }
+  // Steel wind bracing and a service catwalk across the upper bays.
+  for(const n of [-1,1]){
+   beam(at(s,.75+11*n,26.3),at(s,.75-11*n,43.5),.79,1.1,red,beams,axis);
+   for(const y of [12,24,40]){
+    const x=.75+12.1*n;
+    beam(at(s,x,y),at(s,x,y+.47),3.63,4.96,lead,beams,axis);
+   }
+  }
+  for(let k=-10;k<=10;k+=2)beam(at(s,k+.75,44.6),at(s,k+.75,46.7),.08,.1,lead);
+  for(const y of [46.05,46.68])beam(at(s,-10,y),at(s,11.5,y),.09,.11,lead);
   for(const y of [-3,26,44]){
    beam(at(s,-11.4,y),at(s,12.9,y),y<0?4:2.3,3.3,chalk,beams,axis);
    for(const n of [-1,1])if(y>0){
@@ -93,7 +103,11 @@ export function crossings(root){
    const t=Math.abs(j)/16,s=LAKE_SPAN+j*9;
    const h=t<=1?5+44*t*t:49*(2-t)**1.42+.43;
    const top=at(s,x,h);
-   if(last)cable(last,top,.21,lead);
+   if(last){
+    cable(last,top,.225,red);
+    const join=top.clone();join.y+=.35;
+    cable(top,join,.315,lead);
+   }
    if(Math.abs(j)!==16){
     cable(at(s,foot,-.75),top,.056,0x637987);
     beam(at(s,foot,-1),at(s,foot,.6),.5,.55,lead);
