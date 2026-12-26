@@ -7,6 +7,15 @@ export const TUNNEL_IN=10320,TUNNEL_OUT=10740;
 const depth=(s,start,end)=>Math.min(s-start,end-s);
 export const passDepth=s=>Math.max(depth(s,938,2870),depth(s,4550,7740),depth(s,11800,13900));
 export const forestPass=s=>passDepth(s)>0;
+// Shared by the rock face and its tree line. Distances run outward from
+// the road centre, heights are relative to the edge of the flat circuit.
+export function passBank(s,side){
+ const t=Math.max(0,Math.min(1,(passDepth(s)-3)/29)),fade=t*t*(3-2*t);
+ const height=fade*(.55+Math.max(0,side*Math.sin(.013*s)+.36*Math.cos(.035*s))*10);
+ const shoulder=21.6+Math.sin(s*.28),crest=25+1.4*Math.sin(s*.076);
+ const slope=r=>-3.5*(r-20)/23*(1-fade);
+ return {shoulder,crest,base:height*.63+slope(shoulder),top:height+slope(crest)};
+}
 export const ridgeTunnel=s=>s>TUNNEL_IN&&s<TUNNEL_OUT;
 const bends=[
  // East sector. Two staggered squares feed a long bowl.
@@ -61,5 +70,6 @@ for(const [i,p] of bends.entries()){
  gpTurns.push({entry,apex:(entry+length)/2,exit:length,radius,angle});
 }
 straight(...stripe);
-export const GP_KM=(length/1000).toFixed(2);
+export const GP_LENGTH=length;
+export const GP_KM=(GP_LENGTH/1000).toFixed(2);
 export const gpBox=i=>[-8*i,i%2===0?-3.7:3.7];

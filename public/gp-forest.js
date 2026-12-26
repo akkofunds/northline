@@ -1,12 +1,14 @@
 import * as T from 'three';
+import {uploadInstances} from './render-budget.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {assetURL} from './load-screen.js';
-import {gpTurns,forestPass,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
+import {gpTurns,forestPass,passBank,TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
+import {terraces} from './kaze-venue.js';
 import {gp} from './course.js';
 
 // A patch is aligned to the road tangent. Render all visible patches in
 // one draw and keep them out of the clearcoat and shadow-map passes.
-function meadow(){
+export function meadow(wild=false){
  let seed=9362;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const v=[],c=[],normals=[];
@@ -16,6 +18,30 @@ function meadow(){
   for(const color of [root,root,tip]){
    c.push(color.r,color.g,color.b);
    normals.push(0,1,0);
+  }
+ }
+ if(wild){
+  // Loose clusters of buttercups, rosebay and oxeye daisies. Draw petals
+  // in the same opaque pass as the grass so the field needs no alpha sort.
+  for(let i=0;i<17;i++){
+   const x=random()*7.4-3.7,z=random()*1.4-.7;
+   const tint=[0xf9b733,0xf9cf4f,0xfff8e9,0xdf84c6,0x9274ea][i%5];
+   for(let j=0;j<3;j++){
+    const a=x+random()*.43,b=z+random()*.24,h=.31+random()*.31;
+    tip.setHex(0x91a43c);blade(a,b,h,.012,0,0);
+    tip.setHex(tint);
+    const w=.021+random()*.018;
+    for(let k=0;k<5;k++){
+     const angle=k*Math.PI*.4+j;
+     v.push(a,h,b);
+     c.push(.83,.42,.047);normals.push(0,1,0);
+     for(const side of [-.52,.52]){
+      const dx=w*Math.cos(angle+side),dz=w*Math.sin(angle+side);
+      v.push(a+dx,h+.56*dx+.31*dz,b+dz);
+      c.push(tip.r,tip.g,tip.b);normals.push(0,1,0);
+     }
+    }
+   }
   }
  }
  for(let clump=0;clump<106;clump++){
@@ -39,14 +65,38 @@ function meadow(){
  };
  const mesh=new T.InstancedMesh(geo,mat,144);
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
- mesh.name='Kaze verge';mesh.userData.closeDetail=true;
+ mesh.name=wild?'Alpine wildflowers':'Kaze verge';mesh.userData.closeDetail=true;
  mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;
  return mesh;
 }
 
+// The maple GLB marks its leaf cards as MASK, but the RGB atlas carries
+// no alpha. Match the three clusters on the atlas with a lobed silhouette
+// and slim stems. Only the maple needs this extra sampler.
+function mapleMask(){
+ const c=document.createElement('canvas');c.width=c.height=512;
+ const pen=c.getContext('2d');pen.scale(2,2);
+ pen.fillStyle='black';pen.fillRect(0,0,256,256);
+ pen.fillStyle=pen.strokeStyle='white';pen.lineWidth=2.8;
+ const blade=[[0,-1],[.1,-.73],[.19,-.79],[.15,-.48],[.33,-.57],[.27,-.26],
+  [.66,-.63],[.59,-.46],[.87,-.47],[.69,-.12],[1,-.16],[.79,.02],[.94,.09],
+  [.54,.23],[.8,.38],[.68,.43],[.74,.59],[.29,.53],[.39,.76],[0,.44]];
+ const branch=(x,y,r,angle)=>{
+  pen.beginPath();pen.moveTo(133,80);pen.lineTo(x,y);pen.stroke();
+  pen.save();pen.translate(x,y);pen.rotate(angle);pen.scale(r,r);
+  pen.beginPath();
+  for(const [a,b] of blade)pen.lineTo(a,b);
+  for(let i=blade.length-1;i>=0;i--)pen.lineTo(-blade[i][0],blade[i][1]);
+  pen.closePath();pen.fill();pen.restore();
+ };
+ branch(84,47,68,-.94);branch(175,64,62,1.25);branch(109,163,67,-2.94);
+ pen.beginPath();pen.moveTo(133,0);pen.lineTo(133,80);pen.stroke();
+ const map=new T.CanvasTexture(c);map.flipY=false;map.anisotropy=2;
+ return map;
+}
+
 // The packed oak contains a second, low-detail mesh for the forest canopy.
-// Only rebuild the visible sets as the car crosses the next 10 m of track.
-export async function forest(root){
+export async function forest(root,landscape){
  // Partition by world position once. A tight bend can show two different
  // parts of the circuit at once, so distance along the centreline isn't enough.
  const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
@@ -61,7 +111,14 @@ export async function forest(root){
     // The maple was packed for a night scene with a bright emissive leaf
     // texture. Light it from the circuit sky so the edges don't glow.
     const leaf=!!o.material.alphaTest;
-    const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.54:0,alphaToCoverage:leaf});
+    const maple=leaf&&name==='maple';
+    const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.32:0,alphaToCoverage:leaf});
+    if(maple){
+     m.alphaMap=mapleMask();
+     // The leaf UVs span -1 to 0. Match the colour texture's wrap mode.
+     m.alphaMap.wrapS=m.map.wrapS;m.alphaMap.wrapT=m.map.wrapT;
+     m.color.setRGB(2.45,1.56,1.15);
+    }
     // Fade only nearby foliage if an orbit goes through the roadside
     // canopy. Dither the transition without sorting transparent trees.
     m.onBeforeCompile=shader=>{
@@ -83,7 +140,7 @@ export async function forest(root){
     };
     if(leaf&&m.map)m.map.anisotropy=2;
     const mesh=new T.InstancedMesh(o.geometry,m,kind==='grove'?1200:360);
-    mesh.castShadow=kind!=='grove';mesh.name='Kaze '+kind;mesh.frustumCulled=false;mesh.count=0;
+    mesh.castShadow=kind!=='grove';mesh.name=(landscape?'Alpenpass ':'Kaze ')+kind;mesh.frustumCulled=false;mesh.count=0;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     if(leaf)mesh.setColorAt(0,new T.Color());
     root.add(mesh);list.push({mesh,leaf});
@@ -93,34 +150,43 @@ export async function forest(root){
  }));
  let seed=91277;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const pink=[0xffc3d0,0xff92ad,0xffd8dc,0xf687ae];
  const summer=[0x87a75c,0x99b46a,0x63855a,0x7ba460],autumn=[0xff8a39,0xff5322,0xffbf4e,0xee4123];
- function plant(p,offset,h,kind,fall){
+ function plant(p,offset,h,kind,fall,bank=null){
   const x=p.x-offset*p.uz,z=p.z+offset*p.ux,d=Math.abs(offset);
-  if(d>26&&gp.near(x,z)<13)return;
-  const surface=p.y+p.bank*offset-3.5*Math.max(0,d-20)/23;
-  const y=Math.max(d<43?surface:-Infinity,-3);
+  if(!landscape&&d>26&&gp.near(x,z)<13)return;
+  let y=landscape?p.y:Math.max(d<43?p.y+p.bank*offset-3.5*Math.max(0,d-20)/23:-Infinity,-3);
+  if(bank&&d>=bank.crest&&d<43){
+   y=bank.top+(-3.5-bank.top)*(d-bank.crest)/(43-bank.crest);
+  }
   const bush=kind==='bush',width=h*(.88+random()*.4);
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
    .scale(new T.Vector3(width,h,width)).setPosition(x,y-(bush?.22:.55),z);
-  const palette=fall?autumn:summer;
+  const palette=fall==='pink'?pink:fall?autumn:summer;
   const color=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.86+random()*.4);
   const cell=key(Math.floor(x/tile),Math.floor(z/tile));
   if(!cells.has(cell))cells.set(cell,[]);
   cells.get(cell).push({x,z,matrix,kind,color});
  }
- for(let s=0;s<gp.length;s+=5+random()*4){
+ if(landscape)landscape(plant);
+ else for(let s=0;s<gp.length;s+=5+random()*4){
   if(s<370||s>gp.length-230||s>TUNNEL_IN-12&&s<TUNNEL_OUT+12)continue;
   const p=gp.section(s),ridge=s>5530&&s<11110;
   for(const side of [-1,1]){
    if(forestPass(s)){
     // Leave clear sightlines to brake markers and occasional gaps for rock faces.
     const marker=gpTurns.some(t=>Math.sign(t.angle)===-side&&Math.abs(t.angle)>=1.08&&t.entry-s>42&&t.entry-s<170);
-    if(!marker&&Math.sin(.013*s)*side<.72)plant(p,side*(19+random()*1.7),1.56+random()*.73,'oak',false);
-    plant(p,side*(28+random()*7),2.25+random()*.83,'grove',false);
+    const bank=passBank(s,side);
+    if(!marker&&Math.sin(.013*s)*side<.72){
+     const distance=(bank.top>1.2?bank.crest+.58:18.1)+random()*1.3;
+     plant(p,side*distance,1.56+random()*.73,'oak',false,bank);
+    }
+    plant(p,side*(28+random()*7),2.25+random()*.83,'grove',false,bank);
     plant(p,side*(42+random()*18),2.5+random(),'grove',false);
     for(let j=0;j<3;j++)plant(gp.section(s+2.1*j),side*(16.4+random()*1.8),marker?.72:1.18+random()*1.25,'bush',false);
     continue;
    }
+   if(terraces.some(([at,n,count])=>side===n&&s>at-11&&s<at+count*7+11))continue;
    const view=side>0&&s>7360&&s<8120;
    if(!view){
     const fall=ridge&&random()<.72||random()<.18;
@@ -149,7 +215,8 @@ export async function forest(root){
    }
   }
  }
- let cx=Infinity,cz=Infinity,low;
+ let cx=Infinity,cz=Infinity,low,aspect=0,angle=0;
+ const view=new T.Vector3(),lastView=new T.Vector3();
  function add(tree,kind){
   for(const {mesh,leaf} of meshes.get(kind)){
    if(mesh.count===mesh.instanceMatrix.count)continue;
@@ -160,9 +227,16 @@ export async function forest(root){
  }
  return (camera,lightweight)=>{
   const {x,z}=camera.position;
-  if(low===lightweight&&(cx-x)**2+(cz-z)**2<100)return;
-  cx=x;cz=z;low=lightweight;
-  if(!low&&!meshes.has('verge'))seedVerge();
+  view.set(0,0,-1).applyQuaternion(camera.quaternion);
+  if(low===lightweight&&aspect===camera.aspect&&Math.abs(angle-camera.fov)<3&&
+     (cx-x)**2+(cz-z)**2<100&&view.dot(lastView)>.993)return;
+  cx=x;cz=z;low=lightweight;aspect=camera.aspect;angle=camera.fov;lastView.copy(view);
+  // Include trees just outside the lens for camera rotation between
+  // cell updates. Keep a full ring nearby for shadows and paint reflections.
+  const half=Math.atan(Math.tan(angle*Math.PI/360)*Math.hypot(1,aspect));
+  const pitch=Math.acos(Math.min(1,Math.hypot(view.x,view.z)));
+  const threshold=Math.cos(Math.min(Math.PI,half+pitch+.43))*Math.hypot(view.x,view.z);
+  if(!landscape&&!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
   const close=low?73:145,far=low?230:430,bush=low?65:124;
   const endX=Math.floor((x+far)/tile),endZ=Math.floor((z+far)/tile);
@@ -172,6 +246,7 @@ export async function forest(root){
     if(!cell)continue;
     for(const t of cell){
      const d=(t.x-x)**2+(t.z-z)**2;
+     if(d>108*108&&(t.x-x)*view.x+(t.z-z)*view.z<Math.sqrt(d)*threshold)continue;
      if(t.kind==='verge'){
       if(!low&&d<86*86)add(t,t.kind);
      }else if(t.kind==='bush'){
@@ -181,8 +256,8 @@ export async function forest(root){
    }
   }
   for(const list of meshes.values())for(const {mesh} of list){
-   mesh.instanceMatrix.needsUpdate=true;
-   if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+   uploadInstances(mesh.instanceMatrix,mesh.count);
+   uploadInstances(mesh.instanceColor,mesh.count);
   }
  };
 }

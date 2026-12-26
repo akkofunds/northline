@@ -1,3 +1,4 @@
+import {uploadInstances} from './render-budget.js';
 import {contactShadows} from './contact-shadow.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
@@ -8,7 +9,6 @@ import {bmwTrafficParts,bmwLampParts} from './bmw-traffic.js';
 import {aventadorTrafficParts,aventadorLampParts} from './aventador.js';
 import {p1TrafficParts,p1LampParts} from './p1.js';
 import {PlateAtlas,plateMaterial,plateGeometry,PLATE_MOUNTS} from './plates.js';
-import {clusterGeometry} from './geometry-lod.js';
 import {bakedGeometry,bakedMaterial,texturePixels} from './traffic-lod.js';
 import {basis,deckPoint,frame,shading} from './track.js';
 import {streetLitVehicle} from './night-materials.js';
@@ -18,16 +18,16 @@ import {KIND} from './traffic-config.js';
 // camera), per model [hatch, BMW, pickup, semi, SVJ, P1]. Textured sets near; baked
 // sets (colours baked from the textures before welding, so nothing smears)
 // further out. Every set is built at load, so switching presets or bands
-// never waits for geometry. Low switches to the coarser set where its weld
-// error reaches about two pixels at 768 lines (less once dynamic resolution
-// lowers the scale): the BMW's 18,700-triangle set draws from 25 to 70 m.
+// never waits for geometry. The three lighter traffic models retain
+// their source UVs at passing distance, including on Low. Clustering
+// the textured hatch distorted its door seams and tail lamps.
 // Number plates are drawn from the plate atlas in the textured sets and the
 // near baked ones (near and fine), plain in the far ones (mid and far).
 export const TRAFFIC_LOD=Object.freeze({
- low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
+ low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['full','fine','mid','far'],['near','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
  high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
 });
-const PLATE_SETS=['full','medium','near','fine'];
+const PLATE_SETS=['full','near','fine'];
 // Baked set resolution: weld cell in metres.
 const BAKED={near:.024,fine:.06,mid:.14,far:.32};
 // Paint: eight road colours, then the race rivals' and other players' liveries.
@@ -146,20 +146,19 @@ export class TrafficRenderer {
   const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());model.scale.multiplyScalar(4.5/size.z);model.updateMatrixWorld(true);
   bounds.setFromObject(model);const center=bounds.getCenter(new THREE.Vector3());model.position.set(-center.x,-bounds.min.y,-center.z);model.updateMatrixWorld(true);
   const wheelGroups=new Map();model.traverse(o=>{if(/^(FL|FR|BL|BR)_\d+$/.test(o.name))wheelGroups.set(o,new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));});
-  const full=[],medium=[],bake=[],lampParts=[];let map=null;
+  const full=[],bake=[],lampParts=[];let map=null;
   model.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);let ancestor=o,wheelCenter=null,front=false;while(ancestor){if(wheelGroups.has(ancestor)){wheelCenter=wheelGroups.get(ancestor);front=/^(FL|FR)_/.test(ancestor.name);break;}ancestor=ancestor.parent;}
    if(wheelCenter)geometry.translate(-wheelCenter.x,-wheelCenter.y,-wheelCenter.z);
    // Its lamps are lenses in the body's texture.
    const body=o.material.name==='Body';if(body&&!wheelCenter){lampParts.push({geometry,material:o.material});map=o.material.map;}
    const material=body?o.material.clone():o.material;if(material.name==='Glass'){material.transparent=true;material.depthWrite=false;material.opacity=.6;material.side=THREE.DoubleSide;}if(material.name!=='Glass'){material.transparent=false;material.opacity=1;material.depthWrite=true;}if(body){rallyRoadPaint(material);material.color.set('#ffffff');material.alphaTest=0;material.metalness=.28;material.roughness=.42;}
    full.push({mesh:this.instanced(geometry,material,{shadows:true,colors:body}),wheelCenter,front,paint:body});
-   medium.push({mesh:this.instanced(clusterGeometry(geometry,.045),material,{colors:body}),wheelCenter,front,paint:body});
    // The cabin is hidden behind tinted glass beyond the textured range.
    if(material.name!=='Inside')bake.push({geometry,material,wheelCenter,paint:body?'mask':null,glass:material.name==='Glass'});
   });
   const lamps=modelLamps(lampParts,HATCH_LAMPS);if(!lamps.geometry.attributes.position.count)throw Error('Rally lamp lenses not found');
   const plates=this.mountedPlates(PLATE_MOUNTS.hatch);
-  this.models[KIND.hatch]={sets:this.withPlates({full,medium,...this.baked(bake,plates)},plates),lamps:this.lampSet(lamps,map)};
+  this.models[KIND.hatch]={sets:this.withPlates({full,...this.baked(bake,plates)},plates),lamps:this.lampSet(lamps,map)};
  }
  loadPickup(root){
   root.updateMatrixWorld(true);const full=[],bake=[],lampParts=[];let map=null;
@@ -264,14 +263,16 @@ export class TrafficRenderer {
    if(entry.wheelCenter){const c=entry.wheelCenter;this.matrix.multiply(this.hub.makeTranslation(c.x,c.y,c.z));if(entry.front)this.matrix.multiply(this.turn.makeRotationY(st.steer));this.matrix.multiply(this.spin.makeRotationX(-st.spin));rx+=c.x;rs-=c.z;ru=c.y;}
    mesh.setMatrixAt(i,this.matrix);road.setXYZW(i,rx,rs,ru,st.road.w);fwd.setXYZ(i,st.fwd.x,st.fwd.y,st.fwd.z);if(plate)plate.setX(i,st.plate);i++;
   }
-  mesh.count=i;mesh.instanceMatrix.needsUpdate=true;road.needsUpdate=true;fwd.needsUpdate=true;if(mesh.instanceColor&&entry.paint)mesh.instanceColor.needsUpdate=true;if(plate)plate.needsUpdate=true;
+  mesh.count=i;uploadInstances(mesh.instanceMatrix,i);uploadInstances(road,i);uploadInstances(fwd,i);
+  if(entry.paint)uploadInstances(mesh.instanceColor,i);
+  uploadInstances(plate,i);
  }
  // Lamps: one instance per vehicle with its state (braking, indicator side
  // and when it came on; headlights always on).
  writeLamps(mesh,list){
   const state=mesh.geometry.attributes.aLampState;let i=mesh.count;
   for(const st of list){if(i>=this.capacity)break;mesh.setMatrixAt(i,st.matrix);state.setXYZW(i,st.t.braking?1:0,st.signal,st.signalStart,1);i++;}
-  mesh.count=i;mesh.instanceMatrix.needsUpdate=true;state.needsUpdate=true;
+  mesh.count=i;uploadInstances(mesh.instanceMatrix,i);uploadInstances(state,i);
  }
  // Glows on the lit lamps: headlights at night, tail lamps at night and brake
  // lamps always, indicators while they flash, the M4's light guides.
@@ -300,9 +301,23 @@ export class TrafficRenderer {
   p.attributes.aPos.setXYZ(n,e[8]*z+e[12],e[9]*z+e[13],e[10]*z+e[14]);p.attributes.aFwd.setXYZ(n,-e[8],-e[9],-e[10]);p.attributes.aRight.setXYZ(n,e[0]*1.25,e[1]*1.25,e[2]*1.25);
   p.attributes.aColor.setXYZW(n,.3,.27,.22,z<-6?20:16);p.instanceCount=n+1;
  }
+ // During the hidden loading frames submit one instance of each active
+ // quality's near body. Otherwise a rare model's first overtake can
+ // compile a whole set of paint, depth and cabin shaders during play.
+ warmBodies(){
+  const tier=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high;
+  for(let i=0;i<this.models.length;i++){
+   const model=this.models[i];
+   if(!model)continue;
+   for(const {mesh} of model.sets[tier.sets[i][0]]){
+    if(mesh.count)continue;
+    mesh.count=1;mesh.visible=true;
+   }
+  }
+ }
  // list: vehicles to draw ({id, kind, color, distance, x, vx, speed,
  // acceleration, braking, signal}); camera: the view, for culling and detail.
- update(list,dt,camera,fogDensity=0){
+ update(list,dt,camera,fogDensity=0,rear=null){
   if(!this.ready)return;this.clock+=dt;camera.updateMatrixWorld();camera.getWorldPosition(this.eye);
   this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.bands;
@@ -319,12 +334,12 @@ export class TrafficRenderer {
    const visible=this.frustum.intersectsSphere(this.sphere);
    // Lamps and their light on the road show even when the body is off screen.
    if(!t.parked)this.lampsFor(st,this.models[kind].lamps);
-   if(!visible)continue;
+   if(!visible&&!(rear&&d<180*180&&rear.intersectsSphere(this.sphere)))continue;
    st.plate=this.plates.slotFor(t);
-   if(this.low)this.shadows.add(kind,B,st.yaw,P);
-   const level=d<near*near?0:d<mid*mid?1:d<far*far?2:3;
+   if(this.low||d<165*165)this.shadows.add(kind,B,st.yaw,P);
+   const level=visible?(d<near*near?0:d<mid*mid?1:d<far*far?2:3):(d<36*36?1:2);
    // Even on Low, keep other players' textured paint and plates close up.
-   const full=this.low&&t.player&&d<45*45;
+   const full=visible&&this.low&&t.player&&d<45*45;
    lists[kind][full?6:level].push(st);
    if(level<2&&!t.parked){lists[kind][4].push(st);if(signal)lists[kind][5].push(st);}
   }
@@ -343,6 +358,6 @@ export class TrafficRenderer {
   lampUniforms.lampClock.value=this.clock;lampUniforms.lampNight.value=this.night;lampUniforms.lampFog.value=fogDensity;
   // Empty instanced meshes are skipped entirely instead of issuing empty draws.
   for(const mesh of this.meshes)mesh.visible=mesh.count>0;for(const mesh of this.lampMeshes)mesh.visible=mesh.count>0;
-  for(const mesh of this.lightEffects){const g=mesh.geometry;for(const a of mesh.userData.buffers)a.needsUpdate=true;const strength=this.lamps*(mesh===this.pools?this.poolLevel:1);mesh.visible=g.instanceCount>0&&strength>.005;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=strength;}
+  for(const mesh of this.lightEffects){const g=mesh.geometry;for(const a of mesh.userData.buffers)uploadInstances(a,g.instanceCount);const strength=this.lamps*(mesh===this.pools?this.poolLevel:1);mesh.visible=g.instanceCount>0&&strength>.005;mesh.material.uniforms.fogDensity.value=fogDensity;mesh.material.uniforms.strength.value=strength;}
  }
 }

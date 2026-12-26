@@ -79,6 +79,7 @@ body[data-mode=racing] #dial #start:after{content:'Kaze GP'}
 #hud #dash{--face:clamp(132px,min(17vw,30vh),360px);--base:clamp(22px,4.6vh,72px);--edge:clamp(16px,2.8vw,74px);position:fixed;inset:0;border:none;box-shadow:none;pointer-events:none;width:100%;height:100%;overflow:visible;transition:none;background:transparent;backdrop-filter:none}
 #dash .speedo,#dash #map-panel{position:absolute;bottom:var(--base);width:var(--face);height:var(--face);margin:0;padding:0;display:block;border:0;background:radial-gradient(circle,#04091160,rgba(10,17,27,.25) 60%,transparent 71%);color:white;text-shadow:0 1px 6px #0009}
 #dash #map-panel{left:var(--edge);border-radius:50%;background:#0d162852;pointer-events:auto;box-shadow:inset 0 0 0 2px #ffffff38}
+body.cockpit #dash #map-panel:not(.expanded){--face:min(16vw,19vh);bottom:4vh}
 #dash #map-panel:not(.expanded) #route-map{border-radius:50%;filter:none;mask-image:radial-gradient(closest-side,black 75%,#000b 93%,transparent)}
 #dash #map-panel:not(.expanded) :is(.map-head,#map-next),#dash .power,#dash .prnd span,#dash .dash-foot{display:none}
 #dash #map-name{position:absolute;bottom:-7%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.48em;width:max-content;padding:.2em .4em;color:#fff;background:none;box-shadow:none;border:0;text-shadow:0 1px 4px #000,0 0 10px #080e17;font:italic bold max(12px,calc(var(--face)*.082))/1.2 var(--sans);letter-spacing:.025em;text-transform:uppercase}
@@ -93,7 +94,7 @@ body[data-mode=racing] #dial #start:after{content:'Kaze GP'}
 #map-panel.expanded .map-head{grid-row:1;border-bottom:1px solid #ffffff14}
 #map-panel.expanded .map-foot{grid-row:3;border-top:1px solid #ffffff14;justify-content:space-between;color:#bad0e2}
 #map-panel.expanded :is(#map-label,#map-next){position:static;white-space:pre;min-width:0;padding:0;border:none;border-radius:0;box-shadow:none;background:none;color:white;font:inherit;letter-spacing:.065em}
-#map-panel.expanded #map-label{font:900 italic clamp(18px,2.4vw,52px)/1.2 var(--sans);letter-spacing:-.02em}
+#map-panel.expanded #map-label{display:block;font:900 italic clamp(18px,2.4vw,52px)/1.2 var(--sans);letter-spacing:-.02em}
 .map-head i{font-size:1.7em}
 #map-panel #map-detail{color:#839db5;white-space:pre}
 #map-panel #map-toggle{border:0;box-shadow:none;display:flex;align-items:center;gap:.7em;padding:4px;background:none;width:auto;height:auto;font:inherit;letter-spacing:.07em;text-transform:uppercase;color:white}
@@ -113,8 +114,8 @@ body.map-open #hud :is(#notice,footer,#slip-indicator,#race-hud){display:none}
 @media(max-height:520px){#dash #map-panel.expanded{height:94vh}}
 #dash #map-panel.expanded #map-name,#dash.map-open .speedo{display:none}
 #dash .speedo{right:var(--edge);font-size:var(--face)}
-#tach{position:absolute;inset:0;filter:drop-shadow(0px 1px 2px #0006);width:100%;height:100%}
-#needle{transform-origin:100px 100px;filter:drop-shadow(0px 0px 4px #fff9);transition:transform 60ms linear}
+#tach{position:absolute;inset:0;width:100%;height:100%}
+#needle{transform-origin:100px 100px;stroke:#101926aa;stroke-width:1.7;paint-order:stroke fill}
 #tach.limit #needle{fill:#ff1863}
 #dash .speed-read,#dash .prnd,#dash .tank{position:absolute;border:0;padding:0;margin:0}
 #dash .prnd{display:grid;place-items:center;top:39%;left:39%;width:22%;height:22%;border-radius:50%;border:2px solid #fff6;background:#18203532;font-size:inherit}

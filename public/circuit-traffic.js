@@ -1,4 +1,4 @@
-import {inCity,CIRCUITS,ROADS,ROAD_SAMPLES,LANES,SAMPLES as T,frame,deckPoint,roadIndex,sampleIndex} from './track.js';
+import {inCity,GRAND,CIRCUITS,ROADS,ROAD_SAMPLES,LANES,SAMPLES as T,frame,deckPoint,roadIndex,sampleIndex} from './track.js';
 import {TRAFFIC_CONFIG,KIND,LENGTHS,driverProfile,pickKind,laneX} from './traffic-config.js';
 export {laneX,LANES,KIND};
 // Traffic on each circuit, everybody driving the same way round it: on the
@@ -8,7 +8,8 @@ export {laneX,LANES,KIND};
 // knows its circuit (road) and keeps its global distance on it.
 export const TOTAL_TRAFFIC=TRAFFIC_CONFIG.vehicles;
 // The circuits and their share of the fleet (by length).
-const CIRCUIT=CIRCUITS.map(r=>({road:r.index,start:r.start,length:r.length,S:ROAD_SAMPLES[r.index]}));
+const descriptors=roads=>roads.map(r=>({road:r.index,start:r.start,length:r.length,S:ROAD_SAMPLES[r.index]}));
+const CIRCUIT=descriptors(CIRCUITS),GRAND_LOOP=descriptors([GRAND]);
 const TOTAL_LENGTH=CIRCUIT.reduce((sum,c)=>sum+c.length,0);
 export const circuitShare=count=>{let left=count;return CIRCUIT.map((c,i)=>{const n=i===CIRCUIT.length-1?left:Math.round(count*c.length/TOTAL_LENGTH);left-=n;return n;});};
 // Lane-change phases: cruising, indicating, moving across, settling.
@@ -38,7 +39,7 @@ function curveLimit(S,lateral,brake){
  return v;
 }
 const LIMITS=ROAD_SAMPLES.map(S=>[curveLimit(S,3.3,1.1),curveLimit(S,2.3,.7)]);
-for(const c of CIRCUIT)c.limits=LIMITS[c.road];
+for(const c of [...CIRCUIT,...GRAND_LOOP])c.limits=LIMITS[c.road];
 // Any road, any global distance.
 export const advisorySpeed=(s,kind=0)=>{const i=sampleIndex(s),r=T.road[i];return LIMITS[r][kind===KIND.semi?1:0][i-ROADS[r].i0];};
 // Grade resistance a driver feels on a climb (m/s2 per unit grade): a laden
@@ -60,7 +61,7 @@ const between=(d,a,b)=>d-(a.length+b.length)/2;
 // ordered list per lane. A car moving across is in both lanes.
 const orders=new WeakMap();
 // One group per circuit: its cars ordered round it, and one ordered list per lane.
-function groupsOf(fleet){let gs=orders.get(fleet);if(!gs){gs=CIRCUIT.map(c=>({c,cars:fleet.filter(t=>t.road===c.road),lanes:Array.from({length:LANES},()=>[]),intent:Array.from({length:LANES},()=>[])}));orders.set(fleet,gs);}return gs;}
+function groupsOf(fleet){let gs=orders.get(fleet);if(!gs){gs=(fleet[0]?.road===GRAND.index?GRAND_LOOP:CIRCUIT).map(c=>({c,cars:fleet.filter(t=>t.road===c.road),lanes:Array.from({length:LANES},()=>[]),intent:Array.from({length:LANES},()=>[])}));orders.set(fleet,gs);}return gs;}
 function order(g){
  const cars=g.cars,start=g.c.start;for(const t of cars)t.p=t.distance-start;
  for(let i=1;i<cars.length;i++){const t=cars[i];let j=i-1;while(j>=0&&cars[j].p>t.p){cars[j+1]=cars[j];j--;}cars[j+1]=t;}
@@ -190,9 +191,11 @@ function vehicle(id,seed,rnd){
  return {id,kind,length,reach:Math.max(0,(length-4.6)/2),lane:0,x:0,vx:0,toLane:-1,laneT:0,phase:CRUISING,phaseClock:0,signal:0,decisionClock:rnd()*2,cooldown:rnd()*3,distance:0,speed:0,acceleration:0,targetAcceleration:0,reactionClock:rnd()*.5,wallGap:Infinity,followAcceleration:0,relax:1,leader:-1,age:0,travel:0,generation:0,color,braking:false,v0:0,climb:0,
   rng:(Math.imul(seed|0,2654435761)^Math.imul(id+1,40503)^0x9e3779b9)>>>0||1,...driverProfile(rnd,kind)};
 }
-export function createCircuitTraffic(seed=1,count=TOTAL_TRAFFIC){
+export const createLoopTraffic=(seed=1,count=TOTAL_TRAFFIC)=>createCircuitTraffic(seed,count,true);
+export function createCircuitTraffic(seed=1,count=TOTAL_TRAFFIC,grand=false){
  const rnd=seeded(seed),fleet=Array.from({length:count},(_,id)=>vehicle(id,seed,rnd));
- let first=0;circuitShare(count).forEach((n,k)=>{use(CIRCUIT[k]);place(fleet.slice(first,first+n),rnd,CIRCUIT[k]);first+=n;});
+ if(grand){use(GRAND_LOOP[0]);place(fleet,rnd,GRAND_LOOP[0]);}
+ else{let first=0;circuitShare(count).forEach((n,k)=>{use(CIRCUIT[k]);place(fleet.slice(first,first+n),rnd,CIRCUIT[k]);first+=n;});}
  fleet.seed=seed;fleet.accumulator=0;fleet.time=0;
  for(const g of groupsOf(fleet)){use(g.c);order(g);
   for(const t of g.cars){t.v0=Math.min(t.cruise,advisorySpeed(t.distance,t.kind));leaderIn(g.lanes[t.lane],t.slot,t);const gap=leadGap;t.speed=Math.min(t.v0,Math.max(0,(gap-t.minimumGap)/t.headway));t.gap=gap;t.leadSpeed=t.speed;}}

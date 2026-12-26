@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const screen=$('loader'),body=document.body,drive=$('start');
 const savedCar=loadCar();
 const scenes={
- hesi:['No Hesi','Tokyo Expressway','Tokyo Bay  /  Live traffic'],
+ hesi:['No Hesi','Alpenpass','40 miles  /  Live traffic'],
  gp:['Racing','Kaze GP',GP_KM+' km  /  '+GP_LAPS+' laps']
 };
 // Trace the actual centreline as the session loads. No splash image download.
@@ -23,13 +23,11 @@ export async function trace(key,svg=$('load-trace')){
   for(let i=0;i<gpPath.length;i+=4)point(gpPath[i][0],gpPath[i][1],!i);
   d+='Z';
  }else{
-  const {ROADS,ROAD_SAMPLES}=await import('./track.js');
+  const {GRAND,ROAD_SAMPLES}=await import('./track.js');
   if(!badge&&active!==key)return;
-  for(const r of ROADS){
-   const a=ROAD_SAMPLES[r.index];
-   for(let i=0;i<a.count;i+=12)point(a.x[i],a.z[i],!i);
-   if(r.closed)d+='Z';
-  }
+  const a=ROAD_SAMPLES[GRAND.index];
+  for(let i=0;i<a.count;i+=12)point(a.x[i],a.z[i],!i);
+  d+='Z';
  }
  svg.setAttribute('viewBox',[loX,loZ,hiX-loX,hiZ-loZ].join(' '));
  svg.setAttribute('stroke-width',(hiX-loX)*(badge?.017:key==='gp'?.0068:.0036));

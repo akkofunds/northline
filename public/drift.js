@@ -183,6 +183,9 @@ export function tyreSmoke(scene){
   mat.uniforms.daylight.value=1-night;
   if(sun)mat.uniforms.sun.value.copy(sun);
  };
+ // The initial buffers contain zero opacity. One instance is enough to
+ // upload the noise texture and initialize the pipeline behind the loader.
+ update.warm=on=>{mesh.visible=on;g.instanceCount=on?1:0;};
  update.dispose=()=>{scene.remove(mesh);g.dispose();mat.dispose();};
  return update;
 }

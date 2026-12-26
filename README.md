@@ -6,10 +6,10 @@ Choose **Mode** on the right dial to switch between **No Hesi** and **Racing** a
 
 | Mode | Where you start | How it plays |
 | --- | --- | --- |
-| [No Hesi](docs/no-hesi.jpg) | Downtown on-ramp | Merge onto Skyline and weave through the expressways' 2,800 simulated vehicles. Follow the signs to the [bay bridge](docs/bay.jpg) and [tunnels](docs/tunnel.jpg). |
-| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. The track stays level. The [forest passes](docs/forest-pass.jpg) have a yellow centre stripe, white shoulders, steel rails and grass runoff. |
+| [No Hesi](docs/grand-loop.jpg) | Lac d’Azur shoulder | Merge left into three lanes of traffic on [Alpenpass](docs/grand-map.jpg), a 40-mile Swiss Alps loop. Climb through forests and rock cuts, cross the [lake](docs/grand-lake.jpg) and descend into [terraced villages](docs/alpine-village.jpg). Look for the [Glacier local](docs/alpine-rail.jpg) on the two railway viaducts. |
+| [Racing · Kaze GP](docs/gp.jpg) | Staggered pit straight grid | Race two laps of the [16.19 km circuit](docs/gp-map.jpg). The route has 49 bends with at least 60 metres of straight road between turns. Its largest change of heading in one bend is about 107°. Watch the braking boards before tight bends. Pass the [grandstands](docs/kaze-skyline.jpg) at the first turn and follow the green arrows through the [ridge tunnel](docs/kaze-tunnel.jpg). The track stays level. The [forest passes](docs/forest-pass.jpg) have a yellow centre stripe, white shoulders, steel rails and grass runoff. |
 
-Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. No Hesi defaults to night and Racing to daylight. Your saved sky preference takes priority.
+Use `?mode=hesi` or `?mode=racing` to open setup. Add `&drive=1` to go straight to the road. Both routes default to daylight. Your saved sky preference takes priority.
 
 Solo races start automatically and have no time limit. Online, press **T** on the grid. When everyone is ready, the four-second countdown begins. Reversing subtracts distance from your lap. The server or private host calculates order and crossing times from driver positions.
 
@@ -32,7 +32,7 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - Esc: pause, change graphics or the time of day.
 - On a standard gamepad, steer with the left stick, accelerate and brake with the triggers, and hold A or B for drift mode. X reverses, Y changes camera, LB and RB signal turns and a left stick click activates nitro.
 
-In No Hesi, follow the Downtown ramp onto Skyline. Use a signed right-hand exit lane to reach street level.
+In No Hesi, check the right lane and merge left from the shoulder. All three lanes follow the same loop.
 
 ## Interface
 
@@ -41,14 +41,14 @@ The menu shows your car in a live garage. Use the dial or the tabs to choose a r
 | Menu | Driving |
 | --- | --- |
 | ![Main menu](docs/underground.jpg) | ![Driving with the dashboard](docs/instruments.jpg) |
-| **City map (M)** | **Pause** |
-| ![City map](docs/map.jpg) | ![Pause screen](docs/pause.jpg) |
+| **Alpenpass map (M)** | **Pause** |
+| ![Alpenpass map](docs/grand-map.jpg) | ![Pause screen](docs/pause.jpg) |
 
 - The camera moves around your actual car in a 3D underground garage. Use the mouse wheel or arrow keys to rotate the dial, then press Enter. You can also click any sector. Esc returns to the dial. A [startup screen](docs/startup.jpg) shows progress until the model, saved paint and shaders are ready. The centre button tracks any later car swaps.
 - [No Hesi](docs/expressway-loading.jpg) and [Kaze GP](docs/gp-loading.jpg) have their own loading screens. The map outline follows the actual course. The meter shows preparation stages and file transfer details. Before you drive, the game builds the selected world, compiles shaders and renders two frames with the controls and timer locked. A failed load offers a retry.
 - On HTTPS and localhost, the game caches large model, texture and circuit files by content version when the browser allows storage. Each drive loads just the selected world. Repeat visits can reuse these files, but the device still has to decode models and prepare the graphics. Clearing site data or running low on storage may require another download.
 - Use **Mode** for graphics and **Tuning** for drift angle, momentum, camera and motion blur. Switch sections directly with the tabs. The menu clock shows Central Time.
-- Press M to enlarge the map. The No Hesi map shows both carriageways and the next turn. The Racing map follows the selected circuit to the finish.
+- Press M to enlarge the map. The No Hesi map shows the district, mile marker and road ahead. The Racing map follows the selected circuit to the finish.
 - **HUD** shows points, combo and distance in No Hesi. Kaze GP shows the lap, running time, distance to the line and a lap progress bar. The standings appear in multiplayer. The speedometer arc follows engine RPM and turns red near the limiter.
 - Open Pause to change modes, adjust graphics, copy a room invite or return to the main menu.
 
@@ -76,42 +76,22 @@ Finish both laps of Kaze GP online. At least one other driver from the starting 
 
 Coins, purchases and the selected car use local storage on this site in this browser profile. Clearing site data removes that progress. If storage is blocked, purchases and earnings last for the session. The room determines the payout from race progress. The local balance and ownership can be edited in the browser, so they are unsuitable for competitive account enforcement.
 
-## The No Hesi network
+## Alpenpass
 
-The map has about **276 miles (445 km)** of roads. About 215 miles are surface streets, with another 61.5 miles of expressways, connectors and ramps. Press **M** to see the whole network. Thin grey lines show city streets and brighter lines trace the expressways. Both maps show the route ahead in cyan, including the next merge. The expanded map shows entrances as solid green dots and exits as rings.
+Drive 40 miles (64.37 km) through twelve districts, five crossings and eight tunnels. The route climbs about 723 m from the lowest lakeside stretch to its summit. The tightest turn has a radius of roughly 111 m. Press **M** to find your friends on the [relief map](docs/grand-map.jpg). The cyan line traces the next 1.75 km. On wider screens you can follow your elevation and see the distance to the next three districts. Mile 40 flows straight into the next loop.
 
-- **The Bayshore Line** (21.3 mi, 34.3 km round) runs along the coast from the harbour in the west to East Bay: two 3-lane carriageways side by side (eastbound and westbound) on one deck with a concrete barrier down the middle, so traffic on the far carriageway is the oncoming side. Its bends are long and fast (1,000–2,400 m radius). At each end, out over the water, a turnaround takes it onto the other carriageway: the road swings right, sweeps round a wide left loop of 320 m radius (about 2.7 km from one carriageway to the other) and swings right again, so you carry speed round instead of crawling through a hairpin.
-- **The Inner Ring** (6.0 mi, 9.7 km round) circles Downtown one way (anticlockwise on the map): three lanes 12 m up on a viaduct, tighter corners (360–600 m radius) that want a lift or a touch of the brakes at Bayshore speeds, and a 1.8 km tunnel under the park on its north side.
-- **Skyline** runs for about 14.4 miles (23 km) above the central districts and around the northern ridge. The south straight passes over the Inner Ring.
-- **Connections** include six ramps between expressways and another through the original harbour parking area. From Bayshore westbound, take Skyline near the airport. From Skyline, follow Inner Ring to reconnect with Bayshore.
-- **Street access** includes five entrances and five exits. Keep right in the extra lane to take a signed exit. The ramps are clear of AI traffic. Local drivers keep to the outside lanes on city blocks.
+| Section | Look for |
+| --- | --- |
+| Lac d’Azur → Val des Pins → Gorge du Loup | Red gondolas, a lakeside village and the [railway viaduct](docs/alpine-rail.jpg) |
+| Fichtenwald → Grünsee → Steinwand | Dense spruce forest, the [Grünsee suspension bridge](docs/grand-lake.jpg) and cliff tunnels |
+| Weissgrat → Gletscherpass → Alpenwiesen | [Weissgrat steel arch](docs/grand-ridge.jpg), ski lifts and a long descent |
+| Sonnenalp → Val Fleuri → Bellevue | [Timber chalets](docs/alpine-village.jpg), high meadows and the return to Lac d’Azur |
 
-| Expressway | Enter from | Exit to |
-| --- | --- | --- |
-| Skyline | Westport, Downtown, North Ridge | Midtown, Riverside, Uptown |
-| Bayshore Line | Harbor, Airport | Harbor, East Bay |
-| Inner Ring | Connect from either expressway | Follow a Bayshore connector |
+![Alpenpass in daylight](docs/grand-loop.jpg)
 
-**The No Hesi street network** includes the Westport meet, four gas stations, the northern switchbacks, a lake road, waterfront bridges and an airport runway. The switchbacks climb more than 50 m through the wooded hills of North Ridge. The gas stations are scenery and places to meet. The harbour parking area remains open on Bayshore.
+Watch for red triangles before sharp bends and blue signs with tunnel lengths. Four open-sided avalanche galleries shelter parts of the mountainside. Look for the lights along the bridge cables after sunset.
 
-Along the way:
-
-- **Harbor** has a waterfront street grid, a fuel stop and the original parking area under rows of tall lamps.
-- **Westport:** the docks, with slips cut into the quay; for 900 m the westbound deck runs directly above the eastbound one (the double deck, lit by ceiling strips). The westbound carriageway climbs onto it and moves across over the eastbound in long, gentle sweeps (450 m each), so you take them flat out.
-- **Downtown, Midtown, Uptown and Riverside:** in and around the ring. The towers are tallest at the heart of Downtown, past 400 m; their glass is mirror-like, and behind every pane the shader draws a room (interior mapping: ceiling lights, blinds and a back wall), so the facades have depth and light up floor by floor after dark. A river runs from the bay inlet north through Downtown, under the ring's east side and on past Uptown to a lake; the park over the ring's tunnel is kept open.
-- **The Bay Bridge:** a 1.2 km cable-stayed bridge with two pylons, climbing to 44.5 m over the bay inlet.
-- **Industrial and the Airport Tunnel:** past the bridge the Bayshore drops into an open cutting between retaining walls and through a 1.2 km tunnel 10 m down under the airport channel, the airport on its peninsula beyond.
-- **East Bay:** the city's eastern edge, where the east loop swings out over the sea.
-
-![No Hesi on Skyline](docs/no-hesi.jpg)
-
-**City streets** have one to three lanes each way. The asphalt, sidewalks, paired crossings, arrows, signals, lamps, shelters and street trees come from ModelMaker's street scene. The paint follows curved streets and changes with the lane count. Along the Skyline entrance you can take Foundry Lane or Railway Terrace to explore the blocks on either side of the ramp.
-
-AI drivers run on the No Hesi expressways. Street traffic is disabled.
-
-![North Ridge climb](docs/ridge.jpg)
-
-Each driver sees the same layout. Buildings, lamps, signals and foliage are instanced, with distance limits tied to graphics quality. Road geometry, collision edges and the map share the same street definitions. The freeway decks use smooth transitions, concrete barriers and grade-separated crossings.
+The fictional road cuts into a height field derived from the Valais Alps. The terrain uses Mapzen elevation tiles with Copernicus EU-DEM and USGS data. Rock and meadow textures come from Poly Haven. See [terrain sources and processing](public/assets/alpine/CREDITS.md). Terrain, guardrails, signs and forest cells use distance culling. Car geometry and textures remain the same across presets.
 
 ## Day and night
 
@@ -119,7 +99,7 @@ Each driver sees the same layout. Buildings, lamps, signals and foliage are inst
 
 ## No Hesi traffic
 
-The three circuits share 2,800 persistent vehicles in proportion to road length. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
+All 2,800 persistent vehicles follow Alpenpass. Each lane averages about 14 vehicles per km. The fleet includes 60% hatchbacks, 20% BMWs, 12% pickups and 8% semis. Each driver has a preferred speed (78–142 km/h, mostly around 108; semis 82–98), reaction time, headway, acceleration and braking, and the flow settles around 75–85 km/h with the slow-downs real dense traffic has.
 
 - **Following:** they brake for slower vehicles and players and, after someone cuts in close, accept the short gap and let it grow back instead of stamping on the brakes. Semis are slow to pick up speed and slow to stop.
 - **Lane changes:** they overtake when the next lane is clearly better, move back right afterwards, and let faster cars through. Before a change the driver waits, checks the gap again and eases across over a few seconds. They never pull out in front of a closing player or someone they would make brake hard. Semis keep out of the fast lane.
@@ -127,7 +107,7 @@ The three circuits share 2,800 persistent vehicles in proportion to road length.
 - **Lights:** every vehicle lights the lamps modelled on it, not boxes added on top. Tail lights glow after dark, brake lights come on whenever a driver brakes, headlights light up at night, and the indicators blink before every lane change. The hatchbacks flash the amber inner lens at the back and the outer end of each headlight; the pickups and semis flash their red stop lamps at the back, as American trucks do, and amber at the front. The BMWs light the M4's L-shaped blades, and their indicators sweep outwards through the lamp and along the light guides at the front.
 - **Number plates:** every vehicle carries plates, front and rear: the hatchbacks and pickups on their bumpers and tailgates, the BMWs where the M4 has them; the semis keep the plates painted on their own model, on the tractor's front bumper and the trailer's back. The traffic draws from twenty made-up plates (a few personalised, a fifth of them black); another driver's car shows the plate they chose in their garage.
 
-Traffic slows for the turnaround loops and the ring's tighter corners. Nearby vehicles are picked separately for each driver, so friends kilometres apart still meet the same shared population.
+Traffic slows for the tighter bends on the mountain passes. Nearby vehicles are picked separately for each driver, so friends kilometres apart still meet the same shared population.
 
 ## Exhaust afterfire
 
@@ -151,7 +131,7 @@ The BMW M4 Competition (G82, widebody) drives on a single-track model with combi
 
 **Drifting** works while you hold Space or the controller’s drift button. In the M4, hold W and D through a right turn and add Space. Release D to reduce the angle or briefly press A to catch the rear. Hold A longer to link into a left bend. Release Space to straighten smoothly, even if W stays down. Space alone leaves a straight-running car coasting. S brakes normally.
 
-Set **Target drift angle** in [Tuning](docs/tuning.jpg) or Pause. The slider runs from 40° to 80° in 5° steps and saves on this device. Use 40° for a faster exit. To try the 80° default, enter the fourth Kaze bend at about 78 mph and hold Space, W and the turn for about three seconds. Ease off the steering as the exit opens. Very low and very high speeds reduce the available angle.
+Set **Target drift angle** in [Tuning](docs/tuning.jpg) or Pause. The slider runs from 40° to 80° in 5° steps and saves on this device. Use 40° for a faster exit. To try the 80° default, enter the fourth Kaze bend at about 78 mph and hold Space, W and the turn for about three seconds. Ease off the steering as the exit opens. The angle builds continuously while holding throttle and steering. Very low speeds reduce the available angle.
 
 The number below the car measures the angle between the car’s heading and its direction of travel. The front wheels countersteer as the slide develops. The gearbox holds its gear under power in a deep slide so the drop in forward speed alone won’t trigger a downshift. Going beyond the white lines costs grip and adds drag.
 
@@ -163,13 +143,21 @@ During a slide, spinning the rear tires uses some of their cornering grip. The r
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
 
-**Cockpit:** C switches to the driver's seat of either car. The cabin is lit a little brighter than the glare outside would leave it, as your eyes would adjust, so the dashboard, the wheel and the trim show their detail by day and at night; the darker a surface, the more it is lifted, so bright trim does not wash out. The outside views, the paint and the glass are unchanged.
+Press **C** to cycle to the [cockpit](docs/cockpit-mirrors.jpg) and **V** to return to chase view. The M4, SVJ and P1 show the road, traffic and other drivers in the centre and door mirrors. The view follows the body of the car as it turns or slides. Each mirror takes a different crop from a single rear camera. Low and Balanced use a smaller rear image, and the extra camera switches off outside the cockpit.
 
 **Lights:** your car's brake lights come on as you brake (or the bend assist does). The M4's reverse lamps light when you back up. Z / X (or LB / RB) work the indicators: they tick on the dash and sweep outwards along the lamps as the M4's sequential indicators do. The SVJ lights its Y-shaped tail lamps and headlights, the brake strip under its wing and its amber indicators front and rear. The P1, as the US car does, lights the C-shaped LED strips round its tail for its tail lamps, brake lamps and indicators, the brake lamp on its roof scoop, its headlamps and the eyebrow blades above them, white running lights that flash amber as its front indicators. Friends in your room see your brake lights and indicators.
 
-**Roll races:** press T above 35 mph on Skyline, the Bayshore Line or the Inner Ring (not on a turnaround, a ramp or in the parking area). With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race (2.7 miles on the Inner Ring, under half a lap); take an exit and the race is over. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
+**Roll races** start with T above 35 mph on Alpenpass. With no other player within 300 m, three AI BMWs line up beside you for a 4-mile race. They plan their line through traffic several seconds ahead, brake for bends and slower vehicles, and use the hard shoulder to get past jams. A light catch-up keeps the race close. In a room, a race starts for everyone near you: players within 300 m of the start join during the countdown. The race panel shows your place, the gaps and the finish times.
 
 ## Graphics
+
+| [Kaze GP](docs/kaze-skyline.jpg) | [Pit straight at dusk](docs/kaze-pits.jpg) |
+| --- | --- |
+| ![Kaze highlands](docs/kaze-skyline.jpg) | ![Kaze grandstand](docs/kaze-pits.jpg) |
+
+In the [garage](docs/showroom-light.jpg), High through MAX reflect the current car and overhead fixtures in the concrete floor. On the road, all presets draw soft shadows under the tires and light on the pavement behind the car. High through MAX add local contrast and color grading in the existing output pass.
+
+On [Alpenpass](docs/alpine-sunset.jpg), the peaks stay fixed in the world as the road passes through valleys. Near and far terrain share their border vertices. A lower-resolution copy of the elevations supplies soft shadows on the ridges and a reflected skyline on the lakes. Kaze keeps nearby trees all around the camera and limits distant trees to the viewing direction. Both maps upload only the active portion of each pooled traffic buffer.
 
 Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off with reduced motion), saves on this device and adapts to speed, turn rate and frame time. Set it to zero to skip the effect. It softens motion at 20–30 FPS. The effect uses the current frame and adds no interpolated frames.
 
@@ -181,7 +169,13 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
 | **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
 
-Kaze and the expressway share one linear noise texture for road grain. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze and draw nearby grass beside the forest guardrails in one batch. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
+[Alpine spruce](docs/grand-loop.jpg) have solid trunks and overlapping sprays of needles close to the road. Farther out, crossed crowns take their place. The same Blender rock meshes appear on [Kaze’s forest cut](docs/forest-pass.jpg) and along the [snow line](docs/alpine-summit.jpg). Snow settles on the upper faces. The game reuses buffers for nearby rocks and shortens the draw distance on Low and Balanced.
+
+The grandstands use a Cycles render of 64 seated figures, with steel roof trusses above the crowd. High through MAX add rubber deposits that follow each bend. In No Hesi the hatchback, pickup and truck keep their original textured panels at passing distance on all presets.
+
+Look along the [Alpenpass shoulder](docs/alpine-road.jpg) for the bolted guardrail posts, reflective studs and drain grates. The [ribbed kerbs on Kaze](docs/kaze-kerb.jpg) follow the two edges of the bend independently. Both routes reuse small meshes modelled in Blender near the car. The driving surface and contact physics stay continuous underneath them.
+
+Both circuits use [Poly Haven’s Asphalt 01](https://polyhaven.com/a/asphalt_01) by Charlotte Baglioni and Dario Barresi, [CC0](https://polyhaven.com/license). The local 1K diffuse and OpenGL normal maps add aggregate and fine surface detail. The road shaders filter the grain with distance. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze and draw nearby grass beside the forest guardrails in one batch. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
 
 The sky combines two moving cloud layers with lighting based on the sun’s position. Ultra and MAX add a local cubemap to the clearcoat of the car you drive. All six faces load before driving, then one face updates per frame. The map is 64 px per face on Ultra and 128 px on MAX. Lower presets skip this extra render pass.
 
@@ -199,15 +193,36 @@ For development, `npm start` runs a standalone host with 20 seats per public roo
 
 ## Build and validation
 
-Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
+The browser check in [survey-road.mjs](scripts/survey-road.mjs) samples five points across the loaded route every five metres. In a Playwright runner, import its named export and call `await page.evaluate(surveyRoad)` once the car is on the road. Check `gaps` for missing pavement and `hits` for geometry between 13 cm and five metres above it. Run it in both modes.
 
-To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi and merge onto Skyline and take the Midtown exit. Confirm that the second window still sees the same driver. Press R to return to your assigned ramp position.
+Install development dependencies with `npm ci`. Run `npm test` to check the road geometry and clearance, traffic, car physics, audio, garage, races, lighting and multiplayer protocols. The Alpenpass tests measure the full three-dimensional road, check the seam, grades, bends and starting grid, and compare traffic snapshots for two drivers. The legacy street tests check local traffic paths, paint widths, scenery credits, setbacks, elevations and connectivity. They drive out from all 20 starting positions and verify that position, speed and heading carry over at each ramp. Run `npm run build` to create the static site in `dist`. The Vercel deployment also packages the room API from the repository root.
+
+To check a multiplayer drive locally, start the server and join the same public room in two browser windows. Select No Hesi, merge left at Lac d’Azur and check that the other driver sees you on the same road. Press M to compare positions as you cross the lake.
 
 ### Model pipeline
 
+To rebuild the road pieces from the repository root, run these commands with Blender 5.x available on the path. The first exports the source meshes. The next two pack the game asset and bake the asphalt wear texture.
+
+```sh
+blender --background --factory-startup --python scripts/road-kit.py
+node scripts/pack-assets.mjs road-kit.glb
+node scripts/bake-asphalt.mjs
+```
+
+The scenery uses [a separate Blender script](scripts/landscape.py). To rebuild the meshes and render the crowd, run the following commands from the repository root. Put the temporary render outside the repository.
+
+```sh
+blender --background --factory-startup --python scripts/landscape.py
+node scripts/pack-assets.mjs landscape.glb
+blender --background --factory-startup --python scripts/stand-crowd.py -- ../fans.png
+node -e "require('sharp')('../fans.png').webp({quality:89,alphaQuality:95}).toFile('public/assets/supporters.webp')"
+```
+
 Keep original GLBs in **models/**, outside the site root. Run **npm run assets:pack** to rebuild the matching files in **public/assets/**. The glTF Transform CLI runs with **--simplify false**. The packer preserves float positions for wheel, exhaust and building alignment, quantizes compatible attributes, applies Meshopt compression and encodes WebP textures up to 2048 px without upscaling. It decodes and compares every model before replacing the served files. The browser decoder is distributed with its [MIT license](public/assets/MESHOPT-LICENSE.md).
 
-The 17 models total 29.1 MB after packing, down from 64.6 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+The 19 models total 29.3 MB after packing, down from 65.1 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+
+The visible sky uses a separate [daylight and evening panorama](public/assets/alpine/CREDITS.md) on all presets. Only one sky texture is active at a time. The game aligns the photographed sun with the directional light and uses procedural clouds at night and between the two captured sun elevations.
 
 High through MAX load a local CC0 panorama according to the sun angle. The three environments come from Poly Haven. [Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky), [Venice Sunset](https://polyhaven.com/a/venice_sunset), [Shanghai Bund](https://polyhaven.com/a/shanghai_bund). The procedural sky remains available if a panorama cannot load.
 

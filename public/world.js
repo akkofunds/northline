@@ -2,7 +2,7 @@ import {bloomSource} from './material-patch.js';
 import {directionMap,inGallery} from './expressway.js';
 import {streetDistance} from './streets.js';
 import * as THREE from 'three';
-import {ROADS,ROAD_SAMPLES,JUNCTIONS,TUNNELS,BRIDGES,BRIDGE,BAYSHORE,EDGE,DECK,RAMP_EDGE,PARKING,LOT,LOT_SHIFT,MODE,
+import {GRAND,ROADS,ROAD_SAMPLES,JUNCTIONS,TUNNELS,BRIDGES,BRIDGE,BAYSHORE,EDGE,DECK,RAMP_EDGE,PARKING,LOT,LOT_SHIFT,MODE,
  auxWidth,parkingOpenAt,shaderScale,isCovered,inTunnel,sOnA,sOnB,basis,roadIndex,SAMPLES as T} from './track.js';
 import {LAMPS,AUX_CODE,asphaltMaterial,litConcrete,tunnelTiles,uplitConcrete,metalMaterial,glowMaterial} from './night-materials.js';
 import {waterField,WATER_LEVEL,GROUND_Y} from './terrain.js';
@@ -33,14 +33,16 @@ const RD=ROADS.map(road=>{
  const b={f:[0,0,0],r:[0,0,0],u:[0,0,0]};
  for(let i=0;i<N;i++){const l=i*step;basis(road.start+l,b);F.set(b.f,i*3);R.set(b.r,i*3);U.set(b.u,i*3);
   AUXW[i]=ramp?0:auxWidth(road.index,l);RIGHT[i]=road.edge.right+AUXW[i]+(road.index===PARKING.road?parkingOpenAt(road.index,l)*LOT.width:0);
-  const y=S.y[i],water=waterField(S.x[i],S.z[i])>0;let f=0;
+  const bridge=BRIDGES.some(q=>q.road===road.index&&l>=q.from&&l<=q.to);
+  const y=S.y[i],water=road===GRAND?bridge:waterField(S.x[i],S.z[i])>0;
+  let f=0;
   if(inTunnel(road.index,l))f|=SECTION.tunnel;
   if(isCovered(road.index,l)&&!(f&SECTION.tunnel))f|=SECTION.covered;
   // The westbound deck right over the eastbound one, and the eastbound deck
   // where the westbound one is over any of it.
   if(bay&&S.part[i]===1&&BAYSHORE.offsetB(S.u[i])<14.3&&BAYSHORE.stackB(S.u[i])>7)f|=SECTION.overDeck;
   if(bay&&S.part[i]===0&&BAYSHORE.offsetB(S.u[i])<15.1&&BAYSHORE.stackB(S.u[i])>2)f|=SECTION.underDeck;
-  if(BRIDGES.some(q=>q.road===road.index&&l>=q.from&&l<=q.to))f|=SECTION.bridge;
+  if(bridge)f|=SECTION.bridge;
   if(water)f|=SECTION.water;
   if(y>.6&&(y>=VIADUCT||water)&&!(f&SECTION.tunnel))f|=SECTION.elevated;
   if(y<-.1&&!(f&SECTION.tunnel))f|=SECTION.cutting;
@@ -187,7 +189,7 @@ function signMaterial(lines,arrow){
 const MATERIAL_KEYS=['road','barrier','wall','tiles','structure','pylon','metal','lamp','tunnelLamp','cable','beacon','parkLamp','cushion','stripe','hall','window','vend'];
 const LIT_KEYS=new Set(['road','barrier','wall','tiles']);
 
-export function buildWorld(scene){
+export function buildWorld(scene,loopOnly=false){
  const materials={road:asphaltMaterial(),barrier:litConcrete('#9a978f','barrier'),wall:litConcrete('#8c8a84','wall'),tiles:tunnelTiles(),
   structure:uplitConcrete('#86837c'),pylon:uplitConcrete('#b6b2a8'),metal:metalMaterial(),lamp:glowMaterial('#cdebff',5),tunnelLamp:glowMaterial('#ffb45b',2.7),
   cable:glowMaterial('#add7ff',.94),beacon:glowMaterial('#ff2a1c',9),parkLamp:glowMaterial('#ffc58a',6),
@@ -199,6 +201,7 @@ export function buildWorld(scene){
  const geoAt=(road,i)=>{const list=chunkOf.get(road),d=RD[road];return list[Math.min(list.length-1,Math.floor(d.k(Math.round(i))/CHUNK))];};
 
  for(const d of RD){
+  if((d.road===GRAND)!==loopOnly)continue;
   const road=d.road,list=[];chunkOf.set(road.index,list);
   const noses=JUNCTIONS.filter(j=>j.road===road.index).map(j=>j.s/d.step);
   const covered=k=>d.FLAG[k]&(SECTION.tunnel|SECTION.covered);
@@ -223,9 +226,23 @@ export function buildWorld(scene){
     sweep(d,geo.road,i0,i1,i=>[[road.edge.right,0],[Math.max(road.edge.right+.01,right(i,s0===i0?i0:-1,s1===i1?i1:-1)),0]],d.ramp?()=>MODE.parking:roadMode,d.ramp?()=>LOT_SHIFT:null);
    // Parapets: the left one (the median half on the Bayshore), and the right
    // one along the edge, the extra lane or the lot, broken at the noses.
+   if(road===GRAND){
+    for(const n of [-1,1]){
+     const x=n<0?EDGE.left:EDGE.right;
+     // The W-beam and the exposed lip of the tarmac follow the exact
+     // same road samples as the collision boundary.
+     const profile=points=>n>0?points:points.reverse();
+     sweep(d,geo.barrier,a,b,()=>profile([[x,0],[x,.078],[x+n*.041,.12],[x+n*.42,.12],[x+n*.48,.079],[x+n*.48,-.05]]),wallMode);
+     sweep(d,geo.metal,a,b,()=>profile([[x+.15*n,.437],[x+.106*n,.44],[x+.021*n,.491],[x,.518],[x,.569],[x+.016*n,.59],[x+.079*n,.634],[x+.079*n,.66],
+       [x+.016*n,.7],[x,.725],[x,.789],[x+.021*n,.81],[x+.11*n,.848],[x+.16*n,.843],[x+.16*n,.46]]));
+     for(const [i0,i1] of runs(d,a,b,k=>d.FLAG[k]&SECTION.tunnel))
+      sweep(d,geo.barrier,i0,i1,()=>profile([[x+.2*n,0],[x+.32*n,1.1],[x+.76*n,1.1]]),wallMode);
+    }
+   }else{
    sweep(d,geo.barrier,a,b,i=>d.bay?MAIN_LEFT:leftProfile(d.left,wLeft(i)),wallMode,lotShift);
    for(const [i0,i1] of segs)sweep(d,geo.barrier,i0,i1,i=>{const r=right(i,i0,i1);return rightProfile(r,wRight(i,r));},
     i=>d.ramp&&d.RIGHT[d.k(Math.round(i))]>RAMP_EDGE.right+.5?MODE.parking:wallMode(i),lotShift);
+   }
    // Deck slab and box girder over a viaduct; a filled embankment between
    // retaining walls where the road is low over the land.
    for(const [s0,s1] of segs){
@@ -265,9 +282,10 @@ export function buildWorld(scene){
    {const pole=d.ramp?LAMPS.rampPole:LAMPS.pole,hx=d.ramp?LAMPS.rampX:LAMPS.x;
     for(let n=Math.ceil(a*d.step*d.scale/LAMPS.spacing);n*LAMPS.spacing/d.scale/d.step<b-1e-6;n++){
      const i=n*LAMPS.spacing/d.scale/d.step,k=d.k(Math.round(i));
+     if(road===GRAND&&!(d.FLAG[k]&SECTION.bridge))continue;
      if(d.FLAG[k]&(SECTION.tunnel|SECTION.covered|SECTION.underDeck)||d.WL[k]<.66||inGallery(road,i*d.step))continue;
-     const {f,r,u}=axes(d,i),base=at(d,i,pole,1.07),top=at(d,i,pole,LAMPS.height+.55),head=at(d,i,hx,LAMPS.height+.1);
-     box(geo.metal,scale(add(base,top),.5),r,u,f,.13,(LAMPS.height-.52)/2,.13);
+     const {f,r,u}=axes(d,i),base=at(d,i,pole,road===GRAND?.12:1.07),top=at(d,i,pole,LAMPS.height+.55),head=at(d,i,hx,LAMPS.height+.1);
+     box(geo.metal,scale(add(base,top),.5),r,u,f,.13,(LAMPS.height+(road===GRAND?.43:-.52))/2,.13);
      beam(geo.metal,top,at(d,i,hx-.2,LAMPS.height+.42),.12,.12);
      box(geo.metal,at(d,i,hx,LAMPS.height+.28),r,u,f,.62,.1,.24);
      box(geo.lamp,at(d,i,hx,LAMPS.height+.16),r,u,f,.5,.03,.17);
@@ -287,7 +305,7 @@ export function buildWorld(scene){
    // either side of the deck below; a grid of columns under the lot.
    for(let n=Math.ceil(a*d.step/PIER);n*PIER/d.step<b-1e-6;n++){
     const i=Math.round(n*PIER/d.step),k=d.k(i),flag=d.FLAG[k],y=d.S.y[k];
-    if(!(flag&SECTION.elevated))continue;
+    if(!(flag&SECTION.elevated)||road===GRAND&&!(flag&SECTION.bridge))continue;
     if(d.bay&&flag&SECTION.bridge){const u=d.S.u[k];if(u>BRIDGE.pylons[0]-30&&u<BRIDGE.pylons[1]+30)continue;if(BRIDGE.pylons.some(p=>Math.abs(u-p)<40))continue;}
     const {c,f,r}=axes(d,i);if(streetDistance(c[0],c[2])<5)continue;
     const ground=flag&SECTION.water?WATER_LEVEL-.4:GROUND_Y-.2,soffit=c[1]-Math.max(1.02,d.GIRDER[k])-.05,R=flat(r),F=flat(f);
@@ -308,6 +326,7 @@ export function buildWorld(scene){
    }
   }
  }
+ if(!loopOnly){
  // Yellow and black tips on the V where each ramp leaves: the first metres
  // of both parapets, just proud of the concrete.
  for(const j of JUNCTIONS){if(j.type!=='split')continue;
@@ -358,9 +377,10 @@ export function buildWorld(scene){
     beam(geo.cable,[leg[0],top-4-n*3.4,leg[2]],deck,.2,.2);
    }
   }}
+ }
  // Tunnel portals: a concrete face above the bore and pillars either side
  // (between the Bayshore's two bores, its half of the pillar).
- for(const t of TUNNELS){const d=RD[t.road];
+ for(const t of TUNNELS){const d=RD[t.road];if((d.road===GRAND)!==loopOnly)continue;
   for(const [l,face] of [[t.from,-1],[t.to,1]]){
    // A range that only stops at a circuit's start has no portal there.
    if(d.closed&&((l<=.5&&TUNNELS.some(o=>o!==t&&o.road===t.road&&o.to>=d.road.length-.5))||(l>=d.road.length-.5&&TUNNELS.some(o=>o!==t&&o.road===t.road&&o.from<=.5))))continue;
