@@ -1,3 +1,4 @@
+import {sunPatches} from './sunlight.js';
 import * as T from 'three';
 import {assetURL} from './load-screen.js';
 
@@ -15,6 +16,7 @@ export async function mountainSurface(volcano=false){
  if(!volcano)material.userData.land=surveyUniforms();
  material.defines={...material.defines,VOLCANO:volcano?1:0};
  material.onBeforeCompile=shader=>{
+  sunPatches(shader);
   shader.uniforms.relief={value:relief};shader.uniforms.cliff={value:cliff};
   if(!volcano)Object.assign(shader.uniforms,material.userData.land);
   shader.vertexShader='varying vec3 terrainPos,terrainUp;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -67,7 +69,12 @@ export async function mountainSurface(volcano=false){
     // the summit texture down it. Mineral veins interrupt the snow edge.
     vec2 strata=vec2(p.x*.78+p.z*.625,p.y+.17*p.x-.21*p.z);
     vec3 faults=texture2D(cliff,strata*.0021+.037*talus.rb).rgb;
-    float split=clamp(faults.r*2.16-.39,-.34,.52);
+    // Narrow ravines and talus fans break up otherwise regular flanks.
+    vec3 seams=texture2D(cliff,grain*.0082+folds.ba*.21+talus.rg*.017).rgb;
+    float split=clamp(faults.r*2.06+seams.g*.93-.57,-.44,.56);
+    float channels=clamp(.53+.92*(cuts.a-.31)+.89*(seams.g-.25)+.55*variation,0.,1.);
+    shelter+=.21*(channels-.48);
+    detail=normalize(detail+vec3(talus.r-.5,0.,talus.g-.5)*.32);
     float ice=cap*smoothstep(threshold-.068,threshold+.081,shelter+.24*split);
     ice=max(ice,.72*smoothstep(.60,.86,trough+.35*split)*smoothstep(snowLine-520.,snowLine+130.,bed));
     float woods=(1.-smoothstep(timber-130.,timber+188.,bed))*smoothstep(.53,.87,pitch);
@@ -75,7 +82,9 @@ export async function mountainSurface(volcano=false){
     vec3 pine=mix(vec3(.008,.036,.031),vec3(.122,.171,.066),smoothstep(.31,.86,dust+.28*variation));
     vec3 snow=mix(vec3(.285,.435,.65),vec3(.94,.98,1.04),clamp(.39+basin,0.,1.));
     rock*=vec3(.77,.84,.92)*clamp(.84+1.41*split,.28,1.46);
-    snow*=mix(.84+split*.45,1.13,smoothstep(.78,.97,pitch));
+    pine*=mix(.41,1.25,channels);
+    rock*=.5+.66*channels;
+    snow*=mix(.88+split*.48,1.14,smoothstep(.78,.97,pitch));
     vec3 soil=mix(rock,pine*(.84+.63*split),woods);
     diffuseColor.rgb=mix(soil*(.39+1.08*basin),snow,ice);
    `).replace('#include <normal_fragment_maps>',`

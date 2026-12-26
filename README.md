@@ -169,6 +169,10 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
 | **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
 
+[Alpine spruce](docs/grand-loop.jpg) have solid trunks and overlapping sprays of needles close to the road. Farther out, crossed crowns take their place. The same Blender rock meshes appear on [Kaze’s forest cut](docs/forest-pass.jpg) and along the [snow line](docs/alpine-summit.jpg). Snow settles on the upper faces. The game reuses buffers for nearby rocks and shortens the draw distance on Low and Balanced.
+
+The grandstands use a Cycles render of 64 seated figures, with steel roof trusses above the crowd. High through MAX add rubber deposits that follow each bend. In No Hesi the hatchback, pickup and truck keep their original textured panels at passing distance on all presets.
+
 Look along the [Alpenpass shoulder](docs/alpine-road.jpg) for the bolted guardrail posts, reflective studs and drain grates. The [ribbed kerbs on Kaze](docs/kaze-kerb.jpg) follow the two edges of the bend independently. Both routes reuse small meshes modelled in Blender near the car. The driving surface and contact physics stay continuous underneath them.
 
 Both circuits use [Poly Haven’s Asphalt 01](https://polyhaven.com/a/asphalt_01) by Charlotte Baglioni and Dario Barresi, [CC0](https://polyhaven.com/license). The local 1K diffuse and OpenGL normal maps add aggregate and fine surface detail. The road shaders filter the grain with distance. The racing line has separate texture coordinates so rubber follows the bends. High through MAX add fine aggregate to Kaze and draw nearby grass beside the forest guardrails in one batch. Trees and bushes are grouped by location and only nearby cells feed the instance buffers.
@@ -205,9 +209,20 @@ node scripts/pack-assets.mjs road-kit.glb
 node scripts/bake-asphalt.mjs
 ```
 
+The scenery uses [a separate Blender script](scripts/landscape.py). To rebuild the meshes and render the crowd, run the following commands from the repository root. Put the temporary render outside the repository.
+
+```sh
+blender --background --factory-startup --python scripts/landscape.py
+node scripts/pack-assets.mjs landscape.glb
+blender --background --factory-startup --python scripts/stand-crowd.py -- ../fans.png
+node -e "require('sharp')('../fans.png').webp({quality:89,alphaQuality:95}).toFile('public/assets/supporters.webp')"
+```
+
 Keep original GLBs in **models/**, outside the site root. Run **npm run assets:pack** to rebuild the matching files in **public/assets/**. The glTF Transform CLI runs with **--simplify false**. The packer preserves float positions for wheel, exhaust and building alignment, quantizes compatible attributes, applies Meshopt compression and encodes WebP textures up to 2048 px without upscaling. It decodes and compares every model before replacing the served files. The browser decoder is distributed with its [MIT license](public/assets/MESHOPT-LICENSE.md).
 
-The 18 models total 29.1 MB after packing, down from 64.7 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+The 19 models total 29.3 MB after packing, down from 65.1 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+
+The visible sky uses a separate [daylight and evening panorama](public/assets/alpine/CREDITS.md) on all presets. Only one sky texture is active at a time. The game aligns the photographed sun with the directional light and uses procedural clouds at night and between the two captured sun elevations.
 
 High through MAX load a local CC0 panorama according to the sun angle. The three environments come from Poly Haven. [Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky), [Venice Sunset](https://polyhaven.com/a/venice_sunset), [Shanghai Bund](https://polyhaven.com/a/shanghai_bund). The procedural sky remains available if a panorama cannot load.
 

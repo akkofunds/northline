@@ -13,7 +13,7 @@ function at(s,x,y){
 
 // Batch by location, then by whether the detail lights up at dusk.
 // Cables and chalet foundations use local station coordinates.
-export function landmarks(root){
+export function landmarks(root,kit){
  const fixed=new T.MeshStandardMaterial({roughness:.62,metalness:.22});
  const light=new T.MeshBasicMaterial();bloomSource(light);
  const unit=new T.BoxGeometry(),up=new T.Vector3(0,1,0);
@@ -54,6 +54,9 @@ export function landmarks(root){
  }
  // A pair of moving cabins on each lift. Both use the same parabolic
  // sag as the cables. They slow down as they approach the terminal.
+ const carriage=new T.MeshStandardMaterial({vertexColors:true,roughness:.35,metalness:.38});
+ const glass=new T.MeshStandardMaterial({vertexColors:true,roughness:.12,metalness:.57});
+ const arms=new T.MeshStandardMaterial({vertexColors:true,roughness:.49,metalness:.54});
  const lifts=[];
  for(const s of [712,7040,13550,19130,21680,32520,39060,46440,51730,60830]){
   const n=Math.sign(uphill(s)),A=at(s-34,-n*84,9),B=at(s+53,n*103,94);
@@ -75,7 +78,10 @@ export function landmarks(root){
   for(const p of [A,B]){
    const foot=p.clone();foot.y-=190;
    beam(foot,p,1.3,1.3,0x40454a);
-   beam(p.clone().add(new T.Vector3(0,0,-6)),p.clone().add(new T.Vector3(0,0,6)),1,1,0x484847);
+   const head=new T.Mesh(kit.Sheaves,arms);
+   head.name='Lift sheaves';head.position.copy(p);
+   head.castShadow=head.receiveShadow=true;
+   root.add(head);
   }
   for(const z of [-4,4]){
    let last=base(0,z,new T.Vector3());
@@ -87,24 +93,9 @@ export function landmarks(root){
   batch('Lift cables');
   for(const z of [-4,4]){
    const cabin=new T.Group();
-   // Instance the complete cabin as one draw with a movable origin.
-   const m=new T.Matrix4();
-   const panel=(x,y,z,w,h,d,c)=>{
-    m.makeScale(w,h,d).setPosition(x,y,z);
-    parts[0].push({m:m.clone(),c});
-   };
-   panel(0,-1.5,0,.16,3,.23,0x292d30);
-   panel(0,-3.1,0,4.5,.38,2.89,0xe12713);
-   panel(0,-4,0,4.21,1.51,2.69,0x173545);
-   panel(0,-5.18,0,4.35,1.17,2.77,0xd81b0b);
-   panel(0,-5.68,0,4.41,.12,2.81,0xece6d9);
-   for(const x of [-2,-.65,.65,2])panel(x,-4,0,.1,1.62,2.77,0x252328);
-   for(const sign of [-1,1]){
-    panel(0,-5.13,sign*1.4,.2,.77,.06,0xffffff);
-    panel(0,-5.13,sign*1.4,.77,.2,.06,0xffffff);
-   }
-   batch('Gondola');
-   const mesh=meshes.pop();cabin.add(mesh);root.add(cabin);
+   const body=new T.Mesh(kit.Gondola,carriage);
+   body.name='Gondola';body.castShadow=body.receiveShadow=true;
+   cabin.add(body,new T.Mesh(kit.Glazing,glass));root.add(cabin);
    cabin.rotation.y=Math.atan2(A.z-B.z,B.x-A.x);
    lifts.push({cabin,base,z,mid:A.clone().lerp(B,.5)});
   }

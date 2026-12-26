@@ -154,13 +154,13 @@ export class Post {
     +texture2D(tDiffuse,vUv+vec2(0.,pixel.y)).rgb
     +texture2D(tDiffuse,vUv-vec2(0.,pixel.y)).rgb);
    float detail=clamp((y-dot(blur,weights))/(y+.08),-.22,.22);
-   src*=1.+.42*detail;
+   src*=1.+.57*detail;
    vec3 film=AgXToneMapping(src);
    float mid=dot(film,weights);
    float lift=1.-smoothstep(.05,.44,mid);
-   vec3 balance=mix(vec3(1.034,1.01,.966),vec3(.91,.994,1.088),lift);
-   vec3 graded=mix(vec3(mid),film,1.+.24*(1.-smoothstep(.21,.79,mid)));
-   graded=pow(clamp(graded*balance,0.,1.),vec3(1.105));
+   vec3 balance=mix(vec3(1.063,1.024,.956),vec3(.898,.994,1.053),lift);
+   vec3 graded=mix(vec3(mid),film,1.+.14*(1.-smoothstep(.21,.79,mid)));
+   graded=pow(clamp(graded*balance,0.,1.),vec3(1.064));
    // A gentle toe below mid-grey, neutral whites in the shoulder.
    graded+=.21*graded*(1.-graded)*(2.*graded-1.);
    gl_FragColor.rgb=mix(graded,film,smoothstep(.72,.995,mid));

@@ -85,6 +85,8 @@ function skylineTexture(){
 const SKY_FRAGMENT=`uniform vec3 zenith;uniform vec3 upper;uniform vec3 horizon;uniform vec3 glow;uniform vec3 ground;uniform vec3 silhouette;
 uniform vec3 sunColor;uniform vec3 sunDir;uniform float sunDisc;uniform float sunGlow;uniform vec3 moonColor;uniform vec3 moonDir;uniform float moonUp;
 uniform vec3 cloudColor;uniform vec3 cloudLit;uniform float sunLit;uniform float haze;
+uniform sampler2D cloudDome;
+uniform vec3 domeParams;
 uniform sampler2D clouds;uniform sampler2D skyline;uniform float towers;uniform float stars;uniform float windows;uniform float time;varying vec3 vDir;
 float sh(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
 void main(){
@@ -113,7 +115,22 @@ void main(){
  }
  // Project the cloud deck above the horizon. The farther parts
  // compress naturally and the high and low layers move at different rates.
- if(h>0.){
+ if(h>0.&&domeParams.x>0.){
+  // Azimuth and elevation of the photographed sun, relative to the
+  // directional light. Keep the horizon and zenith fixed when shifting it.
+  float angle=asin(h)*.63661977;
+  float e=clamp(asin(clamp(sunDir.y,0.,1.))*.63661977,.025,.97);
+  float v=angle<e ? angle*domeParams.y/e : mix(domeParams.y,1.,(angle-e)/(1.-e));
+  vec3 enc=textureLod(cloudDome,vec2(az+domeParams.z,v),0.).rgb;
+  vec3 photo=(exp2(7.*enc)-1.)*.125;
+  bool evening=domeParams.y<.25;
+  vec3 lit=evening ? photo*vec3(1.23,.55,.32) : photo*vec3(1.78,1.95,1.82);
+  // Distance haze at the water line and a restrained solar corona.
+  lit+=sunColor*sunGlow*(.48*pow(max(cs,0.),13.)+7.*pow(max(cs,0.),1400.));
+  lit+=sunColor*sunDisc*smoothstep(.99993,.99997,cs);
+  float fade=smoothstep(.002,.077,h)*domeParams.x;
+  col=mix(col,lit,fade);
+ }else if(h>0.){
   vec2 uv=d.xz*.092/(h+.073);
   vec2 wind=vec2(.00041,-.00015)*time;
   vec4 cloud=texture2D(clouds,uv+wind);
@@ -170,7 +187,7 @@ export function lighting(scene,renderer,light){
  const color=()=>({value:new THREE.Color()});
  const uniforms={zenith:color(),upper:color(),horizon:color(),glow:color(),ground:color(),silhouette:color(),sunColor:color(),sunDir:{value:new THREE.Vector3(0,1,0)},sunDisc:{value:0},sunGlow:{value:0},
   moonColor:{value:new THREE.Color('#d8e2ff')},moonDir:{value:new THREE.Vector3(0,.5,-1).normalize()},moonUp:{value:1},cloudColor:color(),cloudLit:color(),sunLit:{value:0},haze:{value:0},
-  clouds:{value:cloudTexture()},skyline:{value:skylineTexture()},towers:{value:0},stars:{value:1},windows:{value:1},time:{value:0}};
+  cloudDome:{value:null},domeParams:{value:new THREE.Vector3()},clouds:{value:cloudTexture()},skyline:{value:skylineTexture()},towers:{value:0},stars:{value:1},windows:{value:1},time:{value:0}};
  const material=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms,
   vertexShader:'varying vec3 vDir;void main(){vDir=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:SKY_FRAGMENT});
  const sky=new THREE.Mesh(new THREE.SphereGeometry(5000,48,24),material);
@@ -193,12 +210,39 @@ export function lighting(scene,renderer,light){
   if(requested===id)return pending;
   requested=id;hdr?.dispose();hdr=null;environment();
   if(!id){lastSky=-1e9;return pending=null;}
-  level=sun<-6?.11:sun<10?.48:.54;
+  level=sun<-6?.11:sun<10?.46:.48;
   return pending=new RGBELoader().loadAsync('./assets/'+id+'.hdr').then(texture=>{
    try{
     if(requested===id){hdr?.dispose();hdr=pmrem.fromEquirectangular(texture);hdr.texture.name=id;environment();}
    }finally{texture.dispose();}
   }).catch(e=>console.warn('Using the live sky for reflections',e));
+ }
+ // Keep a single compressed sky resident, even when changing time modes.
+ let skyURL=null,skyName='',skyLoad=null;
+ function panorama(url=skyURL){
+  if(!url)return;
+  skyURL=url;
+  const {elevation,azimuth}=state.sun;
+  const name=elevation< -2?'':elevation<13?'evening':'midday';
+  const params=uniforms.domeParams.value;
+  const evening=name==='evening';
+  params.y=evening?53/1024:545/1024;
+  params.z=(evening?2506:2437)/4096-.5-azimuth/360;
+  const strength=THREE.MathUtils.smoothstep(elevation,-2,2)
+    *(evening?1-THREE.MathUtils.smoothstep(elevation,7,13):THREE.MathUtils.smoothstep(elevation,13,31));
+  if(name===skyName){
+   params.x=uniforms.cloudDome.value?strength:0;
+   return skyLoad;
+  }
+  skyName=name;params.x=0;
+  uniforms.cloudDome.value?.dispose();uniforms.cloudDome.value=null;
+  if(!name)return skyLoad=null;
+  return skyLoad=new THREE.TextureLoader().loadAsync(url('./assets/'+name+'.webp')).then(map=>{
+   if(name!==skyName){map.dispose();return;}
+   map.wrapS=THREE.RepeatWrapping;
+   uniforms.cloudDome.value=map;params.x=strength;
+   if(!hdr)bakeEnvironment();
+  }).catch(()=>console.warn('Using procedural clouds for',name));
  }
  function bakeEnvironment(){const old=envTarget;envTarget=pmrem.fromScene(envScene,0,.1,1000);environment();old?.dispose();}
 
@@ -210,6 +254,7 @@ export function lighting(scene,renderer,light){
   const s=skyAt(mode,new Date(now));
   const L=lightLevels(s.sun.elevation),k=skyKey(s.sun.elevation,key);
   Object.assign(state,{mode,levels:L,windows:s.windows,sun:s.sun,moon:s.moon,clock:s.clock,hour:s.hour});
+  panorama();
   skyDirection(s.sun.elevation,s.sun.azimuth,sunV);skyDirection(s.moon.elevation,s.moon.azimuth,moonV);
   uniforms.sunDir.value.set(...sunV);uniforms.moonDir.value.set(...moonV);
   for(const c of ['zenith','upper','horizon','glow','ground','silhouette'])uniforms[c].value.copy(k[c]);
@@ -221,7 +266,7 @@ export function lighting(scene,renderer,light){
   // One directional light: the sun while it is up; then the moon, or the
   // glow of the city sky from overhead when the moon is down.
   const illumination=s.moon.illumination??.5;
-  if(s.sun.elevation>-1.5){light.color.copy(k.sun);light.intensity=k.sunLight*(1+.29*L.day);state.lightDir.set(...sunV);}
+  if(s.sun.elevation>-1.5){light.color.copy(k.sun);light.intensity=k.sunLight*(1+.67*L.day);state.lightDir.set(...sunV);}
   else{
    const night=1-L.day,moonLight=moonUp*(.18+.34*illumination);
    if(moonUp>.05&&s.moon.elevation>4){light.color.set('#9fb4ff');light.intensity=Math.max(moonLight,.16)*night;state.lightDir.set(...moonV);}
@@ -230,7 +275,7 @@ export function lighting(scene,renderer,light){
   // Keep the light high enough that shadows stay inside the shadow camera.
   if(state.lightDir.y<.08){state.lightDir.y=.08;state.lightDir.normalize();}
   light.userData.dir=state.lightDir.clone();light.userData.base=light.intensity;
-  if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi*(1-.13*L.day);}
+  if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi*(1-.19*L.day);}
   if(scene.fog){scene.fog.color.copy(k.fog);scene.userData.fogDensity=k.fogDensity;scene.fog.density=k.fogDensity*(scene.userData.fogScale||1);}
   renderer.toneMappingExposure=k.exposure;state.env=k.env;environment();if(physical)reflections();
   scene.userData.atmosphere={mode,sunDir:uniforms.sunDir.value.clone(),moonDir:uniforms.moonDir.value.clone(),horizon:k.horizon.clone(),glow:k.glow.clone(),windows:L.lamps,levels:L};
@@ -240,7 +285,7 @@ export function lighting(scene,renderer,light){
   if(!hdr&&sig!==baked){baked=sig;bakeEnvironment();}
  }
  return {
-  state,reflections,
+  state,reflections,panorama,
   setCity(enabled){uniforms.towers.value=enabled?1:0;baked=null;lastSky=-1e9;},
   setMode(next){mode=TIME_MODES.includes(next)?next:'live';lastSky=-1e9;baked=null;refresh(Date.now());},
   // The sky follows the clock about once a second.

@@ -1,8 +1,8 @@
+import {sunPatches} from './sunlight.js';
 import {mountainGrid} from './render-budget.js';
 import * as T from 'three';
 import {GRAND,frame} from './track.js';
 import {uphill,inside,BORES,CROSSINGS,RAILWAYS,RESERVOIR,VILLAGES} from './grand-loop.js';
-import {assetURL} from './load-screen.js';
 
 const {smoothstep,lerp}=T.MathUtils;
 const length=GRAND.length;
@@ -41,6 +41,7 @@ export function bank(s,p,n,d){
 }
 
 export async function surface(){
+ const {assetURL}=await import('./load-screen.js');
  const loader=new T.TextureLoader();
  const [rock,grass]=await Promise.all(['gneiss','meadow'].map(k=>loader.loadAsync(assetURL('./assets/alpine/'+k+'.webp'))));
  for(const map of [rock,grass]){
@@ -49,6 +50,7 @@ export async function surface(){
  }
  const material=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.92});
  material.onBeforeCompile=shader=>{
+  sunPatches(shader);
   shader.uniforms.alpineStone={value:rock};
   shader.uniforms.alpineGrass={value:grass};
   shader.vertexShader='varying vec3 vLand,vSlope;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -176,6 +178,7 @@ function fractal(x,z,w){
 }
 
 export async function massif(root,material){
+ const {assetURL}=await import('./load-screen.js');
  const src=await new T.ImageLoader().loadAsync(assetURL('./assets/alpine/valais.png'));
  const canvas=document.createElement('canvas');canvas.width=src.width;canvas.height=src.height;
  const ctx=canvas.getContext('2d');ctx.drawImage(src,0,0);
@@ -313,40 +316,4 @@ export async function massif(root,material){
   }
  }
  return {chunks,terrainRange,survey:{heights,n,x0,z0,pitch,extent}};
-}
-
-// Faceted rock outcrops break up the continuous cut slopes. Bake their
-// world positions so the shader's strata line up with the rock underneath.
-export function outcrops(root,material,banks){
- const base=new T.IcosahedronGeometry(1,1).getAttribute('position');
- // Reuse one connected topology instead of storing every triangle corner.
- const corners=[],byPoint=new Map(),faces=[];
- for(let i=0;i<base.count;i++){
-  const p=[base.getX(i),base.getY(i),base.getZ(i)],k=p.join();
-  if(!byPoint.has(k)){byPoint.set(k,corners.length);corners.push(p);}
-  faces.push(byPoint.get(k));
- }
- for(let a=0;a<length;a+=440){
-  const positions=[],indices=[];
-  for(let s=a;s<Math.min(length,a+440);s+=7.5){
-   if(inside(s,CROSSINGS)>-120||inside(s,BORES)>0)continue;
-   const high=uphill(s);
-   if(Math.abs(high)<.3||fractal(s,14,101)<-.08)continue;
-   const p=point(s),side=Math.sign(high),c=Math.cos(p.h),u=Math.sin(p.h);
-   if(VILLAGES.some(a=>s>=a-24&&s<a+246))continue;
-   const h=(1.7+hash(34,s*10)*4)*(1-.42*smoothstep(p.y,550,730)),d=14+h+hash(23,s*10)*7;
-   const y=bank(s,p,side,d)-h*.31;
-   const angle=p.h+hash(17,s*10)*.53;
-   const co=Math.cos(angle),si=Math.sin(angle);
-   const start=positions.length/3,seed=s*10;
-   for(let j=0;j<corners.length;j++){
-    const [a,b,l]=corners[j],r=h*(.68+.51*hash(j,seed));
-    const x=(a*.74+side*b*.27)*r,z=l*r*(.65+hash(115,seed));
-    const lip=Math.min(b,.54+.28*hash(448,seed));
-    positions.push(p.x+side*d*c+x*co-z*si,y+h*(lip+.25*a+.25*l)*(.7+.52*hash(j+1,seed)),p.z+side*d*u+x*si+z*co);
-   }
-   for(const j of faces)indices.push(start+j);
-  }
-  if(positions.length)banks.push(tile(root,material,positions,indices,'Talus'));
- }
 }

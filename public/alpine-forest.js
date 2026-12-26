@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {firs} from './landscape.js';
 import {GRAND,frame} from './track.js';
 import {uphill,inside,VILLAGES,BORES,CROSSINGS,GALLERIES,sectorAt,waterLevel} from './grand-loop.js';
 import {bank,point} from './alpine-terrain.js';
@@ -34,6 +35,10 @@ function spruce(random){
  map.anisotropy=4;
  const mat=new T.MeshLambertMaterial({map,alphaTest:.3,alphaToCoverage:true,side:T.DoubleSide});
  mat.onBeforeCompile=shader=>{
+  // Narrow the distant crown into the shaded inner heart of the tree
+  // near the car, leaving room for individual arching branches.
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\ntransformed.xz*=.43+.57*smoothstep(21.,39.,distance(cameraPosition,instanceMatrix[3].xyz));');
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
     '#include <normal_fragment_begin>\nnormal *= faceDirection;');
  };
@@ -88,7 +93,7 @@ function alpineMeadows(root){
  };
 }
 
-export async function woodlands(root,hills){
+export async function woodlands(root,hills,kit){
  let seed=3003;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const {g,mat}=spruce(random);
@@ -166,9 +171,9 @@ export async function woodlands(root,hills){
   });
   mesh.computeBoundingSphere();sets.push(mesh);root.add(mesh);
  }
- const verge=alpineMeadows(root);
+ const verge=alpineMeadows(root),near=firs(root,kit);
  return (camera,lean,s)=>{
-  shrubs(camera,lean);verge(s,lean);
+  shrubs(camera,lean);verge(s,lean);near(camera,lean,cells,key);
   for(const mesh of sets){
    const b=mesh.boundingSphere;
    const dist=camera.position.distanceToSquared(b.center);

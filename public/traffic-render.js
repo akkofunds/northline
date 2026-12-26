@@ -9,7 +9,6 @@ import {bmwTrafficParts,bmwLampParts} from './bmw-traffic.js';
 import {aventadorTrafficParts,aventadorLampParts} from './aventador.js';
 import {p1TrafficParts,p1LampParts} from './p1.js';
 import {PlateAtlas,plateMaterial,plateGeometry,PLATE_MOUNTS} from './plates.js';
-import {clusterGeometry} from './geometry-lod.js';
 import {bakedGeometry,bakedMaterial,texturePixels} from './traffic-lod.js';
 import {basis,deckPoint,frame,shading} from './track.js';
 import {streetLitVehicle} from './night-materials.js';
@@ -19,16 +18,16 @@ import {KIND} from './traffic-config.js';
 // camera), per model [hatch, BMW, pickup, semi, SVJ, P1]. Textured sets near; baked
 // sets (colours baked from the textures before welding, so nothing smears)
 // further out. Every set is built at load, so switching presets or bands
-// never waits for geometry. Low switches to the coarser set where its weld
-// error reaches about two pixels at 768 lines (less once dynamic resolution
-// lowers the scale): the BMW's 18,700-triangle set draws from 25 to 70 m.
+// never waits for geometry. The three lighter traffic models retain
+// their source UVs at passing distance, including on Low. Clustering
+// the textured hatch distorted its door seams and tail lamps.
 // Number plates are drawn from the plate atlas in the textured sets and the
 // near baked ones (near and fine), plain in the far ones (mid and far).
 export const TRAFFIC_LOD=Object.freeze({
- low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['medium','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
+ low:Object.freeze({bands:Object.freeze([25,70,170]),sets:Object.freeze([['full','fine','mid','far'],['near','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['near','fine','mid','far'],['near','fine','mid','far']])}),
  high:Object.freeze({bands:Object.freeze([70,220,500]),sets:Object.freeze([['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far'],['full','fine','mid','far']])})
 });
-const PLATE_SETS=['full','medium','near','fine'];
+const PLATE_SETS=['full','near','fine'];
 // Baked set resolution: weld cell in metres.
 const BAKED={near:.024,fine:.06,mid:.14,far:.32};
 // Paint: eight road colours, then the race rivals' and other players' liveries.
@@ -147,20 +146,19 @@ export class TrafficRenderer {
   const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());model.scale.multiplyScalar(4.5/size.z);model.updateMatrixWorld(true);
   bounds.setFromObject(model);const center=bounds.getCenter(new THREE.Vector3());model.position.set(-center.x,-bounds.min.y,-center.z);model.updateMatrixWorld(true);
   const wheelGroups=new Map();model.traverse(o=>{if(/^(FL|FR|BL|BR)_\d+$/.test(o.name))wheelGroups.set(o,new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));});
-  const full=[],medium=[],bake=[],lampParts=[];let map=null;
+  const full=[],bake=[],lampParts=[];let map=null;
   model.traverse(o=>{if(!o.isMesh)return;const geometry=o.geometry.clone().applyMatrix4(o.matrixWorld);let ancestor=o,wheelCenter=null,front=false;while(ancestor){if(wheelGroups.has(ancestor)){wheelCenter=wheelGroups.get(ancestor);front=/^(FL|FR)_/.test(ancestor.name);break;}ancestor=ancestor.parent;}
    if(wheelCenter)geometry.translate(-wheelCenter.x,-wheelCenter.y,-wheelCenter.z);
    // Its lamps are lenses in the body's texture.
    const body=o.material.name==='Body';if(body&&!wheelCenter){lampParts.push({geometry,material:o.material});map=o.material.map;}
    const material=body?o.material.clone():o.material;if(material.name==='Glass'){material.transparent=true;material.depthWrite=false;material.opacity=.6;material.side=THREE.DoubleSide;}if(material.name!=='Glass'){material.transparent=false;material.opacity=1;material.depthWrite=true;}if(body){rallyRoadPaint(material);material.color.set('#ffffff');material.alphaTest=0;material.metalness=.28;material.roughness=.42;}
    full.push({mesh:this.instanced(geometry,material,{shadows:true,colors:body}),wheelCenter,front,paint:body});
-   medium.push({mesh:this.instanced(clusterGeometry(geometry,.045),material,{colors:body}),wheelCenter,front,paint:body});
    // The cabin is hidden behind tinted glass beyond the textured range.
    if(material.name!=='Inside')bake.push({geometry,material,wheelCenter,paint:body?'mask':null,glass:material.name==='Glass'});
   });
   const lamps=modelLamps(lampParts,HATCH_LAMPS);if(!lamps.geometry.attributes.position.count)throw Error('Rally lamp lenses not found');
   const plates=this.mountedPlates(PLATE_MOUNTS.hatch);
-  this.models[KIND.hatch]={sets:this.withPlates({full,medium,...this.baked(bake,plates)},plates),lamps:this.lampSet(lamps,map)};
+  this.models[KIND.hatch]={sets:this.withPlates({full,...this.baked(bake,plates)},plates),lamps:this.lampSet(lamps,map)};
  }
  loadPickup(root){
   root.updateMatrixWorld(true);const full=[],bake=[],lampParts=[];let map=null;

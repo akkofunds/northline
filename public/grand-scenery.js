@@ -6,7 +6,8 @@ import {railway} from './alpine-rail.js';
 import {woodlands} from './alpine-forest.js';
 import {GRAND,deckPoint} from './track.js';
 import {LOWER_LAKE,RESERVOIR} from './grand-loop.js';
-import {surface,massif,slopes,outcrops} from './alpine-terrain.js';
+import {landscape,outcropField} from './landscape.js';
+import {surface,massif,slopes} from './alpine-terrain.js';
 import {noise} from './night-materials.js';
 import {landmarks} from './grand-landmarks.js';
 
@@ -72,19 +73,19 @@ function water(root,land){
 
 export async function grandScenery(scene){
  const root=new T.Group();root.name='Alpenpass';scene.add(root);
- const [material,stone,hardware]=await Promise.all([surface(),mountainSurface(),roadKit(root)]);
+ const [material,stone,hardware,kit]=await Promise.all([surface(),mountainSurface(),roadKit(root),landscape()]);
  const terrain=massif(root,stone);
  const banks=slopes(root,material),clock=water(root,stone.userData.land);
- outcrops(root,material,banks);
- const structures=landmarks(root),rail=railway(root),bridges=crossings(root);
- const {chunks:range,survey,terrainRange}=await terrain,woods=await woodlands(root,range);
+ const crags=outcropField(root,kit);
+ const structures=landmarks(root,kit),rail=railway(root),bridges=crossings(root);
+ const {chunks:range,survey,terrainRange}=await terrain,woods=await woodlands(root,range,kit);
  setElevation(stone.userData.land,survey);
  let lean=false;
  return {
   survey,
   quality(q){lean=q.lean;},
   update(camera,lamps,time,s=start){
-   clock.value=time;terrainRange(camera,lean);hardware(s-start,lean);
+   clock.value=time;terrainRange(camera,lean);hardware(s-start,lean);crags(s-start,lean);
    for(const mesh of banks){
     const b=mesh.geometry.boundingSphere;
     mesh.visible=camera.position.distanceToSquared(b.center)<((lean?1120:2300)+b.radius)**2;

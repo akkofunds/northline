@@ -3,6 +3,7 @@ import {roadKit} from './road-kit.js';
 import {venue,terraces} from './kaze-venue.js';
 import {highlands,spectators} from './kaze-scenery.js';
 import {bloomSource} from './material-patch.js';
+import {landscape,outcropField} from './landscape.js';
 import {forest} from './gp-forest.js';
 import {gp} from './course.js';
 import {rockCut,trackSurface,tunnelLining} from './gp-surface.js';
@@ -20,12 +21,25 @@ export async function buildGP(scene){
  const random=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;};
  const root=new T.Group();root.name='Kaze Grand Prix';scene.add(root);
  const cube=new T.BoxGeometry();
- const [woodland,rock,hardware]=await Promise.all([forest(root),rockCut(),roadKit(root,gp),highlands(root)]);
- const fans=spectators(root,gp);
+ const [woodland,rock,hardware,fans,kit]=await Promise.all([forest(root),rockCut(),roadKit(root,gp),spectators(root,gp),landscape(),highlands(root)]);
+ const batches=new Map(),groups=[],M=new T.Matrix4();
+ const crags=outcropField(root,kit,gp);
+ const lattice=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.57});
+ // The tyre wall is set back behind the barrier on the outer radius.
+ const rubberStack=new T.MeshStandardMaterial({vertexColors:true,roughness:.82});
+ for(const bend of gpTurns){
+  if(Math.abs(bend.angle)<1.06||ridgeTunnel(bend.apex))continue;
+  const side=-Math.sign(bend.angle),offset=side*15.46;
+  const pitch=.789/(1+Math.abs(offset)/bend.radius);
+  for(let i=-16;i<=16;i++){
+   const p=gp.section(bend.apex+i*pitch);
+   const shade=Math.floor((i+16)/5)%3;
+   instance(rubberStack,kit.Tyres,...pos(p,offset,0),1,2.09,1,i*.57,[0x282e36,0xdad9ca,0xc53a2f][shade]);
+  }
+ }
  const plain=new T.MeshLambertMaterial(),glow=new T.MeshBasicMaterial();
  const glazing=new T.MeshStandardMaterial({metalness:.61,roughness:.18,envMapIntensity:1.2});
  const led=new T.MeshBasicMaterial({color:0xffffff});bloomSource(led);
- const batches=new Map(),groups=[],M=new T.Matrix4();
  // Spatial batches keep the far end of the lap off the GPU on low presets.
  function instance(mat,geo,x,y,z,l,h,w,angle,color){
   const key=mat.id+'/'+geo.id+'/'+Math.floor(x/300)+'/'+Math.floor(z/300);
@@ -65,6 +79,7 @@ export async function buildGP(scene){
    bar(post,side*21,11.46,.19,.27,11.12,steel);
    bar(post,side*15.6,7.05,.095,9.23,.095,steel);
   }
+  instance(lattice,kit.RoofTruss,...pos(p,side*15.68,11.18),width/7,1,1,turn,0xffffff);
   bar(p,side*15.24,12.42,width,.88,.31,i%5===0?red:blue);
   bar(p,side*15.35,11.96,width,.07,.22,0xffeac6,led);
   if(i%2===0){
@@ -374,6 +389,7 @@ export async function buildGP(scene){
   bar(p,-20,10.82,10,.68,15,0xe2e6e8);
   for(let n=0;n<4;n++)bar(gp.section(i*10+n*2.5-3.75),-15.75,7.4,.12,3.33,.2,steel);
   if(i%5===1)face(p,-15.36,7.5,13,2.1,sign('KAZE  MOTORSPORT'),0);
+  instance(lattice,kit.RoofTruss,...pos(p,15.16,13.96),10/7,1.33,1,Math.atan2(-p.uz,p.ux),0xffffff);
   bar(p,27,8.1,.3,16.2,.3,steel);
   bar(p,23.4,15.2,10,.39,18.7,ice);
   bar(p,14.12,15,10,.9,.33,i%4?blue:red);
@@ -456,7 +472,10 @@ export async function buildGP(scene){
  }
  for(const {mat,geo,items} of batches.values()){
   const mesh=new T.InstancedMesh(geo,mat,items.length);
-  mesh.castShadow=mesh.receiveShadow=mat===plain;
+  if(mat===rubberStack){
+   mesh.name='Trackside tyre wall';mesh.userData.closeDetail=true;
+  }
+  mesh.castShadow=mesh.receiveShadow=mat===plain||mat===rubberStack||mat===lattice;
   items.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tint.set(color));});
   mesh.computeBoundingSphere();root.add(mesh);groups.push(mesh);
  }
@@ -470,12 +489,13 @@ export async function buildGP(scene){
   }
   asphalt.envMapIntensity=q.physical?.22:.72;
   asphalt.roughness=.84-q.wet*.086;},update(time,night,elapsed,camera,station){
-  hardware(station,low);
+  hardware(station,low);crags(station,low);
   woodland(camera,low);fans(night);rotateWheel(time,camera,night);
   led.color.setScalar(1.51+night*3.3);glow.color.setScalar(1+night*1.75);
   for(const mesh of groups){
    const b=mesh.isInstancedMesh?mesh.boundingSphere:mesh.geometry.boundingSphere;
-   mesh.visible=camera.position.distanceToSquared(b.center)<(range+b.radius)**2;
+   const far=mesh.userData.closeDetail?(low?135:255):range;
+   mesh.visible=camera.position.distanceToSquared(b.center)<(far+b.radius)**2;
   }
   for(let i=0;i<lights.length;i++)lights[i].material.color.set(elapsed==null?0x200904:elapsed>=0?0x42ff69:elapsed>=i-3?0xff1d0c:0x200904);
  }};

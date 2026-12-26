@@ -1,3 +1,4 @@
+import {sunThroughClouds} from './sunlight.js';
 import {loadPavement} from './asphalt.js';
 import {chassisLight} from './contact-shadow.js';
 import {CockpitMirrors} from './cockpit-mirrors.js';
@@ -148,7 +149,7 @@ async function prepare(){
    routeMap=new CourseMap($('route-map'),courseScene.course);
   }
   studio?.close();sky.setMode(timeMode);
-  await sky.reflections(quality.physical);
+  await Promise.all([sky.reflections(quality.physical),sky.panorama(screen.assetURL)]);
   applyQuality();$('load-status').textContent=modes[mode][0]+' ready';return true;
  })();
  try{return await loading;}catch(err){
@@ -1005,6 +1006,7 @@ function update(dt,time){
  updateCamera(dt,time);
  world?.cull(camera,Math.min(quality.worldRange,quality.lean?1250:2700));
  if(started)sky.update(time,camera);
+ if(started)sunThroughClouds(moon,carPos,sky.state,time);
  const lamps=started?daylight():1;
  footprint(car.spec,lamps,braking,started&&car.reverse,plume.active?plume.intensity:0);
  if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time,car.s);courseScene?.update(time,lamps,lap?.elapsed,camera,curveS);nightUniforms.time.value=time;

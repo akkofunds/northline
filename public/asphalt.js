@@ -1,3 +1,4 @@
+import {sunPatches} from './sunlight.js';
 import * as T from './assets/three.module.js';
 
 // Load before shader warm-up. The two courses use the same measured
@@ -16,6 +17,7 @@ export async function loadPavement(assetURL=url=>url){
 }
 
 export function pavementDetail(shader,coordinates){
+ sunPatches(shader);
  Object.assign(shader.uniforms,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear});
  shader.fragmentShader='uniform sampler2D aggregateMap,asphaltNormal,wearMap;\n'+shader.fragmentShader
  .replace('#include <normal_fragment_maps>',`

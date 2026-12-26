@@ -70,5 +70,6 @@ for(const [i,p] of bends.entries()){
  gpTurns.push({entry,apex:(entry+length)/2,exit:length,radius,angle});
 }
 straight(...stripe);
-export const GP_KM=(length/1000).toFixed(2);
+export const GP_LENGTH=length;
+export const GP_KM=(GP_LENGTH/1000).toFixed(2);
 export const gpBox=i=>[-8*i,i%2===0?-3.7:3.7];

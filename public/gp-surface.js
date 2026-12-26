@@ -2,12 +2,46 @@ import * as T from 'three';
 import {assetURL} from './load-screen.js';
 import {pavementDetail} from './asphalt.js';
 import {TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
-import {GP_EDGE} from './gp-path.js';
+import {gpTurns,GP_EDGE,GP_LENGTH} from './gp-path.js';
 import {noise,nightUniforms} from './night-materials.js';
 
 // Both materials share a mipmapped, linear noise field with the expressway.
 // The longitudinal UV is negative in the mountain passes. Keep the original
 // arc length in metres so the surface stays fixed as the camera moves.
+// Sample the entry, apex and exit of every corner once. Store the lateral
+// path and pressure of two previous runs, then reconstruct individual tyres
+// in the asphalt shader. No extra transparent mesh or z-fighting on the road.
+function tyreRuns(){
+ const count=4096,pixels=new Uint8Array(count*4);
+ const length=GP_LENGTH;
+ const smooth=T.MathUtils.smoothstep;
+ for(const [i,turn] of gpTurns.entries()){
+  const {entry,apex,exit,angle}=turn;
+  const side=Math.sign(angle);
+  const start=entry-78;
+  const end=exit+42;
+  const load=Math.min(1,Math.abs(angle)*.84);
+  for(let j=Math.floor(count*start/length);j<count*end/length;j++){
+   const at=(j+.5)*length/count;
+   const t=smooth(at,start,apex);
+   const r=smooth(at,apex,end);
+   const brake=smooth(at,start,entry-18)*(1-smooth(at,entry-3,apex+8));
+   const slide=smooth(at,entry-17,apex)*(1-smooth(at,apex+14,end));
+   const offset=side*(-3.7+8.94*t-8.02*r);
+   const err=1.7*Math.sin(i*2.74);
+   const k=4*((j+count)%count);
+   const w=load*(.49*brake+.59*slide);
+   if(w*255<pixels[k+1])continue;
+   pixels[k]=Math.round(128+offset*13);
+   pixels[k+1]=Math.round(255*w);
+   pixels[k+2]=Math.round(128+13*(offset*.75+err-1.32*side*Math.sin(t*3.14)));
+   pixels[k+3]=Math.round(225*load*(.27*brake+slide*(i%3?.32:.78)));
+  }
+ }
+ const data=new T.DataTexture(pixels,count,1);
+ data.minFilter=data.magFilter=T.LinearFilter;data.needsUpdate=true;
+ return data;
+}
 const pavement=`
  vec2 m=vec2((vMapUv.x-.5)*${(GP_EDGE*2).toFixed(2)},abs(vMapUv.y)*16.);
  float pass=1.-step(0.,vMapUv.y);
@@ -33,6 +67,16 @@ const pavement=`
  float marks=smoothstep(.024,.27,abs(band-1.04+.15*(tar.b-.5)));
  float brakingZone=smoothstep(.42,.68,streak.a*.62+tar.a*.38);
  wear*=1.-(1.-marks)*(.1+.37*brakingZone);
+ #ifdef DETAIL
+  vec4 paths=texture2D(tyreRunsMap,vec2(m.y/${GP_LENGTH.toFixed(3)},.5));
+  vec2 delta=m.x-(paths.rb*255.-128.)/13.;
+  vec2 slip=abs(abs(delta)-vec2(.861,.909)+.028*(chips.r-.5));
+  float footprint=min(.35,fwidth(m.x)*.65);
+  vec2 core=1.-smoothstep(vec2(.067),vec2(.15+footprint),slip);
+  vec2 dust=1.-smoothstep(vec2(.13),vec2(.34+footprint),slip);
+  vec2 track=(.16*dust+.74*core)*(.61+.74*streak.g+.51*(tar.b-.5));
+  wear*=1.-clamp(dot(track,paths.ga),0.,.69)*(1.-smoothstep(.14,.38,footprint));
+ #endif
  float aggregate=smoothstep(.091,.87,chips.r+streak.b*.18);
  wear*=.84+.27*aggregate;
  vec3 pavement=vec3(.099,.106,.117)*wear;
@@ -63,11 +107,13 @@ const pavement=`
  diffuseColor.rgb*=pavement*(1.-bore*.67);
 `;
 export function trackSurface(rubber){
+ const runs=tyreRuns();
  const surface=new T.MeshStandardMaterial({map:noise(),aoMap:rubber,vertexColors:true,side:T.DoubleSide,roughness:.82});
  surface.onBeforeCompile=shader=>{
+  shader.uniforms.tyreRunsMap={value:runs};
   shader.uniforms.circuitLights=nightUniforms.lamps;
   pavementDetail(shader,'m');
-  shader.fragmentShader='uniform float circuitLights;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform sampler2D tyreRunsMap; uniform float circuitLights;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',pavement)
    .replace('#include <roughnessmap_fragment>',`
     float roughnessFactor=clamp(roughness+.16*(chips.b-.5)-.097*sealer+.06*margin-.081*paint-.125*polish,.45,.93);
