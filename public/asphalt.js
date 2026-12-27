@@ -1,12 +1,13 @@
+import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import * as T from './assets/three.module.js';
 
 // Load before shader warm-up. The two courses use the same measured
 // aggregate and surface normals at the same scale, in their own road UVs.
-const aggregate={value:null},surfaceNormal={value:null},wear={value:null};
+const aggregate={value:null},surfaceNormal={value:null},wear={value:null},grit={value:null};
 export async function loadPavement(assetURL=url=>url){
  const loader=new T.TextureLoader();
- await Promise.all([[aggregate,'asphalt_01_diff_1k.jpg'],[surfaceNormal,'asphalt_01_nor_gl_1k.jpg'],[wear,'asphalt-wear.webp']].map(async ([target,name])=>{
+ await Promise.all([[aggregate,'asphalt_01_diff_1k.jpg'],[surfaceNormal,'asphalt_01_nor_gl_1k.jpg'],[wear,'asphalt-wear.webp'],[grit,'alpine/gravel.webp']].map(async ([target,name])=>{
   const map=await loader.loadAsync(assetURL('./assets/'+name));
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.anisotropy=4;
@@ -18,8 +19,8 @@ export async function loadPavement(assetURL=url=>url){
 
 export function pavementDetail(shader,coordinates){
  sunPatches(shader);
- Object.assign(shader.uniforms,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear});
- shader.fragmentShader='uniform sampler2D aggregateMap,asphaltNormal,wearMap;\n'+shader.fragmentShader
+ Object.assign(shader.uniforms,weatherUniforms,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
+ shader.fragmentShader='uniform float rainAmount,waterFilm,snowAmount,weatherTime; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
  .replace('#include <normal_fragment_maps>',`
   #include <normal_fragment_maps>
   {
@@ -45,9 +46,35 @@ export function pavementDetail(shader,coordinates){
    lightness*=1.-.52*seal-.67*marble-.165*lanes;
    diffuseColor.rgb*=mix(1.,lightness,cover);
    diffuseColor.rgb*=mix(vec3(1.),vec3(.78,.754,.70),cover*shoulder*(.44+.53*cracks.g));
+   // Fine gravel gathers along the edge of the mat. Break up the
+   // aggregate with two independently scaled passes of the roller.
+   vec3 stones=texture2D(gritMap,metres*.39).rgb;
+   float edgeDust=shoulder*cover*smoothstep(.21,.55,binder.r+.12*stones.g);
+   float roll=clamp(.81+.42*texture2D(aggregateMap,metres*vec2(.48,.007)).r,.88,1.12);
+   diffuseColor.rgb*=mix(1.,roll*.94,cover);
+   diffuseColor.rgb=mix(diffuseColor.rgb,stones*vec3(.41,.37,.29),edgeDust*.38);
    float ripple=(texture2D(asphaltNormal,uvRoad*.35).r-.5);
    roughnessFactor=clamp(roughnessFactor+cover*(-.084-.32*seal-.094*lanes+.19*ripple)+gravel*1.24,.32,.94);
+   // Water collects in depressions first and lingers after rain.
+   float exposed=${coordinates==='m'?'1.-bore':'1.-step(1.5,vRoad.w)*(1.-step(2.5,vRoad.w))'};
+   float film=waterFilm*exposed;
+   float pools=smoothstep(.26,.5,binder.g+.059*cracks.g-.091*lanes+.043*shoulder);
+   float filmDepth=film*(.45+.55*pools);
+   diffuseColor.rgb*=1.-vec3(.51,.49,.46)*filmDepth*cover;
+   roughnessFactor=mix(roughnessFactor,.114+.126*(1.-pools),filmDepth);
+   float slush=snowAmount*shoulder*exposed*smoothstep(.27,.43,binder.g+.082*cracks.r);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.69,.78),slush*.86);
    vec2 bump=texture2D(asphaltNormal,uvRoad).rg*2.-1.;
+   bump*=1.-.77*filmDepth;
+   // Expanding rings in shallow puddles. Terminate beyond a few metres
+   // to avoid aliasing in the distance and in mirrors.
+   if(rainAmount>.01&&nearRoad>.1){
+    vec2 cell=metres*2.8;
+    float age=fract(dot(floor(cell),vec2(.3287,.8563))+weatherTime*2.9);
+    vec2 q=fract(cell)-.5;
+    float arc=(length(q)-age*.43)*30.;
+    bump+=q*arc*exp(-arc*arc)*rainAmount*filmDepth*(1.-age)*4.;
+   }
    vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
    vec2 du=dFdx(uvRoad),dv=dFdy(uvRoad);
    vec3 side=cross(dy,normal),ahead=cross(normal,dx);

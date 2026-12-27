@@ -169,7 +169,13 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
 | **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
 
-[Alpine spruce](docs/grand-loop.jpg) have solid trunks and overlapping sprays of needles close to the road. Farther out, crossed crowns take their place. The same Blender rock meshes appear on [Kaze’s forest cut](docs/forest-pass.jpg) and along the [snow line](docs/alpine-summit.jpg). Snow settles on the upper faces. The game reuses buffers for nearby rocks and shortens the draw distance on Low and Balanced.
+The forests use Blender models for spruce, larch and oak. Close up, tapered trunks support layers of curved, wind-driven branches. The distant trees use [the same crowns](docs/spruce.jpg) baked in Cycles. The game reuses buffers for nearby rocks and trees and shortens their draw distance on Low and Balanced. Kaze GP uses a scaled elevation survey of Mount Fuji for the main summit. The circuit and its surroundings are fictional.
+
+### Weather and cockpit lighting
+
+Choose **Mode → Weather** before driving, or change **Weather** while paused. Changing follows an eight-minute cycle from clear skies through cloud, rain, a storm and mist. Select Clear, Overcast, Mist, [Rain](docs/rain.jpg), Storm or [Snow](docs/snow.jpg) for fixed conditions. The choice stays in local storage. The clock and weather are independent, and each driver keeps their own view and identical grip. The tarmac dries more slowly than the rain clears. Tunnels and avalanche galleries shelter the car.
+
+The [cockpit](docs/cockpit-light.jpg) shades trim according to its position under the roof and near the windows. High through MAX use a half-float colour buffer and AgX tone mapping. The browser output is SDR.
 
 The grandstands use a Cycles render of 64 seated figures, with steel roof trusses above the crowd. High through MAX add rubber deposits that follow each bend. In No Hesi the hatchback, pickup and truck keep their original textured panels at passing distance on all presets.
 
@@ -212,7 +218,10 @@ node scripts/bake-asphalt.mjs
 The scenery uses [a separate Blender script](scripts/landscape.py). To rebuild the meshes and render the crowd, run the following commands from the repository root. Put the temporary render outside the repository.
 
 ```sh
-blender --background --factory-startup --python scripts/landscape.py
+blender --background --factory-startup --python scripts/foliage.py -- ../branches.png
+node -e "require('sharp')('../branches.png').webp({quality:91,alphaQuality:94}).toFile('public/assets/alpine/branches.webp')"
+blender --background --factory-startup --python scripts/landscape.py -- ../canopy.png
+node -e "require('sharp')('../canopy.png').webp({quality:91,alphaQuality:94}).toFile('public/assets/alpine/canopy.webp')"
 node scripts/pack-assets.mjs landscape.glb
 blender --background --factory-startup --python scripts/stand-crowd.py -- ../fans.png
 node -e "require('sharp')('../fans.png').webp({quality:89,alphaQuality:95}).toFile('public/assets/supporters.webp')"
@@ -222,7 +231,7 @@ Keep original GLBs in **models/**, outside the site root. Run **npm run assets:p
 
 The 19 models total 29.3 MB after packing, down from 65.1 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
 
-The visible sky uses a separate [daylight and evening panorama](public/assets/alpine/CREDITS.md) on all presets. Only one sky texture is active at a time. The game aligns the photographed sun with the directional light and uses procedural clouds at night and between the two captured sun elevations.
+The visible sky uses a separate [daylight and evening panorama](public/assets/alpine/CREDITS.md) on all presets. A separate overcast panorama stays available throughout the drive. The game aligns the photographed sun with the directional light and uses procedural clouds at night and between the two captured sun elevations.
 
 High through MAX load a local CC0 panorama according to the sun angle. The three environments come from Poly Haven. [Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky), [Venice Sunset](https://polyhaven.com/a/venice_sunset), [Shanghai Bund](https://polyhaven.com/a/shanghai_bund). The procedural sky remains available if a panorama cannot load.
 

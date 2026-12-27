@@ -1,11 +1,20 @@
+import {volcanicRelief} from './fuji.js';
 import * as T from 'three';
 import {terraces} from './kaze-venue.js';
-import {mountainSurface} from './mountain.js';
+import {mountainSurface,setElevation} from './mountain.js';
 
-// A stratovolcano beyond the first straight. Concentrate samples on
-// its crest, keeping the long lower slopes and wooded foothills cheaper.
+async function fuji(){
+ const {assetURL}=await import('./load-screen.js');
+ const src=await new T.ImageLoader().loadAsync(assetURL('./assets/alpine/fuji.png'));
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
+ const ctx=canvas.getContext('2d');
+ ctx.drawImage(src,0,0);
+ return volcanicRelief(ctx.getImageData(0,0,1024,1024).data);
+}
+
 export async function highlands(root){
- const stone=await mountainSurface(true);
+ const [stone,peak]=await Promise.all([mountainSurface(true),fuji()]);
+ setElevation(stone.userData.land,peak.survey);
  const count=640,rows=56,stride=rows+1;
  for(let start=0;start<count;start+=80){
   const positions=[],faces=[];
@@ -25,29 +34,7 @@ export async function highlands(root){
   }
   add(positions,faces);
  }
- const positions=[],faces=[],rays=384,bands=78;
- for(let i=0;i<rays;i++){
-  const a=i*Math.PI*2/rays;
-  for(let j=0;j<=bands;j++){
-   const f=j/bands,r=1+3330*f**1.35;
-   const phase=a+.000088*r+.011*Math.sin(a*9+r*.003);
-   const rib=16*Math.cos(19*phase)+12*Math.sin(37*phase+.65)+7*Math.sin(83*phase);
-   const bend=1+.048*Math.cos(3*phase)+.024*Math.sin(8*phase);
-   const distance=Math.max(0,r*bend-182);
-   const cap=1360+14*Math.cos(5*a)+5*Math.sin(a*17);
-   const shelf=Math.max(0,1-distance/3640);
-   const lift=cap*shelf**2.05;
-   const apron=T.MathUtils.smoothstep(r,86,553);
-   const y=lift-65*(1-T.MathUtils.smoothstep(r,0,182))
-      +apron*(rib+27*Math.sin(7*phase)+5*Math.cos(r*.025+phase*12))
-      -140*T.MathUtils.smoothstep(r,2540,3170);
-   positions.push(5480+r*Math.cos(a),y,-606+r*Math.sin(a));
-   if(!j)continue;
-   const k=i*(bands+1)+j,l=((i+1)%rays)*(bands+1)+j;
-   faces.push(k-1,l-1,k,k,l-1,l);
-  }
- }
- add(positions,faces);
+ add(peak.positions,peak.faces);
  function add(positions,faces){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));

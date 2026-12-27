@@ -1,3 +1,4 @@
+import {weather} from './weather.js';
 import {sunThroughClouds} from './sunlight.js';
 import {loadPavement} from './asphalt.js';
 import {chassisLight} from './contact-shadow.js';
@@ -24,7 +25,7 @@ import {CITY,setSurface,surfaceSlope} from './track.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {QUALITY,QUALITY_NAMES,renderScale} from './performance.js';
-import {wrapS,deltaS,frame,deckPoint,basis,bounds,inCity,laneOffset,LANES,shading,roadIndex,district,section,isCovered,localS} from './track.js';
+import {GRAND,wrapS,deltaS,frame,deckPoint,basis,bounds,inCity,laneOffset,LANES,shading,roadIndex,district,section,isCovered,localS} from './track.js';
 import {CAR,SPECS,resolveContact,createCar,swapCar,indicatedRpm,stepCar,resolveBarriers,collideCar} from './car-physics.js';
 import {buildWorld} from './world.js';
 import {grandScenery} from './grand-scenery.js';
@@ -325,11 +326,23 @@ applyQuality();
 function applyTime(mode,save=true){timeMode=TIME_MODES.includes(mode)?mode:'live';for(const id of ['time-of-day','pause-time'])$(id).value=timeMode;if(save){savedTime=timeMode;try{localStorage.setItem('northline-time',timeMode);}catch{}}sky.setMode(timeMode);}
 for(const id of ['time-of-day','pause-time'])$(id).onchange=()=>applyTime($(id).value);
 applyTime(timeMode,false);
+const climate=weather(scene,moon,traffic);
+function applyWeather(mode,save=true){
+ const selected=climate.set(mode,!started);
+ $('weather').value=$('pause-weather').value=selected;
+ if(save)try{localStorage.setItem('northline-weather',selected);}catch{}
+}
+for(const id of ['weather','pause-weather'])$(id).onchange=()=>applyWeather($(id).value);
+let savedWeather;
+try{savedWeather=localStorage.getItem('northline-weather');}catch{}
+applyWeather(savedWeather,false);
 // Daylight: street and car park lamps, window glow, headlights and the
 // light pools under traffic follow the sun.
 const skyAmbient=new THREE.Color();
 function daylight(){
- const L=sky.state.levels,lamps=L.lamps,hemi=scene.children.find(o=>o.isHemisphereLight);
+ const L=sky.state.levels,hemi=ambient;
+ const w=climate.state;
+ const lamps=Math.max(L.lamps,w.rain*.56,w.snow*.45,Math.min(.48,w.fog*70));
  nightUniforms.lamps.value=lamps;nightUniforms.lampPower.value=LAMP_POWER.lamp*lamps;nightUniforms.parkPower.value=LAMP_POWER.park*lamps;nightUniforms.uplightPower.value=LAMP_POWER.uplight*lamps;
  nightUniforms.windowGlow.value=.06+.94*lamps;nightUniforms.officeLights.value=sky.state.windows.office;nightUniforms.homeLights.value=sky.state.windows.home;
  if(hemi)nightUniforms.skyAmbient.value.copy(hemi.color).multiplyScalar(hemi.intensity*(.08+.92*L.day));
@@ -391,6 +404,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
     // This local flash never enters the physics or multiplayer state.
     if(i===0){
      traffic.warmBodies();
+     climate.warm();
      plume.update(ride.id,255,.016,null,false,quality.lean);
     }
     smoke.warm(i===0);
@@ -803,16 +817,14 @@ function drawnPose(live){
 
 // ---------------------------------------------------------------- camera
 const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false,driftView=0,showroomAngle=.64;const chaseDir=new THREE.Vector3(0,0,-1);
-// The cockpit: the cabin's surfaces take their sky light fill times over and
-// a little more (glow by day, by night), as the eyes adjust to the cabin, so
-// the dashboard, the wheel and the trim show their detail against the bright
-// road. Both cars, every preset; the glass, the paint and the outside views
-// are unchanged. The box is in the car's own frame, taken from its body as drawn.
-const CABIN_LIGHT={fill:4,day:1.2,night:.6};
+// Shape diffuse cabin light in body space and let bright surfaces
+// retain their contrasts. The windscreen and displays use their own materials.
+const CABIN_LIGHT={fill:1.62,day:.34,night:.64};
 function cabinLight(on){
  carLighting.cabinFill.value=on?CABIN_LIGHT.fill:0;if(!on)return;
  const box=ride.cabinBox,g=CABIN_LIGHT.night+(CABIN_LIGHT.day-CABIN_LIGHT.night)*sky.state.levels.day;
- carLighting.cabinCenter.value.fromArray(box.center);carLighting.cabinHalf.value.fromArray(box.half);carLighting.cabinGlow.value.setRGB(g,g,g);
+ carLighting.cabinCenter.value.fromArray(box.center);carLighting.cabinHalf.value.fromArray(box.half);const dusk=sky.state.levels.twilight;
+ carLighting.cabinGlow.value.setRGB(g*(.89+dusk*.31),g,g*(1.12-dusk*.19));
  carLighting.cabinInverse.value.copy(body.matrixWorld).invert();
 }
 function viewMaterials(inCar){
@@ -1006,7 +1018,10 @@ function update(dt,time){
  updateCamera(dt,time);
  world?.cull(camera,Math.min(quality.worldRange,quality.lean?1250:2700));
  if(started)sky.update(time,camera);
- if(started)sunThroughClouds(moon,carPos,sky.state,time);
+ if(started){
+  sunThroughClouds(moon,carPos,sky.state,time);
+  climate.update(dt,sky.state,quality.lean,carFwd,car.u,!!courseScene,courseScene?curveS:car.s-GRAND.start,carPos);
+ }
  const lamps=started?daylight():1;
  footprint(car.spec,lamps,braking,started&&car.reverse,plume.active?plume.intensity:0);
  if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time,car.s);courseScene?.update(time,lamps,lap?.elapsed,camera,curveS);nightUniforms.time.value=time;
@@ -1084,4 +1099,4 @@ function frameLoop(now){
 requestAnimationFrame(frameLoop);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(pixelRatio());renderer.setSize(innerWidth,innerHeight);post.setSize(innerWidth,innerHeight);});
 window.gameDiagnostics=()=>({mode,layout:pool(),heat:lap?.data,started:started&&!launching,loading:launching,paused,car:ride.id,speed:car.u,distance:car.s,x:car.x,psi:car.psi,gear:car.gear,rpm:car.rpm,nitro:car.nitro,nitroActive:car.nitroActive,score,combo,modelReady,trafficReady,trafficCount:visible.length,camera:cam,fps:Math.round(fps),peers:convoy.players.size,room:convoy.code,quality:qualityName,race:race.status()});
-window.gameDebug={remotePoses,audio,car:()=>car,fleet:()=>fleet,visible:()=>visible,traffic,turnSignal,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,get course(){return courseScene?.course;},setCam:c=>{cam=c;},orbit,post,sky,get scenery(){return scenery;},setTime:applyTime,useRide,rides,ride:()=>ride,body,convoy,cabinLight:CABIN_LIGHT};
+window.gameDebug={remotePoses,audio,car:()=>car,fleet:()=>fleet,visible:()=>visible,traffic,turnSignal,setCar:(s,x,u=0)=>{car.s=wrapS(s);car.x=x;car.u=u;car.v=car.r=car.psi=0;lastS=car.s;chaseInit=false;},keys,start,race,camera,renderer,scene,get course(){return courseScene?.course;},setCam:c=>{cam=c;},orbit,post,sky,get scenery(){return scenery;},setTime:applyTime,setWeather:applyWeather,climate,useRide,rides,ride:()=>ride,body,convoy,cabinLight:CABIN_LIGHT};

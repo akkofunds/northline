@@ -1,3 +1,4 @@
+import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import * as T from 'three';
 import {assetURL} from './load-screen.js';
@@ -13,18 +14,20 @@ export async function mountainSurface(volcano=false){
  relief.wrapS=relief.wrapT=T.RepeatWrapping;
  relief.anisotropy=2;
  const material=new T.MeshLambertMaterial({side:T.DoubleSide});
- if(!volcano)material.userData.land=surveyUniforms();
+ material.userData.land=surveyUniforms();
  material.defines={...material.defines,VOLCANO:volcano?1:0};
  material.onBeforeCompile=shader=>{
   sunPatches(shader);
+  shader.uniforms.weatherTime=weatherUniforms.weatherTime;
+  shader.uniforms.mistDensity=weatherUniforms.mistDensity;
   shader.uniforms.relief={value:relief};shader.uniforms.cliff={value:cliff};
-  if(!volcano)Object.assign(shader.uniforms,material.userData.land);
+  Object.assign(shader.uniforms,material.userData.land);
   shader.vertexShader='varying vec3 terrainPos,terrainUp;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    terrainPos=position;
    terrainUp=normal.y<0.?-normal:normal;
   `);
-  shader.fragmentShader=(volcano?'':heightGLSL)+'varying vec3 terrainPos,terrainUp; uniform sampler2D relief,cliff;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float mistDensity,weatherTime;\n'+heightGLSL+'varying vec3 terrainPos,terrainUp; uniform sampler2D relief,cliff;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`
     vec3 p=terrainPos;
     vec3 slope=normalize(terrainUp);
@@ -51,11 +54,11 @@ export async function mountainSurface(volcano=false){
     float dust=clamp(.55*talus.b+.48*cuts.b,0.,1.);
     float pitch=detail.y;
     float basin=clamp(.56+variation-.54*trough,.14,.94);
-    float bed=altitude+353.*variation+72.*cos(.003*p.x+.002*p.z)+128.*slope.z;
+    float bed=altitude+172.*variation+42.*cos(.003*p.x+.002*p.z)+84.*slope.z;
     #if VOLCANO==1
-     float snowLine=706.;
+     float snowLine=775.;
      float timber=378.;
-     float threshold=.795;
+     float threshold=.836;
     #else
      float snowLine=1075.;
      float timber=620.;
@@ -78,7 +81,7 @@ export async function mountainSurface(volcano=false){
     float ice=cap*smoothstep(threshold-.068,threshold+.081,shelter+.24*split);
     ice=max(ice,.72*smoothstep(.60,.86,trough+.35*split)*smoothstep(snowLine-520.,snowLine+130.,bed));
     float woods=(1.-smoothstep(timber-130.,timber+188.,bed))*smoothstep(.53,.87,pitch);
-    vec3 rock=mix(vec3(.036,.043,.054),vec3(.235,.218,.206),dust);
+    vec3 rock=mix(vec3(.062,.073,.081),vec3(.225,.218,.201),dust);
     vec3 pine=mix(vec3(.008,.036,.031),vec3(.122,.171,.066),smoothstep(.31,.86,dust+.28*variation));
     vec3 snow=mix(vec3(.285,.435,.65),vec3(.94,.98,1.04),clamp(.39+basin,0.,1.));
     rock*=vec3(.77,.84,.92)*clamp(.84+1.41*split,.28,1.46);
@@ -95,7 +98,7 @@ export async function mountainSurface(volcano=false){
      // Occlusion from larger landforms softens the transition between
      // sun-facing shoulders and blue, shaded cirques.
      float sunlit=smoothstep(-.23,.56,dot(mat3(viewMatrix)*slope,directionalLights[0].direction));
-     #if VOLCANO==0
+     {
       vec3 dir=directionalLights[0].direction*mat3(viewMatrix);
       float shade=0.;
       // Test successively larger footprints of the elevation mip chain.
@@ -106,8 +109,8 @@ export async function mountainSurface(volcano=false){
        float lip=(groundY(ray.xz,float(i)*.72)-ray.y)/reach;
        shade=max(shade,smoothstep(.006,.183,lip));
       }
-      sunlit*=1.-.92*shade;
-     #endif
+      sunlit*=1.-.91*shade;
+     }
      outgoingLight*=mix(vec3(.47,.63,.91),vec3(1.18,1.12,1.04),sunlit);
     #endif
     #include <opaque_fragment>
@@ -126,6 +129,18 @@ export async function mountainSurface(volcano=false){
      vec3 air=fogColor*mix(vec3(.45,.61,.84),vec3(.91,.955,1.),smoothstep(850.,14700.,range));
      air=mix(air,fogColor*vec3(1.19,1.16,1.13),clamp(fogBank,0.,1.));
      gl_FragColor.rgb=mix(gl_FragColor.rgb,air,veil);
+     // Thin out the humid boundary layer with elevation. Moving wisps
+     // obscure the shoulders while leaving glimpses of the ridge above.
+     if(mistDensity>.00001){
+      vec2 wisps=vec2(p.x*.00077+p.z*.00045,p.y*.0018)+vec2(weatherTime*.004,0.);
+      float bank=texture2D(relief,wisps+variation*.087).b;
+      float layer=smoothstep(.17,.86,bank+.25*(cloud.b-.5));
+      float column=range/(1.+range*.00129);
+      float reach=column*mistDensity*(.42+.53*foot+.48*layer);
+      float veil2=1.-exp(-reach);
+      vec3 colour=fogColor*mix(vec3(.77,.86,.95),vec3(1.08),layer);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,colour,veil2);
+     }
     #endif
    `);
  };

@@ -1,3 +1,4 @@
+import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import {mountainGrid} from './render-budget.js';
 import * as T from 'three';
@@ -43,21 +44,24 @@ export function bank(s,p,n,d){
 export async function surface(){
  const {assetURL}=await import('./load-screen.js');
  const loader=new T.TextureLoader();
- const [rock,grass]=await Promise.all(['gneiss','meadow'].map(k=>loader.loadAsync(assetURL('./assets/alpine/'+k+'.webp'))));
- for(const map of [rock,grass]){
+ const [rock,grass,herbs]=await Promise.all(['gneiss','meadow','grass'].map(k=>loader.loadAsync(assetURL('./assets/alpine/'+k+'.webp'))));
+ for(const map of [rock,grass,herbs]){
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
  }
  const material=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.92});
  material.onBeforeCompile=shader=>{
   sunPatches(shader);
+  shader.uniforms.snowAmount=weatherUniforms.snowAmount;
+  shader.uniforms.mistDensity=weatherUniforms.mistDensity;
   shader.uniforms.alpineStone={value:rock};
+  shader.uniforms.herbs={value:herbs};
   shader.uniforms.alpineGrass={value:grass};
   shader.vertexShader='varying vec3 vLand,vSlope;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    vLand=position;vSlope=normal.y<0.?-normal:normal;
   `);
-  shader.fragmentShader='varying vec3 vLand,vSlope;uniform sampler2D alpineStone,alpineGrass;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float mistDensity,snowAmount;\n'+'varying vec3 vLand,vSlope;uniform sampler2D alpineStone,alpineGrass,herbs;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`
     // World-space rock projections keep the grain on near vertical faces.
     vec3 axis=abs(normalize(vSlope));axis*=axis;axis*=axis;
@@ -81,7 +85,12 @@ export async function surface(){
     float snow=smoothstep(snowline-164.,snowline+26.,vLand.y+200.*fault-240.*(1.-steep));
     snow*=smoothstep(.48,.95,steep+.21*fault);
     vec3 gneiss=vec3(.44,.46,.48)*(.044+.79*outcrop.r)*(.41+1.14*cracks.r);
-    vec3 pasture=mix(vec3(.023,.051,.009),vec3(.21,.32,.057),min(1.,turf.g*2.8));
+    vec3 grass=texture2D(herbs,vLand.xz*.32+vLand.yy*.13).rgb;
+    vec3 field=texture2D(alpineGrass,vLand.xz*.0067+cracks.bg*.03).rgb;
+    float meadowMix=clamp((field.g-.081)*4.7+.53*turf.r,.0,1.);
+    vec3 pasture=mix(vec3(.039,.073,.017),vec3(.218,.252,.081),meadowMix);
+    pasture*=clamp(.23+2.74*turf.g+1.91*grass.g,.28,1.68);
+    pasture*=mix(vec3(.72,1.02,.85),vec3(1.32,1.14,.93),smoothstep(.04,.29,grass.r));
     pasture*=.6+.89*fault;
     float stratum=texture2D(alpineStone,q.xz*.029+q.yy*.024).r;
     gneiss*=.64+stratum*1.5;
@@ -93,6 +102,7 @@ export async function surface(){
     float shelf=smoothstep(.39,.87,steep+gully*.41+fault*.24-.35);
     snow*=mix(1.,shelf,farSlope);
     vec3 ice=mix(vec3(.064,.103,.158),vec3(.99,1.12,1.25),mix(min(1.,exposure+.31),exposure,farSlope));
+    snow=max(snow,snowAmount*shelf*smoothstep(.19,.66,gully*.7+fault*.5));
     diffuseColor.rgb=mix(slope,ice,snow);
     diffuseColor.rgb*=mix(1.,.62+gully*.66,farSlope);
    `).replace('#include <normal_fragment_maps>',`
@@ -109,6 +119,8 @@ export async function surface(){
      float veil=1.-exp(-depth*(.64+depth*.52));
      vec3 haze=fogColor*vec3(.64,.78,.94);
      gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,veil*(.94-.46*altitude));
+     float cloudPath=length(vViewPosition)*mistDensity;
+     gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,1.-exp(-cloudPath*cloudPath));
     #endif
    `);
  };
@@ -261,8 +273,11 @@ export async function massif(root,material){
    const rim=smoothstep(Math.max(Math.abs(x-24000),Math.abs(z)),8250,12900);
    const spur=1-2*Math.abs(coarse);
    const flank=spur*spur*(.61+.65*fold+.25*small);
-   const ridge=295*fold+116*small+132*fractal(x,z,263);
-   const summit=Math.max(108,(height-1820)*.99)+rising*(ridge+rim*(138+732*flank));
+   // Cut branching gullies into the broad ridges above the valley.
+   const rill=1-2*Math.abs(fractal(x+93*small,z+58*fold,214));
+   const ledge=1-2*Math.abs(fractal(x+162*fold,z+42*small,438));
+   const ridge=213*fold+57*small+192*(ledge*ledge-.42)+94*(rill*rill-.44);
+   const summit=Math.max(108,(height-1820)*1.095)+rising*(ridge+rim*(138+732*flank));
    const e=field[k];
    // A smooth minimum keeps the eroded ridges visible without a hard
    // rim around the excavated valley.
@@ -286,7 +301,7 @@ export async function massif(root,material){
    if(!remote.has(key))remote.set(key,{verts:[],indices:[]});
    const {verts,indices}=remote.get(key),offset=verts.length/3;
    verts.push(...pos);
-   for(const v of grids[closest<2450?1:2])indices.push(v+offset);
+   for(const v of grids[closest<3600?1:2])indices.push(v+offset);
   }
  }
  const all=chunks.slice();

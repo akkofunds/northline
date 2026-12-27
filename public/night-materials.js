@@ -130,7 +130,7 @@ export function streetLit(material,{key,extraPars='',extraFragment='',extraUnifo
 export const carLighting={carRoad:{value:new THREE.Vector4(0,0,0,MODE.open)},carFwd:{value:new THREE.Vector3(0,0,-1)},carOrigin:{value:new THREE.Vector3()},
  // The cockpit view (the player's car only): the cabin's opaque surfaces,
  // inside a box in the car's own frame (cabinInverse: world to car), take
- // their sky light cabinFill times over and cabinGlow more, as eyes adjust
+ // a little extra diffuse light and attenuate reflections under the roof
  // to the cabin; everything else, the glass and other views are unchanged.
  cabinInverse:{value:new THREE.Matrix4()},cabinCenter:{value:new THREE.Vector3()},cabinHalf:{value:new THREE.Vector3()},cabinFill:{value:0},cabinGlow:{value:new THREE.Color(0)}};
 const VEHICLE_VERTEX_HEAD=`
@@ -174,7 +174,18 @@ const CABIN_FRAGMENT=`
   if(inCabin>0.){
    vec3 total=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+reflectedLight.directSpecular+reflectedLight.indirectSpecular;
    float lift=1.+cabinFill*inCabin/(1.+10.*dot(total,vec3(.2126,.7152,.0722)));
-   reflectedLight.directDiffuse*=lift;reflectedLight.indirectDiffuse*=lift;reflectedLight.directSpecular*=lift;reflectedLight.indirectSpecular*=lift;
+   // Reduce the sky contribution under the roof. Model light from
+   // the windscreen and side glass, preserving glints and instrument LEDs.
+   vec3 seat=(vCarLocal-cabinCenter)/max(cabinHalf,vec3(.01));
+   float window=max(smoothstep(.55,.97,abs(seat.x)),smoothstep(.29,.88,-seat.z));
+   float high=smoothstep(-.37,.65,seat.y);
+   float aperture=.31+.36*window+.24*high;
+   float occlusion=mix(1.,aperture,inCabin);
+   float fresnel=pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.);
+   reflectedLight.directDiffuse*=lift*occlusion;
+   reflectedLight.indirectDiffuse*=lift*mix(occlusion,1.,.08);
+   reflectedLight.directSpecular*=mix(occlusion,1.,.32+fresnel*.37);
+   reflectedLight.indirectSpecular*=mix(occlusion,1.,.12+fresnel*.53);
    reflectedLight.indirectDiffuse+=cabinGlow*inCabin*BRDF_Lambert(material.diffuseColor);}}
  #endif`;
 const GLINT_FRAGMENT=`

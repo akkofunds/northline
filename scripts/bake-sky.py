@@ -1,4 +1,4 @@
-"""Encode upper hemispheres of the two 4K Poly Haven panoramas.
+"""Encode upper hemispheres of the three 4K Poly Haven panoramas.
 blender -b -P scripts/bake-sky.py -- /path/to/hdrs
 Writes 4096 x 1024 RGB buffers beside the inputs for scripts/pack-skies.mjs.
 """
@@ -8,7 +8,8 @@ import bpy
 import numpy as np
 
 base = Path(sys.argv[-1]).resolve()
-for name, label in [('kloofendal_48d_partly_cloudy_puresky','midday'),('kloppenheim_06_puresky','evening')]:
+for name, label in [('kloofendal_48d_partly_cloudy_puresky','midday'),('kloppenheim_06_puresky','evening'),
+                    ('overcast_soil_puresky','overcast')]:
     img = bpy.data.images.load(str(base / (name+'_4k.hdr')))
     w, h = img.size
     assert (w,h)==(4096,2048)

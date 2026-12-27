@@ -18,14 +18,14 @@ test('packed landscape retains Blender details, branch UVs and vertex shading',a
  const original=await readModel(new URL('../models/landscape.glb',import.meta.url));
  const raw=new Map(original.getRoot().listMeshes().map(m=>[m.getName(),m.listPrimitives()[0]]));
  const meshes=new Map(source.getRoot().listMeshes().map(m=>[m.getName(),m.listPrimitives()[0]]));
- for(const name of ['Glazing','Gondola','Sheaves','Tyres','Bark','Sprays','RoofTruss','Gneiss0','Gneiss1','Gneiss2','Gneiss3']){
+ for(const name of ['Glazing','Gondola','Sheaves','Tyres','Bark','Sprays','LarchWood','LarchLeaves','OakWood','OakLeaves','RoofTruss','Gneiss0','Gneiss1','Gneiss2','Gneiss3']){
   const p=meshes.get(name);
   assert(p?.getAttribute('COLOR_0'),name);
   assert(p.getAttribute('NORMAL'),name);
   assert.equal(p.getAttribute('POSITION').getCount(),raw.get(name).getAttribute('POSITION').getCount(),name);
   assert.equal(p.getIndices().getCount(),raw.get(name).getIndices().getCount(),name);
  }
- assert(meshes.get('Sprays').getAttribute('TEXCOORD_0'));
+ for(const name of ['Sprays','LarchLeaves','OakLeaves'])assert(meshes.get(name).getAttribute('TEXCOORD_0'));
 });
 
 for(const course of [null,gp])test((course?'Kaze':'Alpenpass')+' rock faces clear the rail on both presets',()=>{

@@ -1,3 +1,4 @@
+import {weatherUniforms} from './weather.js';
 import * as T from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
 import {uploadInstances} from './render-budget.js';
@@ -6,17 +7,24 @@ import {GRAND} from './track.js';
 import {bank,point} from './alpine-terrain.js';
 import {uphill,inside,VILLAGES,BORES,CROSSINGS,GALLERIES,waterLevel} from './grand-loop.js';
 
-export async function landscape(){
+export async function landscape(track=false){
  const {assetURL}=await import('./load-screen.js');
  const loader=new T.TextureLoader();
- const [model,stone]=await Promise.all([
+ const [model,stone,branches,canopy,grass]=await Promise.all([
   new GLTFLoader().loadAsync(assetURL('./assets/landscape.glb')),
-  loader.loadAsync(assetURL('./assets/alpine/gneiss.webp'))
+  loader.loadAsync(assetURL('./assets/alpine/schist.webp')),
+  loader.loadAsync(assetURL('./assets/alpine/branches.webp')),
+  loader.loadAsync(assetURL('./assets/alpine/canopy.webp')),
+  track?loader.loadAsync(assetURL('./assets/alpine/grass.webp')):null
  ]);
  stone.wrapS=stone.wrapT=T.RepeatWrapping;
  stone.colorSpace=T.SRGBColorSpace;
  stone.anisotropy=4;
- const parts={stone};
+ for(const t of [branches,canopy]){
+  t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
+ }
+ if(grass){grass.wrapS=grass.wrapT=T.RepeatWrapping;grass.colorSpace=T.SRGBColorSpace;grass.anisotropy=4;}
+ const parts={stone,branches,canopy,grass};
  model.scene.updateMatrixWorld(true);
  model.scene.traverse(o=>{
   if(o.isMesh)parts[o.name]=o.geometry.applyMatrix4(o.matrixWorld);
@@ -42,24 +50,26 @@ function submit(m){
 function granite(stone){
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.88});
  mat.onBeforeCompile=s=>{
+  s.uniforms.snowAmount=weatherUniforms.snowAmount;
   s.uniforms.joints={value:stone};
   s.vertexShader='varying vec3 crag,axis;\n'+s.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    crag=(instanceMatrix*vec4(position,1.)).xyz;
    axis=normalize(vec3(transformedNormal*mat3(viewMatrix)));
   `);
-  s.fragmentShader='uniform sampler2D joints; varying vec3 crag,axis;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+  s.fragmentShader='uniform float snowAmount;uniform sampler2D joints; varying vec3 crag,axis;\n'+s.fragmentShader.replace('#include <map_fragment>',`
    vec3 w=abs(normalize(axis));
    w*=w;w*=w;w/=max(.001,w.x+w.y+w.z);
    vec3 p=crag*.19;
    p.y+=.19*p.x-.16*p.z;
    vec3 cut=texture2D(joints,p.zy).rgb*w.x+texture2D(joints,p.xz).rgb*w.y+texture2D(joints,p.xy).rgb*w.z;
    vec3 veins=texture2D(joints,vec2(p.z+.6*p.x,p.y)*.32).rgb;
+   cut=pow(cut,vec3(.79));veins=pow(veins,vec3(.77));
    float top=smoothstep(.53,.88,axis.y+.72*(veins.r-.24));
    float moss=top*(1.-smoothstep(.093,.268,cut.g));
    diffuseColor.rgb*=mix(vec3(.43,.54,.65),vec3(.17,.32,.114),moss)*(.016+cut*.93)*(.53+veins*1.69);
    // Wind-scoured snow catches on shelves above the alpine tree line.
-   float tier=smoothstep(524.,724.,crag.y+96.*(veins.g-.22));
+   float tier=max(.85*snowAmount,smoothstep(524.,724.,crag.y+96.*(veins.g-.22)));
    float ice=tier*smoothstep(.04,.86,axis.y+.69*(cut.g-.19));
    vec3 cooled=vec3(.83,.92,1.02)*(.024+dot(diffuseColor.rgb,vec3(.21,.69,.1)));
    diffuseColor.rgb=mix(diffuseColor.rgb,cooled,tier);
@@ -140,76 +150,5 @@ export function outcropField(root,kit,course){
    }
   }
   for(const r of rocks)submit(r);
- };
-}
-
-// This texture covers one bough, not the tree. Curved, overlapping pairs of
-// sprays in the GLB give the branches depth even from directly underneath.
-function needles(){
- const canvas=document.createElement('canvas');canvas.width=384;canvas.height=512;
- const ctx=canvas.getContext('2d');
- let seed=31971;
- const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- function stroke(x,y,a,b,width,color){
-  ctx.lineWidth=width;ctx.strokeStyle=color;
-  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke();
- }
- const colors=['#172e27','#264738','#385c3d','#557748','#66854e','#739059','#89a558'];
- stroke(192,512,192,17,8,'#503b2c');
- for(let i=0;i<87;i++){
-  const s=i/87,x=192,y=504-470*s,side=i%2?1:-1;
-  const dx=side*(.52+.48*random())*(180-166*s),dy=-(18+84*random())*(1-.72*s);
-  stroke(x,y,x+dx,y+dy,5,colors[i%3]);
-  for(let j=0;j<22;j++){
-   const t=j/22,xx=x+dx*t,yy=y+dy*t;
-   const u=side*(5+19*random()),v=(j%2?-1:.63)*(8+random()*32)*(1-.4*s);
-   const c=Math.floor(random()*3+1.3*t);
-   stroke(xx,yy,xx+u,yy+v,5,colors[c]);
-   for(let a=0;a<14;a++){
-    const bx=xx+u*a/14,by=yy+v*a/14;
-    stroke(bx,by,bx+(random()-.42)*17,by+random()*13-9,1.55+random(),colors[c+Math.floor(random()*3)]);
-   }
-  }
- }
- const map=new T.CanvasTexture(canvas);map.flipY=false;map.colorSpace=T.SRGBColorSpace;
- const material=new T.MeshLambertMaterial({map,vertexColors:true,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide});
- // Wrap the light through the underside of needle clusters. The two
- // crossing branch ribbons must not have two different dark faces.
- material.onBeforeCompile=s=>{
-  s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>',
-   '#include <beginnormal_vertex>\nobjectNormal=normalize(vec3(position.x,.16,position.z));');
-  s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',
-   '#include <normal_fragment_begin>\nnormal*=faceDirection;');
- };
- return material;
-}
-
-export function firs(root,kit){
- const bark=batch(root,'Spruce timber',kit.Bark,new T.MeshLambertMaterial({vertexColors:true}),256);
- const crown=batch(root,'Spruce boughs',kit.Sprays,needles(),256);
- const m=new T.Matrix4(),size=new T.Vector3();
- const tint=new T.Color();
- const centre=new T.Vector3(Infinity,Infinity,Infinity);
- let tier;
- return (camera,lean,cells,key)=>{
-  const at=camera.position;
-  if(tier===lean&&centre.distanceToSquared(at)<25)return;
-  tier=lean;centre.copy(at);
-  const r=lean?39:85;
-  bark.count=crown.count=0;
-  bark.castShadow=crown.castShadow=!lean;
-  for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){
-   const trees=cells.get(key(at.x+ix*260,at.z+iz*260));
-   if(!trees)continue;
-   for(const t of trees){
-    if((t.x-at.x)**2+(t.y-at.y)**2+(t.z-at.z)**2>r*r||crown.count===256)continue;
-    m.makeRotationY(t.rotation).scale(size.set(t.w,t.h,t.w)).setPosition(t.x,t.y,t.z);
-    crown.setColorAt(crown.count,tint.setScalar(.79+.72*t.tint));
-    crown.setMatrixAt(crown.count++,m);
-    bark.setMatrixAt(bark.count++,m);
-   }
-  }
-  submit(bark);submit(crown);
-  if(crown.count)uploadInstances(crown.instanceColor,crown.count);
  };
 }

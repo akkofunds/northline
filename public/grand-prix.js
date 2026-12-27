@@ -1,3 +1,4 @@
+import {weatherUniforms} from './weather.js';
 import * as T from 'three';
 import {roadKit} from './road-kit.js';
 import {venue,terraces} from './kaze-venue.js';
@@ -21,7 +22,8 @@ export async function buildGP(scene){
  const random=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;};
  const root=new T.Group();root.name='Kaze Grand Prix';scene.add(root);
  const cube=new T.BoxGeometry();
- const [woodland,rock,hardware,fans,kit]=await Promise.all([forest(root),rockCut(),roadKit(root,gp),spectators(root,gp),landscape(),highlands(root)]);
+ const parts=landscape(true);
+ const [woodland,rock,hardware,fans,kit]=await Promise.all([parts.then(kit=>forest(root,kit)),rockCut(),roadKit(root,gp),spectators(root,gp),parts,highlands(root)]);
  const batches=new Map(),groups=[],M=new T.Matrix4();
  const crags=outcropField(root,kit,gp);
  const lattice=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.57});
@@ -123,14 +125,27 @@ export async function buildGP(scene){
  });
  rubber.channel=1;rubber.colorSpace=T.NoColorSpace;
  const asphalt=trackSurface(rubber),lining=tunnelLining();
- const grassMap=canvasMap(256,256,c=>{
-  c.fillStyle='#c3c8a0';c.fillRect(0,0,256,256);
-  c.fillStyle='#bac398';c.fillRect(0,0,256,128);
-  for(let i=0;i<22000;i++){
-   c.fillStyle=i%2?'#41493140':'#fffce533';c.fillRect(random()*256,random()*256,1+random()*2,1+random()*4);
-  }
- });
- const verge=new T.MeshLambertMaterial({map:grassMap,vertexColors:true,side:T.DoubleSide});
+ const verge=new T.MeshLambertMaterial({map:kit.grass,vertexColors:true,side:T.DoubleSide});
+ verge.onBeforeCompile=shader=>{
+  shader.uniforms.snowAmount=weatherUniforms.snowAmount;
+  shader.uniforms.waterFilm=weatherUniforms.waterFilm;
+  shader.vertexShader='varying vec3 lawn;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nlawn=position;');
+  shader.fragmentShader='varying vec3 lawn;uniform float waterFilm,snowAmount;\n'+shader.fragmentShader
+   .replace('#include <map_fragment>','')
+   .replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec2 field=lawn.xz+vec2(.51,.79)*lawn.y;
+    vec3 blades=texture2D(map,field*.268).rgb;
+    float broad=texture2D(map,field.yx*.023).g;
+    float lawnSide=smoothstep(.008,.076,vColor.g-vColor.r);
+    float detail=clamp(.32+1.88*blades.g+1.65*broad,.51,1.51);
+    vec3 lawnTint=mix(vec3(.61,.78,.69),vec3(1.06,.9,.66),smoothstep(.09,.31,blades.r));
+    diffuseColor.rgb*=mix(vec3(.68+.31*detail),detail*lawnTint,lawnSide)*(1.-.26*waterFilm);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.67,.72)*(.65+1.23*blades.g),
+     snowAmount*smoothstep(.025,.17,broad+blades.g*.71)*(.37+.6*lawnSide));
+   `);
+ };
  const stripes=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  const fence=new T.MeshBasicMaterial({side:T.DoubleSide,alphaTest:.4,map:canvasMap(128,128,c=>{
   c.strokeStyle='#56606c';c.lineWidth=1.5;c.beginPath();

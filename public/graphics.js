@@ -1,3 +1,4 @@
+import {weatherUniforms} from './weather.js';
 import {RGBELoader} from './assets/RGBELoader.js';
 import * as THREE from 'three';
 import {skyAt,lightLevels,skyDirection,TIME_MODES} from './daylight.js';
@@ -85,8 +86,8 @@ function skylineTexture(){
 const SKY_FRAGMENT=`uniform vec3 zenith;uniform vec3 upper;uniform vec3 horizon;uniform vec3 glow;uniform vec3 ground;uniform vec3 silhouette;
 uniform vec3 sunColor;uniform vec3 sunDir;uniform float sunDisc;uniform float sunGlow;uniform vec3 moonColor;uniform vec3 moonDir;uniform float moonUp;
 uniform vec3 cloudColor;uniform vec3 cloudLit;uniform float sunLit;uniform float haze;
-uniform sampler2D cloudDome;
-uniform vec3 domeParams;
+uniform sampler2D cloudDome,stormDome;uniform float stormReady;
+uniform vec3 domeParams,weatherHorizon;uniform float cloudCover,rainAmount;
 uniform sampler2D clouds;uniform sampler2D skyline;uniform float towers;uniform float stars;uniform float windows;uniform float time;varying vec3 vDir;
 float sh(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
 void main(){
@@ -124,7 +125,10 @@ void main(){
   vec3 enc=textureLod(cloudDome,vec2(az+domeParams.z,v),0.).rgb;
   vec3 photo=(exp2(7.*enc)-1.)*.125;
   bool evening=domeParams.y<.25;
-  vec3 lit=evening ? photo*vec3(1.23,.55,.32) : photo*vec3(1.78,1.95,1.82);
+  vec3 lit=evening ? photo*vec3(1.28,.65,.41) : photo*vec3(1.43,1.68,1.82);
+  float luma=dot(lit,vec3(.21,.72,.07));
+  lit*=.82+.23*smoothstep(.16,.94,luma);
+  lit=mix(lit,lit*vec3(.8,.91,1.1),smoothstep(.15,.75,h));
   // Distance haze at the water line and a restrained solar corona.
   lit+=sunColor*sunGlow*(.48*pow(max(cs,0.),13.)+7.*pow(max(cs,0.),1400.));
   lit+=sunColor*sunDisc*smoothstep(.99993,.99997,cs);
@@ -157,6 +161,40 @@ void main(){
   bank+=sunColor*(.23+rim)*sunGlow*pow(max(0.,cs),19.);
   col=mix(col*mix(vec3(1.),vec3(.61,.81,1.05),sunLit*smoothstep(.015,.29,h)),bank,opacity*.94);
  }
+ // The low layer advances in front of the sun and the clear-sky dome.
+ // Use coarser mip levels towards the horizon where the projection narrows.
+ if(cloudCover>.001){
+  vec2 drift=vec2(.0019,.00071)*time;
+  vec2 deck=d.xz*(.083/(max(h,0.)+.122));
+  vec4 base=texture2D(clouds,deck+drift);
+  vec4 low=texture2D(clouds,deck*2.63+base.gb*.056+drift*2.39);
+  float knots=texture2D(clouds,deck*8.6+drift*3.43).r;
+  float density=clamp((base.r-.48)*1.75+(low.a-.5)*.54+(knots-.5)*.38+.5,0.,1.);
+  float light=clamp(.91-.79*density+.49*dot(base.gb-.5,sunDir.xz),.075,1.);
+  vec3 anvil=mix(vec3(.095,.128,.17),vec3(.92,.97,1.02),light);
+  anvil*=weatherHorizon*(1.-.22*rainAmount);
+  anvil+=sunColor*(.035+.15*light)*sunGlow*pow(max(0.,cs),11.);
+  float skyline=smoothstep(.042,.52,h);
+  // Real storm cells supply the large shapes. Let the moving low
+  // layer cross them at a different speed to break up the outlines.
+  if(stormReady>.5){
+   vec2 direction=vec2(az+.238+.00032*time,asin(max(0.,h))*.63662);
+   direction+=vec2(.007,.024)*(base.gb-.5)*skyline;
+   vec3 rgb=textureLod(stormDome,direction,0.).rgb;
+   vec3 photo=(exp2(rgb*7.)-1.)*.125;
+   float energy=dot(photo,vec3(.21,.72,.07));
+   vec3 silver=mix(vec3(energy),photo,.42)*vec3(.86,.97,1.12);
+   silver*=mix(.05,1.6,sunLit)*(.97-.4*rainAmount);
+   silver*=.78+.49*light;
+   anvil=mix(anvil,silver,.83);
+   skyline=smoothstep(.0,.24,h);
+  }
+  vec3 cover=mix(weatherHorizon,anvil,skyline);
+  // Avoid a bright pinhole from the clear sky disc in solid cloud.
+  float opacity=cloudCover*smoothstep(.18,.68,density+cloudCover*.64);
+  col=mix(col,cover,opacity);
+  col=mix(col,min(col,cover*1.73),smoothstep(.37,.82,cloudCover));
+ }
  // Far skyline: towers in front of hills; windows lit at night, hazy by day.
  vec4 sk=texture2D(skyline,vec2(az,.5));float e=h*12.;
  float hill=sk.b*.55,tower=sk.r*1.4*towers;
@@ -185,9 +223,9 @@ void main(){
 export function lighting(scene,renderer,light){
  const hemi=scene.children.find(o=>o.isHemisphereLight);
  const color=()=>({value:new THREE.Color()});
- const uniforms={zenith:color(),upper:color(),horizon:color(),glow:color(),ground:color(),silhouette:color(),sunColor:color(),sunDir:{value:new THREE.Vector3(0,1,0)},sunDisc:{value:0},sunGlow:{value:0},
+ const uniforms={...weatherUniforms,zenith:color(),upper:color(),horizon:color(),glow:color(),ground:color(),silhouette:color(),sunColor:color(),sunDir:{value:new THREE.Vector3(0,1,0)},sunDisc:{value:0},sunGlow:{value:0},
   moonColor:{value:new THREE.Color('#d8e2ff')},moonDir:{value:new THREE.Vector3(0,.5,-1).normalize()},moonUp:{value:1},cloudColor:color(),cloudLit:color(),sunLit:{value:0},haze:{value:0},
-  cloudDome:{value:null},domeParams:{value:new THREE.Vector3()},clouds:{value:cloudTexture()},skyline:{value:skylineTexture()},towers:{value:0},stars:{value:1},windows:{value:1},time:{value:0}};
+  stormReady:{value:0},stormDome:{value:null},cloudDome:{value:null},domeParams:{value:new THREE.Vector3()},clouds:{value:cloudTexture()},skyline:{value:skylineTexture()},towers:{value:0},stars:{value:1},windows:{value:1},time:{value:0}};
  const material=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms,
   vertexShader:'varying vec3 vDir;void main(){vDir=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}',fragmentShader:SKY_FRAGMENT});
  const sky=new THREE.Mesh(new THREE.SphereGeometry(5000,48,24),material);
@@ -199,7 +237,7 @@ export function lighting(scene,renderer,light){
  let hdr=null,requested='',pending=null,physical=false,level=1;
  function environment(){
   scene.environment=hdr?.texture??envTarget?.texture;
-  scene.environmentIntensity=hdr?level:state.env;
+  scene.environmentIntensity=state.environment=hdr?level:state.env;
  }
  // Keep the procedural sky visible. High presets light the paint and road
  // from one local HDR panorama, replacing it only when the light changes.
@@ -217,9 +255,17 @@ export function lighting(scene,renderer,light){
    }finally{texture.dispose();}
   }).catch(e=>console.warn('Using the live sky for reflections',e));
  }
- // Keep a single compressed sky resident, even when changing time modes.
+ // Keep the weather layer resident so a shower never starts a download.
  let skyURL=null,skyName='',skyLoad=null;
+ let stormLoad;
  function panorama(url=skyURL){
+  if(!url)return;
+  stormLoad??=new THREE.TextureLoader().loadAsync(url('./assets/overcast.webp')).then(map=>{
+   map.wrapS=THREE.RepeatWrapping;uniforms.stormDome.value=map;uniforms.stormReady.value=1;
+  }).catch(()=>console.warn('Using procedural storm layer'));
+  return Promise.all([stormLoad,dayDome(url)]);
+ }
+ function dayDome(url){
   if(!url)return;
   skyURL=url;
   const {elevation,azimuth}=state.sun;
@@ -249,12 +295,12 @@ export function lighting(scene,renderer,light){
  let mode='live',baked=null,lastSky=-1e9;const key={},sunV=[0,0,0],moonV=[0,0,0];
  // What the rest of the game reads: light levels (day, sun, lamps, stars,
  // twilight), window shares, the light's direction, the Central Time clock.
- const state={mode,levels:lightLevels(-90),windows:{office:.3,home:.5},lightDir:new THREE.Vector3(0,1,0),sun:{elevation:-90,azimuth:0},moon:{elevation:30,azimuth:0},clock:null,hour:22};
+ const state={mode,fog:new THREE.Color(),hemiSky:new THREE.Color(),levels:lightLevels(-90),windows:{office:.3,home:.5},lightDir:new THREE.Vector3(0,1,0),sun:{elevation:-90,azimuth:0},moon:{elevation:30,azimuth:0},clock:null,hour:22};
  function refresh(now){
   const s=skyAt(mode,new Date(now));
   const L=lightLevels(s.sun.elevation),k=skyKey(s.sun.elevation,key);
   Object.assign(state,{mode,levels:L,windows:s.windows,sun:s.sun,moon:s.moon,clock:s.clock,hour:s.hour});
-  panorama();
+  if(skyURL)dayDome(skyURL);
   skyDirection(s.sun.elevation,s.sun.azimuth,sunV);skyDirection(s.moon.elevation,s.moon.azimuth,moonV);
   uniforms.sunDir.value.set(...sunV);uniforms.moonDir.value.set(...moonV);
   for(const c of ['zenith','upper','horizon','glow','ground','silhouette'])uniforms[c].value.copy(k[c]);
@@ -275,6 +321,7 @@ export function lighting(scene,renderer,light){
   // Keep the light high enough that shadows stay inside the shadow camera.
   if(state.lightDir.y<.08){state.lightDir.y=.08;state.lightDir.normalize();}
   light.userData.dir=state.lightDir.clone();light.userData.base=light.intensity;
+  state.fog.copy(k.fog);state.hemiSky.copy(k.hemiSky);
   if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi*(1-.19*L.day);}
   if(scene.fog){scene.fog.color.copy(k.fog);scene.userData.fogDensity=k.fogDensity;scene.fog.density=k.fogDensity*(scene.userData.fogScale||1);}
   renderer.toneMappingExposure=k.exposure;state.env=k.env;environment();if(physical)reflections();

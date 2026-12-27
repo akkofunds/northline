@@ -1,3 +1,5 @@
+import {weatherUniforms} from './weather.js';
+import {oaks} from './trees.js';
 import * as T from 'three';
 import {uploadInstances} from './render-budget.js';
 import {GLTFLoader} from './assets/GLTFLoader.js';
@@ -60,7 +62,21 @@ export function meadow(wild=false){
  // The blades share the turf normal. Facing away from the camera
  // shouldn't turn that normal down and black out a whole patch.
  mat.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+  shader.uniforms.wind=weatherUniforms.wind;
+  shader.uniforms.weatherTime=weatherUniforms.weatherTime;
+  shader.uniforms.snowAmount=weatherUniforms.snowAmount;
+  shader.vertexShader='uniform float wind,weatherTime,snowAmount;\n'+shader.vertexShader
+   .replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    vec3 meadowPos=(instanceMatrix*vec4(position,1.)).xyz;
+    float pulse=dot(meadowPos.xz,vec2(.34,.28))-weatherTime*2.5;
+    float bend=wind*(.42+.23*sin(pulse)+.27*cos(pulse*1.47+position.x*6.));
+    transformed.xz+=position.y*bend*vec2(.67,.26);
+    transformed.y*=1.-snowAmount*.53;
+   `);
+  shader.fragmentShader='uniform float snowAmount;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+   '#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.47,.58,.65),.74*snowAmount);')
+   .replace('#include <normal_fragment_begin>',
    '#include <normal_fragment_begin>\nnormal *= faceDirection;');
  };
  const mesh=new T.InstancedMesh(geo,mat,144);
@@ -95,14 +111,16 @@ function mapleMask(){
  return map;
 }
 
-// The packed oak contains a second, low-detail mesh for the forest canopy.
-export async function forest(root,landscape){
+export async function forest(root,kit,landscape){
  // Partition by world position once. A tight bend can show two different
  // parts of the circuit at once, so distance along the centreline isn't enough.
  const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
  const tile=128;
  const key=(ix,iz)=>ix+iz*1024;
- await Promise.all(['oak','maple','bush'].map(async name=>{
+ const {bark,crown,grove}=oaks(root,kit);
+ meshes.set('oak',[{mesh:bark,leaf:false},{mesh:crown,leaf:true}]);
+ meshes.set('grove',[{mesh:grove,leaf:true}]);
+ await Promise.all(['maple','bush'].map(async name=>{
   const file=await loader.loadAsync(assetURL('./assets/city/'+name+'.glb'));
   for(const node of file.scene.children){
    const kind=node.userData.name||node.name,list=[];
@@ -122,13 +140,17 @@ export async function forest(root,landscape){
     // Fade only nearby foliage if an orbit goes through the roadside
     // canopy. Dither the transition without sorting transparent trees.
     m.onBeforeCompile=shader=>{
-     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+     shader.uniforms.snowAmount=weatherUniforms.snowAmount;
+     shader.fragmentShader='uniform float snowAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       if(gl_FragCoord.w>.19){
        float cover=smoothstep(3.4,5.3,1./gl_FragCoord.w);
        float screenDoor=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
        if(cover<=screenDoor)discard;
       }
       #include <map_fragment>
+      #ifdef USE_ALPHATEST
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.66,.75),snowAmount*smoothstep(.026,.24,diffuseColor.g)*.8);
+      #endif
      `).replace('#include <opaque_fragment>',`
       #if defined(USE_ALPHATEST) && NUM_DIR_LIGHTS > 0
        // A little transmitted daylight on backlit leaves.
@@ -160,10 +182,15 @@ export async function forest(root,landscape){
    y=bank.top+(-3.5-bank.top)*(d-bank.crest)/(43-bank.crest);
   }
   const bush=kind==='bush',width=h*(.88+random()*.4);
+  const span=kind==='oak'||kind==='grove'?8.7:1;
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
-   .scale(new T.Vector3(width,h,width)).setPosition(x,y-(bush?.22:.55),z);
+   .scale(new T.Vector3(width*span,h*span,width*span)).setPosition(x,y-(bush?.22:.55),z);
   const palette=fall==='pink'?pink:fall?autumn:summer;
   const color=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.86+random()*.4);
+  if(span>1){
+   if(fall)color.setRGB(1.95,.75,.42);
+   else color.setRGB(.68+.89*color.r,.57+.92*color.g,.87+1.57*color.b);
+  }
   const cell=key(Math.floor(x/tile),Math.floor(z/tile));
   if(!cells.has(cell))cells.set(cell,[]);
   cells.get(cell).push({x,z,matrix,kind,color});
@@ -238,7 +265,8 @@ export async function forest(root,landscape){
   const threshold=Math.cos(Math.min(Math.PI,half+pitch+.43))*Math.hypot(view.x,view.z);
   if(!landscape&&!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
-  const close=low?73:145,far=low?230:430,bush=low?65:124;
+  bark.castShadow=crown.castShadow=!low;
+  const close=low?48:107,far=low?230:430,bush=low?65:124;
   const endX=Math.floor((x+far)/tile),endZ=Math.floor((z+far)/tile);
   for(let iz=Math.floor((z-far)/tile);iz<=endZ;iz++){
    for(let ix=Math.floor((x-far)/tile);ix<=endX;ix++){
@@ -251,6 +279,8 @@ export async function forest(root,landscape){
       if(!low&&d<86*86)add(t,t.kind);
      }else if(t.kind==='bush'){
       if(d<bush*bush)add(t,t.kind);
+     }else if(t.kind==='maple'){
+      if(d<(low?130:210)**2)add(t,'maple');
      }else if(d<far*far)add(t,d<close*close?t.kind:'grove');
     }
    }
