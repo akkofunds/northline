@@ -1,4 +1,6 @@
 import {weatherUniforms} from './weather.js';
+import {treeSites,growth,branching} from './woodland-layout.js';
+import {woodedRidges} from './kaze-foothills.js';
 import {oaks} from './trees.js';
 import * as T from 'three';
 import {uploadInstances} from './render-budget.js';
@@ -52,6 +54,31 @@ export function meadow(wild=false){
   for(let j=0;j<7;j++){
    const x=a+random()*.18,z=b+random()*.14;
    blade(x,z,height*(.6+random()*.62),.013+random()*.024,(random()-.56)*.26,(random()-.5)*.16);
+  }
+ }
+ // Low fans of broad leaves beneath the thin blades. Give each leaf a
+ // midrib, a shaded underside and a soft fold towards the tip. These
+ // share the grass batch and the gust field, including in the mirrors.
+ const shade=new T.Color();
+ for(let group=0;group<17;group++){
+  const x=random()*7-3.5,z=random()*1.05-.525;
+  const size=.16+random()*.33;
+  for(let i=0;i<11;i++){
+   const a=2.4*i+group*1.63,dx=Math.sin(a),dz=Math.cos(a);
+   const len=size*(.53+.47*random()),h=len*(1.1-i*.044);
+   const width=len*(.055+.132*random());
+   shade.setHex([0x5d8139,0x9cb857,0x818f37,0x729d55][i%4]);
+   const leaf=(t,side,scale)=>{
+    const d=len*t;
+    v.push(x+dx*d+dz*side*width,h*t*(1.82-1.04*t)-.038*Math.abs(side),z+dz*d-dx*side*width);
+    c.push(scale*shade.r,scale*shade.g,scale*shade.b);
+    normals.push(.39*dz*side,.92,-.39*dx*side);
+   };
+   for(const side of [-1,1]){
+    const tone=side<0?.74:1.06;
+    leaf(0,0,.22);leaf(.56,side,tone);leaf(.48,0,.91);
+    leaf(.48,0,.91);leaf(.56,side,tone);leaf(1,0,1.28);
+   }
   }
  }
  const geo=new T.BufferGeometry();
@@ -111,15 +138,16 @@ function mapleMask(){
  return map;
 }
 
-export async function forest(root,kit,landscape){
+export async function forest(root,kit,landscape,reserve=treeSites()){
  // Partition by world position once. A tight bend can show two different
  // parts of the circuit at once, so distance along the centreline isn't enough.
  const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
  const tile=128;
  const key=(ix,iz)=>ix+iz*1024;
- const {bark,crown,grove}=oaks(root,kit);
- meshes.set('oak',[{mesh:bark,leaf:false},{mesh:crown,leaf:true}]);
+ const {groups,grove,mirror}=oaks(root,kit);
+ meshes.set('oak',groups[0]);meshes.set('ash',groups[1]);
  meshes.set('grove',[{mesh:grove,leaf:true}]);
+ meshes.set('reflection',[{mesh:mirror,leaf:true}]);
  await Promise.all(['maple','bush'].map(async name=>{
   const file=await loader.loadAsync(assetURL('./assets/city/'+name+'.glb'));
   for(const node of file.scene.children){
@@ -139,7 +167,17 @@ export async function forest(root,kit,landscape){
     }
     // Fade only nearby foliage if an orbit goes through the roadside
     // canopy. Dither the transition without sorting transparent trees.
+    m.customProgramCacheKey=()=>name;
+    const variation=shader=>{
+     if(name==='maple')shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float treeHeight=9.17;
+      ${growth}
+      ${branching}
+     `);
+    };
     m.onBeforeCompile=shader=>{
+     variation(shader);
      shader.uniforms.snowAmount=weatherUniforms.snowAmount;
      shader.fragmentShader='uniform float snowAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       if(gl_FragCoord.w>.19){
@@ -154,6 +192,7 @@ export async function forest(root,kit,landscape){
      `).replace('#include <opaque_fragment>',`
       #if defined(USE_ALPHATEST) && NUM_DIR_LIGHTS > 0
        // A little transmitted daylight on backlit leaves.
+       outgoingLight=mix(outgoingLight,vec3(dot(outgoingLight,vec3(.24,.65,.11))),.21);
        float backlit=max(0.,-dot(normal,directionalLights[0].direction));
        outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.035+.12*backlit);
       #endif
@@ -162,6 +201,10 @@ export async function forest(root,kit,landscape){
     };
     if(leaf&&m.map)m.map.anisotropy=2;
     const mesh=new T.InstancedMesh(o.geometry,m,kind==='grove'?1200:360);
+    if(name==='maple'){
+     mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:m.map,alphaMap:m.alphaMap,alphaTest:m.alphaTest,side:T.DoubleSide});
+     mesh.customDepthMaterial.onBeforeCompile=variation;
+    }
     mesh.castShadow=kind!=='grove';mesh.name=(landscape?'Alpenpass ':'Kaze ')+kind;mesh.frustumCulled=false;mesh.count=0;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     if(leaf)mesh.setColorAt(0,new T.Color());
@@ -178,17 +221,24 @@ export async function forest(root,kit,landscape){
   const x=p.x-offset*p.uz,z=p.z+offset*p.ux,d=Math.abs(offset);
   if(!landscape&&d>26&&gp.near(x,z)<13)return;
   let y=landscape?p.y:Math.max(d<43?p.y+p.bank*offset-3.5*Math.max(0,d-20)/23:-Infinity,-3);
-  if(bank&&d>=bank.crest&&d<43){
-   y=bank.top+(-3.5-bank.top)*(d-bank.crest)/(43-bank.crest);
+  if(bank&&d>=20&&d<43){
+   if(d<bank.shoulder)y=bank.base*(d-20)/(bank.shoulder-20);
+   else if(d<bank.crest)y=bank.base+(bank.top-bank.base)*(d-bank.shoulder)/(bank.crest-bank.shoulder);
+   else y=bank.top+(-3.5-bank.top)*(d-bank.crest)/(43-bank.crest);
   }
   const bush=kind==='bush',width=h*(.88+random()*.4);
+  // Bush spread and height are independent. The source has a 1.45 m
+  // upright silhouette. Tuck the roots into the slope under the canopy.
+  if(bush)h=.51+.26*h;
   const span=kind==='oak'||kind==='grove'?8.7:1;
+  if(!bush&&!reserve(x,z,h*(kind==='maple'?9.17:span)))return;
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
-   .scale(new T.Vector3(width*span,h*span,width*span)).setPosition(x,y-(bush?.22:.55),z);
+   .scale(new T.Vector3(width*span*(span>1?1.15:1),h*span,width*span*(span>1?1.15:1))).setPosition(x,y-(bush?.19*h:.55),z);
   const palette=fall==='pink'?pink:fall?autumn:summer;
   const color=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.86+random()*.4);
+  if(kind==='oak'&&matrix.elements[0]<0)kind='ash';
   if(span>1){
-   if(fall)color.setRGB(1.95,.75,.42);
+   if(fall)color.setRGB(1.58+color.r*.44,.35+.58*color.g,.39+.42*color.b);
    else color.setRGB(.68+.89*color.r,.57+.92*color.g,.87+1.57*color.b);
   }
   const cell=key(Math.floor(x/tile),Math.floor(z/tile));
@@ -196,33 +246,58 @@ export async function forest(root,kit,landscape){
   cells.get(cell).push({x,z,matrix,kind,color});
  }
  if(landscape)landscape(plant);
- else for(let s=0;s<gp.length;s+=5+random()*4){
+ else for(let s=0;s<gp.length;s+=3.6+random()*6.5){
   if(s<370||s>gp.length-230||s>TUNNEL_IN-12&&s<TUNNEL_OUT+12)continue;
-  const p=gp.section(s),ridge=s>5530&&s<11110;
+  const ridge=s>5530&&s<11110;
   for(const side of [-1,1]){
+   const at=s+(random()-.5)*4.2,p=gp.section(at);
    if(forestPass(s)){
     // Leave clear sightlines to brake markers and occasional gaps for rock faces.
     const marker=gpTurns.some(t=>Math.sign(t.angle)===-side&&Math.abs(t.angle)>=1.08&&t.entry-s>42&&t.entry-s<170);
-    const bank=passBank(s,side);
+    const bank=passBank(at,side);
     if(!marker&&Math.sin(.013*s)*side<.72){
-     const distance=(bank.top>1.2?bank.crest+.58:18.1)+random()*1.3;
-     plant(p,side*distance,1.56+random()*.73,'oak',false,bank);
+     const distance=bank.top>1.2?bank.crest+.6+random()*3.8:18.9+random()*5.4;
+     const shade=Math.sin(s*.019+side)+Math.cos(.061*s);
+     if(shade>-.98)plant(p,side*distance,.96+random()*1.11,'oak',false,bank);
+     if(shade>.05){
+      // Young trees fill gaps under older crowns with a different scale.
+      const scale=.48+random()*.53;
+      const shoot=at+1.9+random()*3.75;
+      plant(gp.section(shoot),side*(distance+1.7+random()*2.82),scale,'oak',false,passBank(shoot,side));
+     }
     }
-    plant(p,side*(28+random()*7),2.25+random()*.83,'grove',false,bank);
-    plant(p,side*(42+random()*18),2.5+random(),'grove',false);
-    for(let j=0;j<3;j++)plant(gp.section(s+2.1*j),side*(16.4+random()*1.8),marker?.72:1.18+random()*1.25,'bush',false);
+    const stand=at+random()*9-4.5;
+    plant(gp.section(stand),side*(26+random()*15),1.43+random()*1.71,'grove',false,passBank(stand,side));
+    plant(gp.section(at+random()*11-5.5),side*(42+random()*28),1.64+random()*1.84,'grove',false);
+    // Irregular layers of scrub around the foot of the cutting. Leave
+    // patches of dry grass and low growth in front of marker boards.
+    const thicket=Math.sin(.095*s+side)+.45*Math.cos(.23*s);
+    if(bank.top>1.2&&thicket>-.24){
+     // Grow across shelves as well as the flat strip beneath the hill.
+     plant(p,side*(bank.shoulder+.28),2.9+random()*2.8,'bush',false,bank);
+     plant(p,side*bank.crest,2.05+random()*2.41,'bush',false,bank);
+    }
+    const count=marker?2:thicket>.43?5:thicket>-.8?3:1;
+    for(let j=0;j<count;j++){
+     const h=marker?.58:1.21+random()*1.52+Math.max(0,thicket)*.89;
+     plant(gp.section(s+random()*7),side*(16.5+random()*3.4),h,'bush',false);
+    }
     continue;
    }
    if(terraces.some(([at,n,count])=>side===n&&s>at-11&&s<at+count*7+11))continue;
    const view=side>0&&s>7360&&s<8120;
    if(!view){
-    const fall=ridge&&random()<.72||random()<.18;
+    const fall=ridge&&random()<.36||random()<.1;
     if(random()<.85)plant(p,side*(23+random()*12),1.05+random()*.77,fall?'maple':'oak',fall);
     plant(p,side*(40+random()*40),1.3+random()*1.1,'grove',ridge&&random()<.34);
    }
    if(random()<.64)for(let k=0;k<3;k++)plant(gp.section(s+k*1.65),side*(16+random()*3.6),1.04+random()*1.08,'bush',false);
   }
  }
+ // Plant the visible roadside first. Ridge candidates at the edge of
+ // the distance field must respect those same trunk positions.
+ const hills=landscape?null:woodedRidges(root,grove,reserve);
+ reserve=null;
  // Build only once, on the first visit to a detailed preset. Use a
  // separate pass so toggling grass cannot move any of the existing trees.
  function seedVerge(){
@@ -235,14 +310,14 @@ export async function forest(root,kit,landscape){
     const r=side*(13.48+random()*.48);
     const x=p.x-r*p.uz,z=p.z+r*p.ux;
     const matrix=new T.Matrix4().makeRotationY(Math.atan2(-p.uz,p.ux)+(side<0?Math.PI:0))
-     .scale(new T.Vector3(1.09,.74+.62*random(),.8+.35*random())).setPosition(x,p.y-.03,z);
+     .scale(new T.Vector3(1.09,.91+.81*random(),1.26+.66*random())).setPosition(x,p.y-.03,z);
     const k=key(Math.floor(x/tile),Math.floor(z/tile));
     if(!cells.has(k))cells.set(k,[]);
     cells.get(k).push({x,z,matrix,kind:'verge'});
    }
   }
  }
- let cx=Infinity,cz=Infinity,low,aspect=0,angle=0;
+ let cx=Infinity,cz=Infinity,low,highest,aspect=0,angle=0;
  const view=new T.Vector3(),lastView=new T.Vector3();
  function add(tree,kind){
   for(const {mesh,leaf} of meshes.get(kind)){
@@ -252,12 +327,12 @@ export async function forest(root,kit,landscape){
    mesh.count++;
   }
  }
- return (camera,lightweight)=>{
+ return (camera,lightweight,max=false)=>{
   const {x,z}=camera.position;
   view.set(0,0,-1).applyQuaternion(camera.quaternion);
-  if(low===lightweight&&aspect===camera.aspect&&Math.abs(angle-camera.fov)<3&&
+  if(low===lightweight&&highest===max&&aspect===camera.aspect&&Math.abs(angle-camera.fov)<3&&
      (cx-x)**2+(cz-z)**2<100&&view.dot(lastView)>.993)return;
-  cx=x;cz=z;low=lightweight;aspect=camera.aspect;angle=camera.fov;lastView.copy(view);
+  cx=x;cz=z;low=lightweight;highest=max;hills?.(camera.position,low);aspect=camera.aspect;angle=camera.fov;lastView.copy(view);
   // Include trees just outside the lens for camera rotation between
   // cell updates. Keep a full ring nearby for shadows and paint reflections.
   const half=Math.atan(Math.tan(angle*Math.PI/360)*Math.hypot(1,aspect));
@@ -265,8 +340,8 @@ export async function forest(root,kit,landscape){
   const threshold=Math.cos(Math.min(Math.PI,half+pitch+.43))*Math.hypot(view.x,view.z);
   if(!landscape&&!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
-  bark.castShadow=crown.castShadow=!low;
-  const close=low?48:107,far=low?230:430,bush=low?65:124;
+  for(const group of groups)for(const {mesh} of group)mesh.castShadow=!low;
+  const close=low?43:max?112:78,far=low?230:max?518:395,bush=low?65:max?149:109;
   const endX=Math.floor((x+far)/tile),endZ=Math.floor((z+far)/tile);
   for(let iz=Math.floor((z-far)/tile);iz<=endZ;iz++){
    for(let ix=Math.floor((x-far)/tile);ix<=endX;ix++){
@@ -281,7 +356,11 @@ export async function forest(root,kit,landscape){
       if(d<bush*bush)add(t,t.kind);
      }else if(t.kind==='maple'){
       if(d<(low?130:210)**2)add(t,'maple');
-     }else if(d<far*far)add(t,d<close*close?t.kind:'grove');
+     }else if(d<far*far){
+      const near=d<close*close&&t.kind!=='grove';
+      add(t,near?t.kind:'grove');
+      if(near&&!low)add(t,'reflection');
+     }
     }
    }
   }

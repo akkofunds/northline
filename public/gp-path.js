@@ -11,10 +11,13 @@ export const forestPass=s=>passDepth(s)>0;
 // the road centre, heights are relative to the edge of the flat circuit.
 export function passBank(s,side){
  const t=Math.max(0,Math.min(1,(passDepth(s)-3)/29)),fade=t*t*(3-2*t);
- const height=fade*(.55+Math.max(0,side*Math.sin(.013*s)+.36*Math.cos(.035*s))*10);
+ // Long folds carry shorter weathered ribs. Keep the crest above
+ // the shoulder, and leave the rail and runoff on the flat section.
+ const rib=Math.sin(.237*s+side)+.43*Math.sin(.59*s);
+ const height=fade*(.55+Math.max(0,side*Math.sin(.013*s)+.36*Math.cos(.035*s))*(9.4+1.02*rib));
  const shoulder=21.6+Math.sin(s*.28),crest=25+1.4*Math.sin(s*.076);
  const slope=r=>-3.5*(r-20)/23*(1-fade);
- return {shoulder,crest,base:height*.63+slope(shoulder),top:height+slope(crest)};
+ return {shoulder,crest,base:height*(.6+.097*rib)+slope(shoulder),top:height+slope(crest)};
 }
 export const ridgeTunnel=s=>s>TUNNEL_IN&&s<TUNNEL_OUT;
 const bends=[

@@ -13,19 +13,24 @@ const {sunThroughClouds}=await import('../public/sunlight.js');
 const url=new URL('../public/assets/landscape.glb',import.meta.url);
 const kit=Object.fromEntries(modelGeometry(url).children.map(p=>[p.name,p.children[0].geometry]));
 
-test('packed landscape retains Blender details, branch UVs and vertex shading',async()=>{
- const source=await readModel(url);
- const original=await readModel(new URL('../models/landscape.glb',import.meta.url));
- const raw=new Map(original.getRoot().listMeshes().map(m=>[m.getName(),m.listPrimitives()[0]]));
- const meshes=new Map(source.getRoot().listMeshes().map(m=>[m.getName(),m.listPrimitives()[0]]));
- for(const name of ['Glazing','Gondola','Sheaves','Tyres','Bark','Sprays','LarchWood','LarchLeaves','OakWood','OakLeaves','RoofTruss','Gneiss0','Gneiss1','Gneiss2','Gneiss3']){
-  const p=meshes.get(name);
+const kits={
+ landscape:['Glazing','Gondola','Sheaves','Tyres','RoofTruss','Gneiss0','Gneiss1','Gneiss2','Gneiss3'],
+ forest:['FirWood','FirLeaves','SilverWood','SilverLeaves','OakWood','OakLeaves','AshWood','AshLeaves']
+};
+for(const [file,names] of Object.entries(kits))test('packed '+file+' retains Blender details and vertex shading',async()=>{
+ const meshes=async folder=>{
+  const doc=await readModel(new URL('../'+folder+'/'+file+'.glb',import.meta.url));
+  return new Map(doc.getRoot().listMeshes().map(m=>[m.getName(),m.listPrimitives()[0]]));
+ };
+ const raw=await meshes('models'),packed=await meshes('public/assets');
+ for(const name of names){
+  const p=packed.get(name);
   assert(p?.getAttribute('COLOR_0'),name);
   assert(p.getAttribute('NORMAL'),name);
   assert.equal(p.getAttribute('POSITION').getCount(),raw.get(name).getAttribute('POSITION').getCount(),name);
   assert.equal(p.getIndices().getCount(),raw.get(name).getIndices().getCount(),name);
+  if(file==='forest')assert(p.getAttribute('TEXCOORD_0'),name);
  }
- for(const name of ['Sprays','LarchLeaves','OakLeaves'])assert(meshes.get(name).getAttribute('TEXCOORD_0'));
 });
 
 for(const course of [null,gp])test((course?'Kaze':'Alpenpass')+' rock faces clear the rail on both presets',()=>{

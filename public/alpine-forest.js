@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {treeSites} from './woodland-layout.js';
 import {firs} from './trees.js';
 import {GRAND,frame} from './track.js';
 import {uphill,inside,VILLAGES,BORES,CROSSINGS,GALLERIES,sectorAt,waterLevel} from './grand-loop.js';
@@ -47,11 +48,13 @@ export async function woodlands(root,hills,kit){
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const {g,mat,update:near}=firs(root,kit);
  const cells=new Map(),key=(x,z)=>Math.floor(x/260)*2048+Math.floor(z/260);
+ const reserve=treeSites();
  function tree(x,y,z,h){
+  if(!reserve(x,z,h))return;
   const k=key(x,z);
   if(!cells.has(k))cells.set(k,[]);
-  const w=h*(.65+random()*.69);
-  cells.get(k).push({x,z,y,h,w,rotation:random()*Math.PI,tint:.52+random()*.87});
+  const w=h*(.8+random()*.77);
+  cells.get(k).push({x,z,y,h,w,rotation:random()*Math.PI*2,tint:.52+random()*.87});
  }
  for(const mesh of hills){
   const v=mesh.geometry.attributes.position.array;
@@ -83,7 +86,7 @@ export async function woodlands(root,hills,kit){
      const d=15.75;
      if(Math.cos(s*.079)>.02)plant({x:p.x,z:p.z,y:bank(s,p,n,d),ux:Math.sin(p.h),uz:-Math.cos(p.h)},n*d,1.32,'bush',false);
      if(Math.abs(((s-offset+24)%24)-12)<2.32){
-      const x=19;
+      const x=17.5+random()*3;
       tree(p.x+n*x*Math.cos(p.h),bank(s,p,n,x)-1.16,p.z+n*x*Math.sin(p.h),8+4*Math.sin(s*.42));
      }
      continue;
@@ -92,37 +95,45 @@ export async function woodlands(root,hills,kit){
     if((style==='pasture'||style==='village')&&cluster<.35)continue;
     const density=style==='woods'?1:.53+cluster*.35;
     if(random()<density){
-     for(let j=0;j<4;j++){
-      if(!high&&j>=2)continue;
-      const d=14+10*j+random()*8,y=bank(s,p,n,d);
-      if(y<waterLevel(s)+2)continue;
-      tree(p.x+n*d*Math.cos(p.h),y-1.15,p.z+n*d*Math.sin(p.h),9+random()*14);
+     const count=high?4:2;
+     for(let j=0;j<count;j++){
+      const at=s+(random()-.5)*5,q=point(at);
+      const d=15+random()*(high?38:17),y=bank(at,q,n,d);
+      if(y<waterLevel(at)+2)continue;
+      const height=(8+random()*15)*(1-.31*T.MathUtils.smoothstep(y,482,685));
+      tree(q.x+n*d*Math.cos(q.h),y-1.15,q.z+n*d*Math.sin(q.h),height);
      }
     }
-    // Larches, mountain ash and broadleaf trees form lighter patches at
+    // Scrub beneath the tree line breaks up exposed slopes. Keep the
+    // roots on the same terrain function as the verges and firs.
+    if(p.y<575&&cluster>-.34&&random()<.68){
+     const d=11.9+random()*4.7,y=bank(s,p,n,d);
+     if(y>waterLevel(s))plant({x:p.x,z:p.z,y,ux:Math.sin(p.h),uz:-Math.cos(p.h)},n*d,1.31+random()*2.7,'bush',false);
+    }
+    // Mountain ash and broadleaf trees form lighter patches at
     // the forest edge. Use the grove LOD already shared with Kaze.
-    if(p.y<490&&high&&random()<.38&&Math.sin(.029*s+n)>-.4){
+    if(p.y<512&&random()<(high?.68:.33)&&Math.sin(.029*s+n)>-.4){
      const d=14+random()*5;
-     const kind=random()<.52?'oak':'maple';
+     const kind=random()<.81?'oak':'maple';
      plant({x:p.x,z:p.z,y:bank(s,p,n,d),ux:Math.sin(p.h),uz:-Math.cos(p.h)},n*d,
-      .79+random()*.55,kind,style==='pasture'||Math.cos(s*.014)>.67);
+      .63+random()*.87,kind,(style==='pasture'||Math.cos(s*.014)>.67)&&random()<.47);
     }
    }
   }
- });
+ },reserve);
  const m=new T.Matrix4(),scale=new T.Vector3(),tint=new T.Color(),sets=[];
  for(const trees of cells.values()){
   const mesh=new T.InstancedMesh(g,mat,trees.length);
-  mesh.name='Alpine tree line';
+  mesh.name='Alpine tree line';mesh.layers.enable(2);
   trees.forEach((t,i)=>{
    m.makeRotationY(t.rotation).scale(scale.set(t.w,t.h,t.w)).setPosition(t.x,t.y,t.z);
-   mesh.setMatrixAt(i,m);mesh.setColorAt(i,tint.setScalar(1.5*t.tint));
+   mesh.setMatrixAt(i,m);mesh.setColorAt(i,tint.setScalar(1.23*t.tint));
   });
   mesh.computeBoundingSphere();sets.push(mesh);root.add(mesh);
  }
  const verge=alpineMeadows(root);
- return (camera,lean,s)=>{
-  shrubs(camera,lean);verge(s,lean);near(camera,lean,cells,key);
+ return (camera,lean,s,max)=>{
+  shrubs(camera,lean,max);verge(s,lean);near(camera,lean,cells,key,max);
   for(const mesh of sets){
    const b=mesh.boundingSphere;
    const dist=camera.position.distanceToSquared(b.center);

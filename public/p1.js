@@ -8,7 +8,7 @@ import {PLATE_MOUNTS} from './plates.js';
 // The garage plate replaces the MSO's blank rear plate.
 export const P1_MODEL=Object.freeze({
  // The driver's eyes, centred over the left-hand seat.
- eye:Object.freeze([-.318,.98,.16]),
+ eye:Object.freeze([-.318,.961,.11]),
  bonnet:Object.freeze([0,.87,-1.28]),    // the bonnet camera, at the foot of the windscreen
  // The cabin, from the foot of the windscreen to the bulkhead behind the
  // seats, between the door cards and under the roof (for the cockpit's light).

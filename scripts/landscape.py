@@ -1,5 +1,5 @@
 """Author the shared close scenery in Blender. All parts are instanced.
-blender -b --factory-startup -P scripts/landscape.py -- ../canopy.png
+blender -b --factory-startup -P scripts/landscape.py
 node scripts/pack-assets.mjs landscape.glb
 """
 from math import pi, cos, sin, copysign
@@ -8,7 +8,6 @@ from mathutils import Vector, noise
 import bpy
 import bmesh
 import random
-import sys
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 random.seed(5758)
@@ -53,7 +52,7 @@ def gneiss(seed, level):
     bm.verts.index_update()
     offset = Vector((seed*1.771,seed*.315,seed*5.9))
     for v in bm.verts:
-        x, y, z = [copysign(abs(f)**.57,f) for f in v.co]
+        x, y, z = [copysign(abs(f)**(.83+.045*seed),f) for f in v.co]
         x = min(x,1.19-.55*y+.22*z)
         x = max(x,-1.13+.44*y-.24*z)
         z = min(z,.92+.27*x-.265*y,1.13-.52*x+.07*y)
@@ -66,7 +65,8 @@ def gneiss(seed, level):
         cut = .07*groove+max(0,.22-bands)*.046
         angular = noise.noise(p*2+offset)
         p *= 1+angular*.21+chips*.052+bands*.11-cut
-        p.x += p.z*(.17 if seed%2 else -.07)
+        p.x += p.z*(.31 if seed%2 else -.28)
+        p.y += .18*p.x-.16*p.z
         shade = min(.97,max(.24,.78+.19*bands+.13*chips-3.4*cut+.13*z))
         vertex(p,(shade,shade*.99,shade*.96))
     for f in bm.faces:
@@ -95,112 +95,6 @@ def pipe(a,b,width,color,n=8,end=None):
 for j in range(3):
     gneiss(j,4)
 gneiss(3,3)
-
-# Trees share a unit height. The crown texture holds close-ups of six
-# different shoots baked separately from real geometry in foliage.py.
-def tree(name, kind):
-    r = random.Random(1291+kind).uniform
-    broad = kind == 2
-    larch = kind == 1
-    shoots = []
-    bark = (.137,.082,.048) if not broad else (.115,.095,.07)
-    up = Vector((0,0,1))
-    lean = Vector((r(-.04,.04),r(-.024,.024),0))
-
-    def radial(a):
-        return Vector((cos(a),sin(a),0))
-
-    def centre(z):
-        return up*z+lean*z**2+Vector((sin(z*11)*.006,sin(z*18)*.004,0))
-
-    def timber(a,b,ra,rb,n=5):
-        pipe(a,b,ra,bark,n,rb)
-
-    # Slightly fluted trunk, widening below the crown and into root flares.
-    steps = [-.14,0,.062,.134,.24,.34,.43,.53,.61,.72,.82,.91,.993]
-    for j,z in enumerate(steps[:9] if broad else steps):
-        radius = (.022 if broad else .0135)*(1.06-z)**.72*(1+max(0,.12-abs(z))*4)
-        start = len(verts)
-        for k in range(12):
-            d = radial(k*pi/6)
-            v = centre(z)+d*radius*(1+(-1)**k*.092)
-            light = (.58+.33*(k%2))*r(.67,1.32)
-            vertex(v,tuple(c*light for c in bark))
-            if j:
-                a,b = start+k,start+(k+1)%12
-                faces.append((a-12,b-12,b,a))
-    for k in range(7):
-        timber(centre(.069),radial(k*.90)*r(.032,.061)-up*.025,.009,.002)
-
-    if broad:
-        for j in range(12):
-            a = j*2.4+r(-.52,.52)
-            z = .22+j*.029
-            d = radial(a)
-            base = centre(z)
-            fork = base+d*r(.035,.103)+up*r(.103,.172)
-            timber(base,fork,.012,.009,7)
-            for k in range(3):
-                delta = r(-.57,.57)+.45*(k-1)
-                side = radial(a+delta)
-                limb = fork+side*r(.079,.168)*(1-j*.049)+up*r(.068,.163)
-                timber(fork,limb,.007,.0035)
-                for n in range(3):
-                    out = radial(a+delta+r(-1.03,1.03))
-                    tip = limb+out*r(.026,.069)+up*r(.023,.059)
-                    timber(limb,tip,.003,.001,4)
-                    # Layer sprays around the end of the fork.
-                    for k2 in range(4):
-                        phi = k2*pi*.5+r(-.5,.5)
-                        direction = (radial(phi)+out*.48+up*r(-.96,1.38)).normalized()
-                        length = min(r(.095,.154),(.996-tip.z)/max(.25,direction.z))
-                        shoots.append((tip-up*.021,direction*length,phi,r(.62,1.05),r(-1,1),int(r(0,3))))
-    else:
-        for j in range(112 if larch else 134):
-            f = j/(111 if larch else 133)
-            z = (.22 if larch else .105)*(1-f)+.981*f+r(-.012,.012)
-            a = j*2.4+r(-.6,.6)
-            reach = (.22 if larch else .198)*(1-f**1.6)**.93*r(.42,1.14)+.009
-            d = radial(a)
-            start = centre(z)
-            elbow = start+d*reach*.42+up*reach*r(-.22,.07)
-            end = start+d*reach+up*(reach*(r(-.36,.21)+f**4*.62)+.007)
-            timber(start,elbow,.0029*(1-f*.69),.0017*(1-f*.6),4)
-            timber(elbow,end,.0018*(1-f*.6),.0003,3)
-            # Side sprays hang from the stem. At the top they turn upwards.
-            for sign in (-1,1):
-                for i in range(2):
-                    t = r(.08,.24)+i*.33
-                    p = start.lerp(elbow,t*2) if t<.5 else elbow.lerp(end,(t-.5)*2)
-                    angle = a+sign*r(.29,1.1)
-                    v = radial(angle)*.53+up*(r(-.39,.07)+.19*f**4)
-                    if larch:
-                        v.z += .117
-                    shoots.append((p,v*reach,angle,r(.54,.86),sign*r(.36,1.27),2 if larch else int(r(0,2))))
-            shoots.append((elbow,end-elbow,a,.74,r(-.51,.51),int(r(0,3))))
-    finish(name+'Wood' if kind else 'Bark')
-
-    for p,v,a,width,roll,tile in shoots:
-        side = radial(a+pi*.5)
-        cross = (side*cos(roll)+side.cross(v.normalized())*sin(roll))*v.length*width*.5
-        start = len(verts)
-        light = r(.84,1.32)*(1.08 if not larch else 1.23)
-        scale = (1.13,1,.89) if larch else (.81,1,1.12) if not broad else (1,1,1)
-        for j in range(3):
-            f = j*.5
-            mid = p+v*f-up*v.length*(.108 if j==1 else 0)
-            ao = (.49+.28*f+.47*p.z)*light
-            for k in range(2):
-                vertex(mid+cross*(2*k-1),tuple(x*ao for x in scale),((tile+k)/3,(int(broad)+f)*.5))
-            if j:
-                b = start+j*2
-                faces.append((b-2,b-1,b+1,b))
-    finish(name+'Leaves' if kind else 'Sprays',True)
-
-
-tree('Spruce',0)
-tree('Larch',1)
-tree('Oak',2)
 
 # Galvanised roof lattice with top and bottom chords and diagonal struts.
 metal = (.38,.419,.468)
@@ -295,60 +189,3 @@ dest = Path(__file__).resolve().parents[1] / 'models' / 'landscape.glb'
 bpy.ops.export_scene.gltf(filepath=str(dest),export_format='GLB',export_vertex_color='ACTIVE',
                           export_active_vertex_color_when_no_material=True,export_materials='NONE',
                           export_yup=True,export_animations=False,export_cameras=False)
-
-
-# Bake the same models at distance. Use the real bark and masked leaves
-# in the shadow rays so the distant texture retains the gaps in the canopy.
-scene = bpy.context.scene
-for ob in scene.objects:
-    ob.hide_render = True
-atlas = bpy.data.images.load(str(dest.parent.parent / 'public/assets/alpine/branches.webp'))
-for foliage in (True,False):
-    m = bpy.data.materials.new('Canopy' if foliage else 'Wood')
-    m.use_nodes = True
-    tree = m.node_tree
-    shader = tree.nodes.get('Principled BSDF')
-    shader.inputs['Roughness'].default_value = .88
-    shader.inputs['Specular IOR Level'].default_value = .12
-    color = tree.nodes.new('ShaderNodeVertexColor')
-    color.layer_name = 'Color'
-    output = color.outputs[0]
-    if foliage:
-        image = tree.nodes.new('ShaderNodeTexImage')
-        image.image = atlas
-        mix = tree.nodes.new('ShaderNodeMixRGB')
-        mix.blend_type = 'MULTIPLY'
-        mix.inputs[0].default_value = 1
-        tree.links.new(output,mix.inputs[1])
-        tree.links.new(image.outputs[0],mix.inputs[2])
-        tree.links.new(image.outputs[1],shader.inputs['Alpha'])
-        output = mix.outputs[0]
-        tree.links.new(output,shader.inputs['Emission Color'])
-        shader.inputs['Emission Strength'].default_value = .19
-    tree.links.new(output,shader.inputs['Base Color'])
-    for j,part in enumerate(['Sprays','LarchLeaves','OakLeaves'] if foliage else ['Bark','LarchWood','OakWood']):
-        ob = scene.objects[part]
-        ob.data.materials.append(m)
-        ob.hide_render = False
-        ob.location = ([-.9,-.3,.6][j],0,-.5)
-        ob.scale = (.96,.96,.96)
-bpy.ops.object.camera_add(location=(0,-5,0),rotation=(pi/2,0,0))
-scene.camera = bpy.context.object
-scene.camera.data.type = 'ORTHO'
-scene.camera.data.ortho_scale = 2.4
-scene.world = bpy.data.worlds.new('Canopy')
-scene.world.color = (.93,.96,1)
-bpy.ops.object.light_add(type='SUN',rotation=(.72,-.52,0))
-bpy.context.object.data.energy = 2.24
-bpy.context.object.data.angle = .38
-scene.render.engine = 'CYCLES'
-scene.cycles.samples = 12
-scene.cycles.max_bounces = 1
-scene.cycles.transparent_max_bounces = 36
-scene.cycles.use_denoising = True
-scene.view_settings.view_transform = 'Standard'
-scene.render.resolution_x,scene.render.resolution_y = 1920,800
-scene.render.resolution_percentage = 100
-scene.render.film_transparent = True
-scene.render.filepath = str(Path(sys.argv[-1]).resolve() if '--' in sys.argv else dest.with_name('canopy.png'))
-bpy.ops.render.render(write_still=True)

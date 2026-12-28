@@ -78,19 +78,20 @@ export async function grandScenery(scene){
  const banks=slopes(root,material),clock=water(root,stone.userData.land);
  const crags=outcropField(root,kit);
  const structures=landmarks(root,kit),rail=railway(root),bridges=crossings(root);
+ let max=false;
  const {chunks:range,survey,terrainRange}=await terrain,woods=await woodlands(root,range,kit);
  setElevation(stone.userData.land,survey);
  let lean=false;
  return {
   survey,
-  quality(q){lean=q.lean;},
+  quality(q){lean=q.lean;max=q.reflections>=512;},
   update(camera,lamps,time,s=start){
    clock.value=time;terrainRange(camera,lean);hardware(s-start,lean);crags(s-start,lean);
    for(const mesh of banks){
     const b=mesh.geometry.boundingSphere;
     mesh.visible=camera.position.distanceToSquared(b.center)<((lean?1120:2300)+b.radius)**2;
    }
-   structures(camera,lamps,lean,time);woods(camera,lean,s);rail(camera,time);bridges(camera,lamps,lean);
+   structures(camera,lamps,lean,time);woods(camera,lean,s,max);rail(camera,time);bridges(camera,lamps,lean);
   }
  };
 }

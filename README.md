@@ -62,6 +62,7 @@ The circular map at bottom left rotates with your heading. The label underneath 
 
 - **Car** — Choose the BMW M4 Competition or select a locked car to see its price. Use the purchase button to buy and equip it. Each car has its own physics, engine sound, cockpit and lights. Friends see your chosen model, paint colour and plate even if they haven’t bought that car.
 - **Paint:** twelve colours (the model's own teal, white, black, greys, silver, red, yellow, orange, blue, violet and green) or any colour from the rainbow swatch's picker, in a metallic, gloss or matte finish.
+- **Cockpit instruments** — The wheel turns in front of the live dashboard. Its display shows speed in mph, gear, engine rpm and remaining nitro. The digital panel updates at up to 30 Hz and dims with the sky. The upper rim has a centre mark to show steering angle during slides.
 - **P1 interior** — Pick Graphite (the default), Ivory, Saddle, Carmine, McLaren orange, MSO blue or a custom colour. While the picker has focus, the garage shows the cockpit. The seats, dashboard, doors and steering wheel change together. This setting stays in your browser and leaves the body, carbon and exterior accents alone.
 - **Number plates** — Choose up to eight capitals, digits, spaces or dashes on a white or black NORTHLINE plate. The M4 has plates front and rear. The SVJ and P1 have a rear plate only. The M4's front plate replaces the model's own plate, which carried the modeller's watermark. The P1's US-size plate (305 × 152 mm) sits under its tail lamps.
 - Each car has its own garage, saved in this browser. The SVJ starts in red gloss and the P1 in McLaren orange, each with your M4's plate. Other drivers in a private room or on a public server see which car you drive, its paint and your plates (your text, in your style). Only a known car, a plain `#rrggbb` colour and plate text cleaned to what a plate can hold are accepted from the network.
@@ -139,7 +140,7 @@ The rear wheel controller compares tire speed with the speed along the car’s p
 
 During a slide, spinning the rear tires uses some of their cornering grip. The rear wheels, engine note and smoke respond to the slip at the tires. The SVJ sends some drive to the front axle, so it tends to pull out of a drift sooner. The game assists with countersteer and limits how fast the car can rotate. The model draws on Stanford’s work on [drift dynamics](https://ddl.stanford.edu/publications/thesis/dynamics-and-control-drifting-automobiles) and [rear wheel speed control](https://ddl.stanford.edu/publications/journal/towards-automated-vehicle-control-beyond-stability-limits-drifting-along).
 
-[Tire smoke](docs/tire-smoke.jpg) builds at each rear wheel as it slips, spreads behind the car and clears after grip returns. On Kaze GP the rubber marks follow the contact patches even in a sideways slide. Low and Balanced use fewer smoke particles and fewer samples through the exhaust flame.
+[Tire smoke](docs/tire-smoke.jpg) builds at the rear contact patches as the wheels slip. Nearby plumes exchange momentum and cast shade inside the [drift wake](docs/drift-wake.jpg). The WebGL shader samples a shared 3D density texture up to seven times along each viewing ray. Low and Balanced use three samples and emit less often. On Kaze GP the rubber marks follow the contact patches even in a sideways slide.
 
 The **chase camera** sits low behind the car. It follows the direction of travel during a drift so the turn stays in view as the rear swings out. On Balanced and up, Camera motion adds a speed effect around the edges. The car is drawn between its 240 Hz physics steps.
 
@@ -169,13 +170,13 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
 | **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
 
-The forests use Blender models for spruce, larch and oak. Close up, tapered trunks support layers of curved, wind-driven branches. The distant trees use [the same crowns](docs/spruce.jpg) baked in Cycles. The game reuses buffers for nearby rocks and trees and shortens their draw distance on Low and Balanced. Kaze GP uses a scaled elevation survey of Mount Fuji for the main summit. The circuit and its surroundings are fictional.
+[Kaze GP](docs/kaze-trees.jpg) and [Alpenpass](docs/spruce.jpg) use seeded tree placement. Each trunk reserves space based on its height. Location varies the lean, taper and branch spread of shared Blender meshes. The same trees stay in place across quality changes and multiplayer sessions. MAX keeps detailed broadleaves out to 112 m and detailed firs out to 62 m. Low and Balanced switch to baked crowns closer to the car. Kaze GP uses a scaled elevation survey of Mount Fuji for the main summit. The circuit and its surroundings are fictional.
 
 ### Weather and cockpit lighting
 
 Choose **Mode → Weather** before driving, or change **Weather** while paused. Changing follows an eight-minute cycle from clear skies through cloud, rain, a storm and mist. Select Clear, Overcast, Mist, [Rain](docs/rain.jpg), Storm or [Snow](docs/snow.jpg) for fixed conditions. The choice stays in local storage. The clock and weather are independent, and each driver keeps their own view and identical grip. The tarmac dries more slowly than the rain clears. Tunnels and avalanche galleries shelter the car.
 
-The [cockpit](docs/cockpit-light.jpg) shades trim according to its position under the roof and near the windows. High through MAX use a half-float colour buffer and AgX tone mapping. The browser output is SDR.
+The [M4](docs/m4-dashboard.jpg), [SVJ](docs/svj-dashboard.jpg) and [P1](docs/mclaren-dashboard.jpg) have individual instrument clusters with live speed, gear, revs and nitro. On High through MAX, water on the windshield refracts the view outside. The [cockpit](docs/cockpit-light.jpg) shades trim according to its position under the roof and near the windows. High through MAX use a half-float colour buffer and AgX tone mapping. The browser output is SDR.
 
 The grandstands use a Cycles render of 64 seated figures, with steel roof trusses above the crowd. High through MAX add rubber deposits that follow each bend. In No Hesi the hatchback, pickup and truck keep their original textured panels at passing distance on all presets.
 
@@ -215,13 +216,16 @@ node scripts/pack-assets.mjs road-kit.glb
 node scripts/bake-asphalt.mjs
 ```
 
-The scenery uses [a separate Blender script](scripts/landscape.py). To rebuild the meshes and render the crowd, run the following commands from the repository root. Put the temporary render outside the repository.
+The scenery uses [Blender meshes](scripts/landscape.py) and a [separate forest bake](scripts/forest.py). For the forest, download the 1K Blender version of [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) with its PNG textures into **../fir_tree_01/**. The bark and twig maps belong in its **textures/** directory. Use Blender 5.3 and run the commands below from the repository root. The game ships the packed assets and needs no local Blender installation.
 
 ```sh
 blender --background --factory-startup --python scripts/foliage.py -- ../branches.png
 node -e "require('sharp')('../branches.png').webp({quality:91,alphaQuality:94}).toFile('public/assets/alpine/branches.webp')"
-blender --background --factory-startup --python scripts/landscape.py -- ../canopy.png
-node -e "require('sharp')('../canopy.png').webp({quality:91,alphaQuality:94}).toFile('public/assets/alpine/canopy.webp')"
+blender --background --factory-startup --python scripts/landscape.py
+node scripts/fir-atlas.mjs ../fir_tree_01/textures
+blender --background --factory-startup --disable-autoexec --python scripts/forest.py -- ../fir_tree_01/fir_tree_01_1k.blend
+node -e "require('sharp')('../fir_tree_01/trees.png').webp({quality:92,alphaQuality:97}).toFile('public/assets/alpine/canopy.webp')"
+node scripts/pack-assets.mjs forest.glb
 node scripts/pack-assets.mjs landscape.glb
 blender --background --factory-startup --python scripts/stand-crowd.py -- ../fans.png
 node -e "require('sharp')('../fans.png').webp({quality:89,alphaQuality:95}).toFile('public/assets/supporters.webp')"
@@ -229,7 +233,7 @@ node -e "require('sharp')('../fans.png').webp({quality:89,alphaQuality:95}).toFi
 
 Keep original GLBs in **models/**, outside the site root. Run **npm run assets:pack** to rebuild the matching files in **public/assets/**. The glTF Transform CLI runs with **--simplify false**. The packer preserves float positions for wheel, exhaust and building alignment, quantizes compatible attributes, applies Meshopt compression and encodes WebP textures up to 2048 px without upscaling. It decodes and compares every model before replacing the served files. The browser decoder is distributed with its [MIT license](public/assets/MESHOPT-LICENSE.md).
 
-The 19 models total 29.3 MB after packing, down from 65.1 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+The 20 models total 32.6 MB after packing, down from 72.5 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
 
 The visible sky uses a separate [daylight and evening panorama](public/assets/alpine/CREDITS.md) on all presets. A separate overcast panorama stays available throughout the drive. The game aligns the photographed sun with the directional light and uses procedural clouds at night and between the two captured sun elevations.
 

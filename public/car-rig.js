@@ -61,8 +61,8 @@ export function rigCar(scene,car){
   if(materialsOf(mesh).some(m=>m.name===car.window)){
    const swap=make=>Array.isArray(mesh.material)?mesh.material.map(m=>m.name===car.window?make():m):make();
    glazing.push({mesh,outside:mesh.material,
-    inside:swap(()=>new THREE.MeshPhysicalMaterial({name:car.name+' interior glazing',color:car.tint,transparent:true,opacity:.2,roughness:.12,metalness:0,envMapIntensity:.25,side:THREE.BackSide,depthWrite:false})),
-    plain:swap(()=>new THREE.MeshBasicMaterial({name:car.name+' interior glazing (Low)',color:car.tint,transparent:true,opacity:.2,side:THREE.BackSide,depthWrite:false}))});
+    inside:swap(()=>new THREE.MeshPhysicalMaterial({name:car.name+' interior glazing',color:car.tint,transparent:true,opacity:.075,roughness:.12,metalness:0,envMapIntensity:.25,side:THREE.BackSide,depthWrite:false})),
+    plain:swap(()=>new THREE.MeshBasicMaterial({name:car.name+' interior glazing (Low)',color:car.tint,transparent:true,opacity:.075,side:THREE.BackSide,depthWrite:false}))});
   }
  });
  let view='outside';

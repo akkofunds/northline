@@ -165,7 +165,7 @@ export const NIGHT_CAP=.92,DAY_CAP=1.9;
 const NIGHT_CAP_FRAGMENT=`
  {vec3 lit=outgoingLight-totalEmissiveRadiance;float peak=max(lit.r,max(lit.g,lit.b)),cap=mix(${DAY_CAP.toFixed(2)},${NIGHT_CAP.toFixed(2)},clamp(lamps,0.,1.));
   if(peak>cap)lit*=cap/peak;outgoingLight=lit+totalEmissiveRadiance;}`;
-const CABIN_FRAGMENT_HEAD='uniform vec3 cabinCenter;uniform vec3 cabinHalf;uniform float cabinFill;uniform vec3 cabinGlow;varying vec3 vCarLocal;uniform float lamps;';
+const CABIN_FRAGMENT_HEAD='uniform mat4 cabinInverse;uniform vec3 cabinCenter;uniform vec3 cabinHalf;uniform float cabinFill;uniform vec3 cabinGlow;varying vec3 vCarLocal;uniform float lamps;';
 // The darker a surface, the more it is lifted: dark trim up to (1 + fill)
 // times, bright trim and sunlit patches hardly at all, so nothing washes out.
 const CABIN_FRAGMENT=`
@@ -186,7 +186,19 @@ const CABIN_FRAGMENT=`
    reflectedLight.indirectDiffuse*=lift*mix(occlusion,1.,.08);
    reflectedLight.directSpecular*=mix(occlusion,1.,.32+fresnel*.37);
    reflectedLight.indirectSpecular*=mix(occlusion,1.,.12+fresnel*.53);
-   reflectedLight.indirectDiffuse+=cabinGlow*inCabin*BRDF_Lambert(material.diffuseColor);}}
+   // Cool skylight grazing the top of the wheel and dashboard. Work in
+   // car coordinates so looking around leaves the highlights in place.
+   vec3 n=mat3(cabinInverse)*inverseTransformDirection(normal,viewMatrix);
+   float skySide=max(0.,dot(n,vec3(-.53,.83,-.17)));
+   float edgeLight=0.;
+   #if NUM_DIR_LIGHTS > 0
+    vec3 sunlight=mat3(cabinInverse)*inverseTransformDirection(directionalLights[0].direction,viewMatrix);
+    float access=smoothstep(-.4,.4,-sunlight.z+.43*abs(sunlight.x));
+    edgeLight=access*max(0.,dot(n,sunlight))*(1.-lamps);
+   #endif
+   float velvet=fresnel*.023+.015*skySide*skySide+.021*edgeLight;
+   vec3 bounce=BRDF_Lambert(material.diffuseColor)*(1.+.84*skySide);
+   reflectedLight.indirectDiffuse+=cabinGlow*inCabin*(bounce+velvet*material.roughness);}}
  #endif`;
 const GLINT_FRAGMENT=`
  reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(${GLINT_CAP.toFixed(2)}));

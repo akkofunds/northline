@@ -31,6 +31,9 @@ import {buildWorld} from './world.js';
 import {grandScenery} from './grand-scenery.js';
 import {lighting,TIME_MODES} from './graphics.js';
 import {noise,nightUniforms,carLighting,streetLitVehicle,MODE,LAMP_POWER} from './night-materials.js';
+import {glassAirflow} from './windscreen.js';
+import {detailCabin,updateRim} from './cabin-trim.js';
+import {driverDisplay} from './driver-display.js';
 import {Post} from './post.js';
 import {CarAudio,acoustics} from './car-audio.js';
 import {TrafficRenderer} from './traffic-render.js';
@@ -205,7 +208,7 @@ const streetLit=roots=>{const lit=new Set();for(const root of roots)root.travers
 const traffic=new TrafficRenderer(scene,240);
 async function readyToDrive(){if(!modelReady)return;
  // Multiplayer needs the BMW even on courses that have no traffic.
- traffic.addBMW(player);mirrors.fit(rides.bmw);studio?.populate(traffic);traffic.ready=trafficReady=true;
+ traffic.addBMW(player);mirrors.fit(rides.bmw);detailCabin(rides.bmw);studio?.populate(traffic);traffic.ready=trafficReady=true;
  // After the traffic BMWs are taken from the model, so they keep their own paint and plates.
  const m4=rides.bmw;m4.applyGarage=garageRig({paints:m4.paints,plates:m4.plates,makeCanvas,makeTexture});m4.garage=m4.applyGarage(m4.garage);
  bmwDone();
@@ -269,7 +272,7 @@ function loadModel(id,restore=false){
   r.applyGarage=garageRig({paints:r.paints,interior:rig.interior,plates:r.plates,makeCanvas,makeTexture,defaults:GARAGE_DEFAULTS[id]});r.garage=r.applyGarage(r.garage);
   // Its shaders compile in the background before it is first shown.
   const shown=r.parts.visible;r.parts.visible=r.hubs.visible=true;renderer.compileAsync(r.parts,camera,scene).catch(()=>{});r.parts.visible=r.hubs.visible=shown;
-  mirrors.fit(r);r.ready=true;
+  mirrors.fit(r);detailCabin(r);r.ready=true;
  }).catch(e=>{modelLoads[id]=null;throw e;});
 }
 // Another driver's SVJ or P1: the traffic renderer builds its copy once.
@@ -819,17 +822,22 @@ function drawnPose(live){
 const eye=new THREE.Vector3(),aim=new THREE.Vector3(),tmp=new THREE.Vector3(),q=new THREE.Quaternion();let chaseInit=false,driftView=0,showroomAngle=.64;const chaseDir=new THREE.Vector3(0,0,-1);
 // Shape diffuse cabin light in body space and let bright surfaces
 // retain their contrasts. The windscreen and displays use their own materials.
-const CABIN_LIGHT={fill:1.62,day:.34,night:.64};
+const CABIN_LIGHT={fill:1.78,day:.76,night:.43};
 function cabinLight(on){
  carLighting.cabinFill.value=on?CABIN_LIGHT.fill:0;if(!on)return;
  const box=ride.cabinBox,g=CABIN_LIGHT.night+(CABIN_LIGHT.day-CABIN_LIGHT.night)*sky.state.levels.day;
  carLighting.cabinCenter.value.fromArray(box.center);carLighting.cabinHalf.value.fromArray(box.half);const dusk=sky.state.levels.twilight;
  carLighting.cabinGlow.value.setRGB(g*(.89+dusk*.31),g,g*(1.12-dusk*.19));
- carLighting.cabinInverse.value.copy(body.matrixWorld).invert();
+ carLighting.cabinInverse.value.copy(body.matrixWorld).invert();updateRim(ride,body);glassAirflow(car.u,ride,quality.post);
 }
 function viewMaterials(inCar){
  document.body.classList.toggle('cockpit',inCar);
- for(const r of garageRides)r.cabin?.setView(inCar&&r===ride,false);
+ if(inCar&&ride.cabin&&!ride.display)ride.display=driverDisplay(ride,car.spec.redline);
+ for(const r of garageRides){
+  const active=inCar&&r===ride;
+  r.cabin?.setView(active,false);
+  if(r.display)r.display.visible=active;
+ }
 }
 function updateCamera(dt,time){
  const menu=!started||editing;
@@ -900,8 +908,8 @@ function updateCamera(dt,time){
  post.exhaust(body,plume,car.nitroPower,local,blurStrength);
  const seated=motionRig.duration?local.z>ride.bonnet[2]+.09&&local.z<1.18&&local.y<1.53:cam===0;
  viewMaterials(seated);
- cabinLight(seated);
- camera.updateProjectionMatrix();ride.cabin?.update(car.steer);
+ ride.cabin?.update(car.steer);cabinLight(seated);
+ camera.updateProjectionMatrix();
 }
 
 // ---------------------------------------------------------------- other drivers
@@ -1028,7 +1036,9 @@ function update(dt,time){
  for(const l of headlights)l.intensity=started&&quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  audio.cockpit=cam===0;if(frameCount%6===0)audio.room=courseScene?acoustics(ridgeTunnel(curveS)?'tunnel':'open',false):acoustics(section(car.s),isCovered(roadIndex(car.s),localS(car.s)));audioFrame.active=started&&!paused;audioFrame.dt=dt;audio.update(car,audioFrame);
- instruments(ride.id,ride.label,car.spec.redline,indicatedRpm(car),dt);
+ const revs=indicatedRpm(car);
+ if(ride.display?.visible)ride.display.update(car,revs,!started,sky.state.levels.day,dt,courseScene?.course,courseScene?curveS:car.s-GRAND.start);
+ instruments(ride.id,ride.label,car.spec.redline,revs,dt);
  if(frameCount%3===0)hud();
  if(noticeTime>0){noticeTime-=dt;if(noticeTime<=0)$('notice').textContent='';}
  if(started&&routeMap&&frameCount%2===0){

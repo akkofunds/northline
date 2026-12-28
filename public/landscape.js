@@ -10,25 +10,31 @@ import {uphill,inside,VILLAGES,BORES,CROSSINGS,GALLERIES,waterLevel} from './gra
 export async function landscape(track=false){
  const {assetURL}=await import('./load-screen.js');
  const loader=new T.TextureLoader();
- const [model,stone,branches,canopy,grass]=await Promise.all([
+ const [model,stone,branches,canopy,grass,forest,bark,needles]=await Promise.all([
   new GLTFLoader().loadAsync(assetURL('./assets/landscape.glb')),
   loader.loadAsync(assetURL('./assets/alpine/schist.webp')),
   loader.loadAsync(assetURL('./assets/alpine/branches.webp')),
   loader.loadAsync(assetURL('./assets/alpine/canopy.webp')),
-  track?loader.loadAsync(assetURL('./assets/alpine/grass.webp')):null
+  track?loader.loadAsync(assetURL('./assets/alpine/grass.webp')):null,
+  new GLTFLoader().loadAsync(assetURL('./assets/forest.glb')),
+  loader.loadAsync(assetURL('./assets/alpine/bark.webp')),
+  loader.loadAsync(assetURL('./assets/alpine/needles.webp'))
  ]);
  stone.wrapS=stone.wrapT=T.RepeatWrapping;
  stone.colorSpace=T.SRGBColorSpace;
  stone.anisotropy=4;
- for(const t of [branches,canopy]){
+ for(const t of [branches,canopy,bark,needles]){
   t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
  }
  if(grass){grass.wrapS=grass.wrapT=T.RepeatWrapping;grass.colorSpace=T.SRGBColorSpace;grass.anisotropy=4;}
- const parts={stone,branches,canopy,grass};
- model.scene.updateMatrixWorld(true);
- model.scene.traverse(o=>{
-  if(o.isMesh)parts[o.name]=o.geometry.applyMatrix4(o.matrixWorld);
- });
+ bark.wrapS=bark.wrapT=T.RepeatWrapping;
+ const parts={stone,branches,canopy,grass,bark,needles};
+ for(const file of [model,forest]){
+  file.scene.updateMatrixWorld(true);
+  file.scene.traverse(o=>{
+   if(o.isMesh)parts[o.name]=o.geometry.applyMatrix4(o.matrixWorld);
+  });
+ }
  return parts;
 }
 
@@ -109,20 +115,21 @@ export function outcropField(root,kit,course){
     const high=course?passBank(s,n):null;
     if(course?high.top<1.2:n*uphill(s)<.27&&p.y<500)continue;
     // Break long walls into clusters with loose smaller stones at the toe.
-    if(!course&&Math.sin(.012*s)+.63*Math.cos(.028*s)<-.59&&p.y<488)continue;
+    const band=Math.sin(.046*s+n)+.45*Math.sin(.14*s);
+    if(course?band<-.7:Math.sin(.012*s)+.63*Math.cos(.028*s)<-.59&&p.y<488)continue;
     const count=4;
     for(let i=0;i<count;i++){
      const large=i===0;
-     const h=large?(course?high.top*.43:1+random()*3.45)*(.69+.56*random()):.17+random()**2*.82;
-     const d=course?(large?high.shoulder+.99:17.7+random()*2.2)
+     const h=large?(course?high.top*(.29+.08*band):1+random()*3.45)*(.69+.56*random()):.17+random()**2*.82;
+     const d=course?(large?high.shoulder+.4+random()*1.63:17.7+random()*2.2)
                    :(large?13.8+h+random()*5:11.4+h+random()*3.7);
      const floor=course?p.y+(large?high.base*.89:0):bank(s,p,n,d);
      if(!course&&floor<waterLevel(s)-h)continue;
-     const y=floor-(large?.36:.32)*h;
-     const a=large?0:random()*2.8-1.4;
+     const y=floor-(large?.43+random()*.32:.36)*h;
+     const a=(random()-.5)*(large?4.4:6.8);
      const x=p.x+n*d*rx-a*rz,z=p.z+n*d*rz+a*rx;
-     const yaw=Math.atan2(-rz,rx)+random()*.5-.25;
-     const width=Math.min((d-(course?16.6:10))/1.95,h*(.54+.36*random())),run=h*(.65+random()*.53);
+     const yaw=Math.atan2(-rz,rx)+random()*1.18-.59;
+     const width=Math.min((d-(course?16.6:10))/1.95,h*(.54+.36*random())),run=h*(.8+random()*.58);
      const variant=Math.floor(random()*3);
      if(course&&course.near(x,z,hit)+GP_EDGE<15.+Math.max(width,run))continue;
      matrix.makeRotationY(yaw).scale(dir.set(width,h,run)).setPosition(x,y,z);

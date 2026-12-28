@@ -2,6 +2,10 @@ import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import * as T from './assets/three.module.js';
 
+// Bind only after the scenery cubemap has finished rendering. A probe
+// must never sample the texture being written, even on a dry road.
+export const wetMirror={wetScenery:{value:null},hasWetView:{value:false}};
+
 // Load before shader warm-up. The two courses use the same measured
 // aggregate and surface normals at the same scale, in their own road UVs.
 const aggregate={value:null},surfaceNormal={value:null},wear={value:null},grit={value:null};
@@ -19,10 +23,11 @@ export async function loadPavement(assetURL=url=>url){
 
 export function pavementDetail(shader,coordinates){
  sunPatches(shader);
- Object.assign(shader.uniforms,weatherUniforms,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
- shader.fragmentShader='uniform float rainAmount,waterFilm,snowAmount,weatherTime; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
+ Object.assign(shader.uniforms,weatherUniforms,wetMirror,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
+ shader.fragmentShader='uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
  .replace('#include <normal_fragment_maps>',`
   #include <normal_fragment_maps>
+  float localFilm=0.;
   {
    vec2 metres=(${coordinates});
    vec2 uvRoad=metres*.265;
@@ -60,11 +65,16 @@ export function pavementDetail(shader,coordinates){
    float film=waterFilm*exposed;
    float pools=smoothstep(.26,.5,binder.g+.059*cracks.g-.091*lanes+.043*shoulder);
    float filmDepth=film*(.45+.55*pools);
+   localFilm=filmDepth*(.72+.28*cover);
    diffuseColor.rgb*=1.-vec3(.51,.49,.46)*filmDepth*cover;
    roughnessFactor=mix(roughnessFactor,.114+.126*(1.-pools),filmDepth);
    float slush=snowAmount*shoulder*exposed*smoothstep(.27,.43,binder.g+.082*cracks.r);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.69,.78),slush*.86);
    vec2 bump=texture2D(asphaltNormal,uvRoad).rg*2.-1.;
+   ${coordinates==='m'?`
+   // Highlights track the ridges in the grooved pass surface.
+   bump.x+=sin(channel*6.2831853)*rib*.13;
+   `:''}
    bump*=1.-.77*filmDepth;
    // Expanding rings in shallow puddles. Terminate beyond a few metres
    // to avoid aliasing in the distance and in mirrors.
@@ -83,6 +93,22 @@ export function pavementDetail(shader,coordinates){
    float scale=inversesqrt(max(1e-13,max(dot(tangent,tangent),dot(bitangent,bitangent))));
    normal=normalize(normal+(tangent*bump.x+bitangent*bump.y)*(.56*nearRoad*scale));
   }
+ `).replace('#include <opaque_fragment>',`
+  if(localFilm>.02){
+   vec3 eyeRay=normalize(vViewPosition);
+   vec3 bounceDir=inverseTransformDirection(reflect(-eyeRay,normal),viewMatrix);
+   float angle=1.-max(0.,dot(eyeRay,normal));
+   float gloss=.031+.46*pow(angle,4.);
+   // At grazing incidence the reflected tree line matters more than the
+   // colour of the tarmac. Low uses the live horizon without another pass.
+   vec3 reflectedSky=weatherHorizon*(.13+.53*smoothstep(-.04,.24,bounceDir.y));
+   if(hasWetView){
+    vec3 scenery=textureCube(wetScenery,bounceDir).rgb;
+    reflectedSky=mix(reflectedSky,min(scenery,vec3(2.6)),.81);
+   }
+   outgoingLight=mix(outgoingLight,reflectedSky,gloss*localFilm);
+  }
+  #include <opaque_fragment>
  `);
 }
 

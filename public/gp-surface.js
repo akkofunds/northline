@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {weatherUniforms} from './weather.js';
 import {assetURL} from './load-screen.js';
 import {pavementDetail} from './asphalt.js';
 import {TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
@@ -87,6 +88,24 @@ const pavement=`
  float paint=pass*(line+rim)*(.86+.22*(streak.r-.5)-.4*smoothstep(.66,.8,chips.b));
  float seam=1.-smoothstep(.018,.035+aa,abs(edge-3.56+.035*(tar.r-.5)));
  pavement*=1.-seam*.31;
+ // The pass is cut with narrow drainage grooves. Integrate the pattern
+ // across the pixel footprint so it disappears before the spacing aliases.
+ float grooved=pass*smoothstep(.03,.14,abs(sin(m.y*.0017)));
+ float channel=m.x*11.+.025*(streak.g-.5);
+ float resolution=1.-smoothstep(.14,.52,fwidth(channel));
+ float rib=grooved*resolution;
+ float slot=1.-smoothstep(.045,.23,abs(fract(channel)-.5));
+ float casting=1.-smoothstep(.025,.075+aa,abs(fract(m.y/5.2)-.5)*5.2);
+ pavement*=mix(vec3(1.),vec3(1.29,1.26,1.15),grooved);
+ pavement*=1.+rib*(.031-.27*slot)-grooved*casting*.29;
+ // Faded edge hatching on approaches with heavy braking. Keep the
+ // centre line and the entire driveable width of the racing surface.
+ float skip=m.y+1.32*edge;
+ float chevron=1.-smoothstep(.13-aa,.13+aa,abs(fract(skip/5.6)-.5)*5.6);
+ float zone=smoothstep(.63,.84,sin(.022*m.y));
+ float guides=chevron*smoothstep(5.21,5.34,edge)*(1.-smoothstep(7.,7.16,edge));
+ paint+=pass*zone*guides*(.78-.39*smoothstep(.53,.72,chips.b))*(1.-smoothstep(.3,1.9,fwidth(skip)));
+ paint=clamp(paint,0.,1.);
  pavement=mix(pavement,mix(vec3(.77,.8,.79),vec3(.98,.43,.044),line),paint);
  float canopy=smoothstep(.3,.64,tar.a*.62+tar.b*.38+.12*(chips.g-.5));
  pavement*=1.-pass*(.31+.31*margin)*canopy;
@@ -124,11 +143,12 @@ export function trackSurface(rubber){
 
 export async function rockCut(){
  const stone=await new T.TextureLoader().loadAsync(assetURL('./assets/alpine/gneiss.webp'));
- stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.colorSpace=T.SRGBColorSpace;
+ stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.colorSpace=T.SRGBColorSpace;stone.anisotropy=4;
  const rock=new T.MeshLambertMaterial({map:noise(),vertexColors:true,side:T.DoubleSide});
  rock.onBeforeCompile=shader=>{
   shader.uniforms.stone={value:stone};
-  shader.fragmentShader='uniform sampler2D stone;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+  shader.uniforms.snowAmount=weatherUniforms.snowAmount;
+  shader.fragmentShader='uniform float snowAmount;uniform sampler2D stone;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    vec2 p=vMapUv;
    vec4 broad=texture2D(map,p*.27);
    vec4 face=texture2D(map,p*vec2(1.2,.65)+.055*broad.rg);
@@ -136,8 +156,11 @@ export async function rockCut(){
    vec3 grain=texture2D(stone,p*vec2(1.82,.77)+.052*broad.gb).rgb;
    vec3 split=texture2D(stone,p*vec2(.63,.39)+face.rb*.036).rgb;
    float layer=smoothstep(.083,.36,split.r*.85+grain.r*.44);
-   vec3 rock=mix(grain*vec3(.58,.63,.68),grain*vec3(.25,.43,.11),moss);
-   diffuseColor.rgb*=rock*(.44+.86*(face.b-.5)+.63*broad.r)*(.38+.94*layer);
+   vec3 rock=mix(grain*vec3(.47,.61,.74),grain*vec3(.19,.48,.15),moss);
+   float ledge=smoothstep(.43,.79,p.x+.26*face.g);
+   diffuseColor.rgb*=rock*(.54+.63*(face.b-.5)+.51*broad.r)*(.45+.84*layer);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58,.67,.74)*(.51+grain.r),
+     snowAmount*ledge*smoothstep(.23,.69,face.r+.43*broad.b));
   `);
  };
  return rock;

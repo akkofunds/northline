@@ -6,6 +6,7 @@ import {GTAOPass} from './assets/jsm/postprocessing/GTAOPass.js';
 import {OutputPass} from './assets/jsm/postprocessing/OutputPass.js';
 import {ShaderPass} from './assets/jsm/postprocessing/ShaderPass.js';
 
+import {refraction,lensActive} from './windscreen.js';
 import {MotionExposure} from './performance.js';
 
 // A short, symmetric shutter sweep. Perspective motion grows toward
@@ -125,6 +126,7 @@ export class Post {
   const target=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,samples:q.msaa||0});
   const composer=new EffectComposer(this.renderer,target);composer.setPixelRatio(ratio);composer.setSize(this.size.x,this.size.y);
   composer.addPass(new RenderPass(this.scene,this.camera));
+  this.lens=new ShaderPass(refraction);composer.addPass(this.lens);
   if(q.bloom){const bloom=new UnrealBloomPass(new THREE.Vector2(w,h),q.bloom*.64,.26,.84);
    // Bloom blurs over the whole frame, so one bad pixel (NaN) would black it
    // out and one sun glint would white it out: drop the first, cap the second
@@ -205,6 +207,7 @@ export class Post {
   if(this.composer){
    const enabled=this.blur.enabled;
    if(warm)this.blur.enabled=true;
+   this.lens.enabled=warm||lensActive()&&this.blur.uniforms.view.value===0;
    this.composer.render(dt);
    this.blur.enabled=enabled;
    return;

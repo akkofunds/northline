@@ -93,11 +93,11 @@ function precipitation(scene){
     vec2 trail=motion.xy+motion.z*eye.xy/max(.6,depth);
     float speed=length(trail);
     vec2 along=speed>.01?trail/speed:vec2(0.,1.);
-    float width=mix(.005,.018,flake)*(.65+seed.y*.76)+max(depth,0.)*.00078;
-    float run=width+min(.33,speed*mix(.007,.00091,flake));
+    float width=mix(.0027,.018,flake)*(.5+seed.y*.82)+max(depth,0.)*mix(.00045,.00078,flake);
+    float run=width+min(.225,speed*mix(.004+.0034*seed.x,.00091,flake));
     eye.xy+=position.y*along*run+position.x*vec2(along.y,-along.x)*width;
     opacity=fade*roadExposure*min(1.,rainAmount+snowAmount)*(.6+.48*seed.z)
-      *mix(.245+.098*lean,.78,flake);
+      *mix(.139+.048*lean,.78,flake);
     card=position.xy;
     gl_Position=projectionMatrix*vec4(eye,1.);
    }`,

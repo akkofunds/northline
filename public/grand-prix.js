@@ -146,6 +146,21 @@ export async function buildGP(scene){
      snowAmount*smoothstep(.025,.17,broad+blades.g*.71)*(.37+.6*lawnSide));
    `);
  };
+ // Mottled, weathered zinc across the steel faces, in world space.
+ const zinc=new T.MeshStandardMaterial({roughness:.53,metalness:.37,vertexColors:true,side:T.DoubleSide});
+ zinc.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 railWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nrailWorld=position;');
+  shader.fragmentShader='varying vec3 railWorld;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   float t=railWorld.x*.64+railWorld.z*.78;
+   float speck=fract(sin(dot(floor(railWorld*75.),vec3(33.17,4.28,73.17)))*374.75);
+   float proximity=1.-smoothstep(7.,26.,length(vViewPosition));
+   float tarnish=.51+.28*sin(2.9*t+.72*sin(17.*t))+.21*sin(18.*railWorld.y);
+   diffuseColor.rgb*=.81+.26*proximity*speck+.15*tarnish;
+   diffuseColor.rgb*=mix(vec3(.69,.57,.4),vec3(1.),smoothstep(.03,.32,tarnish));
+  `);
+ };
  const stripes=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  const fence=new T.MeshBasicMaterial({side:T.DoubleSide,alphaTest:.4,map:canvasMap(128,128,c=>{
   c.strokeStyle='#56606c';c.lineWidth=1.5;c.beginPath();
@@ -215,10 +230,10 @@ export async function buildGP(scene){
     road(n*GP_EDGE,0,n*9.18,-.015,0x4d514a);
     road(n*9.18,-.015,rail,0,0x718449,verge,1,step/7,s/7);
     road(rail,0,n*20,0,0x596d41,verge,1,step/6,s/6);
-    road(rail,.41,rail+n*.105,.54,0x8a9297);
-    road(rail+n*.105,.54,rail,.66,0xc9cece);
-    road(rail,.66,rail+n*.105,.78,0x7b848a);
-    road(rail+n*.105,.78,rail,.91,0xb6c0c4);
+    road(rail,.41,rail+n*.105,.54,0x8a9297,zinc);
+    road(rail+n*.105,.54,rail,.66,0xc9cece,zinc);
+    road(rail,.66,rail+n*.105,.78,0x7b848a,zinc);
+    road(rail+n*.105,.78,rail,.91,0xb6c0c4,zinc);
     road(rail,.91,rail+n*.17,.92,ice);
     bar(a,rail+n*.18,.49,.115,1.02,.12,steel);
     if(i%4===0){
@@ -496,8 +511,8 @@ export async function buildGP(scene){
  }
  batches.clear();
  for(const o of groups)if(!o.isInstancedMesh)o.geometry.computeBoundingSphere();
- let range=1300,low=false;
- return {root,course:gp,quality:q=>{low=q.lean;range=low?560:1350;
+ let range=1300,low=false,max=false;
+ return {root,course:gp,quality:q=>{low=q.lean;max=q.reflections>=512;range=low?560:1350;
   if(Boolean(asphalt.defines.DETAIL)!==q.physical){
    if(q.physical)asphalt.defines.DETAIL=1;else delete asphalt.defines.DETAIL;
    asphalt.needsUpdate=true;
@@ -505,7 +520,7 @@ export async function buildGP(scene){
   asphalt.envMapIntensity=q.physical?.22:.72;
   asphalt.roughness=.84-q.wet*.086;},update(time,night,elapsed,camera,station){
   hardware(station,low);crags(station,low);
-  woodland(camera,low);fans(night);rotateWheel(time,camera,night);
+  woodland(camera,low,max);fans(night);rotateWheel(time,camera,night);
   led.color.setScalar(1.51+night*3.3);glow.color.setScalar(1+night*1.75);
   for(const mesh of groups){
    const b=mesh.isInstancedMesh?mesh.boundingSphere:mesh.geometry.boundingSphere;
