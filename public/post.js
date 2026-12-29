@@ -7,6 +7,7 @@ import {OutputPass} from './assets/jsm/postprocessing/OutputPass.js';
 import {ShaderPass} from './assets/jsm/postprocessing/ShaderPass.js';
 
 import {refraction,lensActive} from './windscreen.js';
+import {weatherUniforms} from './weather.js';
 import {MotionExposure} from './performance.js';
 
 // A short, symmetric shutter sweep. Perspective motion grows toward
@@ -45,7 +46,12 @@ const SPEED_BLUR={
    if(view>1.5)edge*=smoothstep(.24,.44,length(car));
    else {
     edge*=smoothstep(.30,.49,vUv.y);
-    if(view<.5)edge*=1.-smoothstep(.29,.47,abs(d.x));
+    // Through the windscreen, motion radiates from the vanishing
+    // point. Keep the dash and lower cabin still at speed.
+    if(view<.5){
+     float glass=smoothstep(.445,.55,vUv.y)*(1.-smoothstep(.83,.98,vUv.y));
+     edge*=glass*(1.-smoothstep(.37,.5,abs(d.x)))*1.87;
+    }
    }
    float rush=boost*edge;
    vec2 span=edge*(d*(forward*.031+rush*.035)-vec2(.012*turn/aspect,0.));
@@ -143,7 +149,8 @@ export class Post {
   const output=new OutputPass();
   this.pixel=new THREE.Vector2(1/w,1/h);
   output.uniforms.pixel={value:this.pixel};
-  output.material.fragmentShader=output.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse;uniform vec2 pixel;');
+  output.uniforms.cloudCover=weatherUniforms.cloudCover;
+  output.material.fragmentShader=output.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse;uniform vec2 pixel;uniform float cloudCover;');
   // Reuse the output pass for bounded local contrast and film response.
   // Work on luminance so the edge of a headlight can't tint adjacent paint.
   output.material.fragmentShader=output.material.fragmentShader.replace('gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );',`
@@ -160,16 +167,22 @@ export class Post {
    // Protect specular highlights while preserving coloured material
    // midtones in the HDR buffer before the AgX display transform.
    float chroma=max(src.r,max(src.g,src.b))-min(src.r,min(src.g,src.b));
-   float vibrance=.29*(1.-smoothstep(.18,.85,chroma/(.024+y)));
+   float vibrance=mix(.18,.01,cloudCover)*(1.-smoothstep(.18,.85,chroma/(.024+y)));
    src=max(vec3(0.),mix(vec3(dot(src,weights)),src,1.+vibrance));
    vec3 film=AgXToneMapping(src);
    float mid=dot(film,weights);
    float lift=1.-smoothstep(.05,.44,mid);
    vec3 balance=mix(vec3(1.047,1.025,.987),vec3(.92,.993,1.09),lift);
-   vec3 graded=mix(vec3(mid),film,1.+.32*(1.-smoothstep(.26,.8,mid)));
+   vec3 graded=mix(vec3(mid),film,1.+mix(.24,.015,cloudCover)*(1.-smoothstep(.26,.8,mid)));
    graded=pow(clamp(graded*balance,0.,1.),vec3(1.02));
    // A gentle toe below mid-grey, neutral whites in the shoulder.
    graded+=.275*graded*(1.-graded)*(2.*graded-1.);
+   // Hold lamp colour and the warm reflective road paint while
+   // shifting neutral midtones toward cool blue-grey on cloudy days.
+   float neutral=1.-smoothstep(.19,.72,chroma/(.02+y));
+   vec3 slate=film*vec3(.925,.956,1.035);
+   slate*=.97-.16*(1.-smoothstep(.018,.21,mid));
+   graded=mix(graded,slate,cloudCover*(.45+.55*neutral));
    gl_FragColor.rgb=mix(graded,film,smoothstep(.72,.995,mid));
   `);
   composer.addPass(output);

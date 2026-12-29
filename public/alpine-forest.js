@@ -93,7 +93,17 @@ export async function woodlands(root,hills,kit){
      continue;
     }
     const cluster=Math.sin(s*.015)+.5*Math.sin(s*.032+n);
-    if((style==='pasture'||style==='village')&&cluster<.35)continue;
+    // Bare windbreaks break the skyline in small groups between
+    // open meadows. Vary the spacing and follow the actual cut bank.
+    const meadow=style==='pasture'||style==='village';
+    const fringe=Math.sin(.018*s+1.6*n)+.47*Math.cos(.053*s);
+    if((meadow||!high)&&fringe>-.04&&p.y<540&&Math.cos(.41*s+n)>.11){
+     const d=15.8+2.3*Math.sin(.152*s)+.9*Math.cos(.49*s);
+     const y=bank(s,p,n,d);
+     if(y>waterLevel(s)+.7)plant({x:p.x,z:p.z,y,ux:Math.sin(p.h),uz:-Math.cos(p.h)},n*d,
+      1.68+.42*Math.sin(s*.227)+.21*Math.cos(s*.035),'bare',false);
+    }
+    if(meadow&&cluster<.35)continue;
     const density=style==='woods'?1:.53+cluster*.35;
     if(random()<density){
      const count=high?4:2;

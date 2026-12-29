@@ -146,7 +146,8 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
  const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
  const tile=128;
  const key=(ix,iz)=>ix+iz*1024;
- const {groups,grove,mirror}=oaks(root,kit);
+ const {groups,grove,mirror,bare}=oaks(root,kit);
+ meshes.set('limbs',bare[0]);meshes.set('shoots',bare[1]);
  meshes.set('oak',groups[0]);meshes.set('ash',groups[1]);
  meshes.set('grove',[{mesh:grove,leaf:true}]);
  meshes.set('reflection',[{mesh:mirror,leaf:true}]);
@@ -180,8 +181,9 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
     };
     m.onBeforeCompile=shader=>{
      variation(shader);
+     shader.uniforms.cloudCover=weatherUniforms.cloudCover;
      shader.uniforms.snowAmount=weatherUniforms.snowAmount;
-     shader.fragmentShader='uniform float snowAmount;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     shader.fragmentShader='uniform float snowAmount,cloudCover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       if(gl_FragCoord.w>.19){
        float cover=smoothstep(3.4,5.3,1./gl_FragCoord.w);
        float screenDoor=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
@@ -189,6 +191,8 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
       }
       #include <map_fragment>
       #ifdef USE_ALPHATEST
+       float leafLuma=dot(diffuseColor.rgb,vec3(.23,.66,.11));
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(leafLuma),.56*cloudCover)*(1.-.62*cloudCover);
        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.66,.75),snowAmount*smoothstep(.026,.24,diffuseColor.g)*.8);
       #endif
      `).replace('#include <opaque_fragment>',`
@@ -232,13 +236,17 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
   // Bush spread and height are independent. The source has a 1.45 m
   // upright silhouette. Tuck the roots into the slope under the canopy.
   if(bush)h=.51+.26*h;
-  const span=kind==='oak'||kind==='grove'?8.7:1;
+  // Cold pockets form stands of bare hardwoods along the cut.
+  // Use the site itself so a graphics or weather change never swaps species.
+  const winter=kind==='bare'||(kind==='oak'&&Math.cos(x*.029+z*.037)+.65*Math.sin(x*.084-z*.021)>1.04);
+  const span=kind==='oak'||kind==='grove'||winter?8.7:1;
   if(!bush&&!reserve(x,z,h*(kind==='maple'?9.17:span)))return;
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
    .scale(new T.Vector3(width*span*(span>1?1.15:1),h*span,width*span*(span>1?1.15:1))).setPosition(x,y-(bush?.19*h:.55),z);
   const palette=fall==='pink'?pink:fall?autumn:summer;
   const color=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.86+random()*.4);
-  if(kind==='oak'&&matrix.elements[0]<0)kind='ash';
+  if(winter)kind=matrix.elements[0]<0?'shoots':'limbs';
+  else if(kind==='oak'&&matrix.elements[0]<0)kind='ash';
   if(span>1){
    if(fall)color.setRGB(1.58+color.r*.44,.35+.58*color.g,.39+.42*color.b);
    else color.setRGB(.68+.89*color.r,.57+.92*color.g,.87+1.57*color.b);
@@ -343,6 +351,7 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
   if(!landscape&&!low&&!meshes.has('verge'))seedVerge();
   for(const list of meshes.values())for(const {mesh} of list)mesh.count=0;
   for(const group of groups)for(const {mesh} of group)mesh.castShadow=!low;
+  for(const group of bare)group[0].mesh.castShadow=!low;
   const close=low?43:max?112:78,far=low?230:max?518:395,bush=low?65:max?149:109;
   const endX=Math.floor((x+far)/tile),endZ=Math.floor((z+far)/tile);
   for(let iz=Math.floor((z-far)/tile);iz<=endZ;iz++){
@@ -356,6 +365,8 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
       if(!low&&d<86*86)add(t,t.kind);
      }else if(t.kind==='bush'){
       if(d<bush*bush)add(t,t.kind);
+     }else if(t.kind==='limbs'||t.kind==='shoots'){
+      if(d<(low?155:238)**2)add(t,t.kind);
      }else if(t.kind==='maple'){
       if(d<(low?130:210)**2)add(t,'maple');
      }else if(d<far*far){

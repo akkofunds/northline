@@ -1,3 +1,4 @@
+import {valleyLines} from './valley-lines.js';
 import * as T from 'three';
 import {mountainSurface,setElevation,heightGLSL} from './mountain.js';
 import {crossings} from './alpine-crossings.js';
@@ -75,6 +76,7 @@ export async function grandScenery(scene){
  const root=new T.Group();root.name='Alpenpass';scene.add(root);
  const [material,stone,hardware,kit]=await Promise.all([surface(),mountainSurface(),roadKit(root),landscape()]);
  const terrain=massif(root,stone);
+ valleyLines(root);
  const banks=slopes(root,material),clock=water(root,stone.userData.land);
  const crags=outcropField(root,kit);
  const structures=landmarks(root,kit),rail=railway(root),bridges=crossings(root);

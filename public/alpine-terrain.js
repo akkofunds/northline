@@ -53,6 +53,7 @@ export async function surface(){
  const material=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.92});
  material.onBeforeCompile=shader=>{
   sunPatches(shader);groundLight(shader);
+  shader.uniforms.cloudCover=weatherUniforms.cloudCover;
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;
   shader.uniforms.mistDensity=weatherUniforms.mistDensity;
   shader.uniforms.alpineStone={value:rock};
@@ -62,7 +63,7 @@ export async function surface(){
    #include <begin_vertex>
    vLand=position;vSlope=normal.y<0.?-normal:normal;
   `);
-  shader.fragmentShader='uniform float mistDensity,snowAmount;\n'+'varying vec3 vLand,vSlope;uniform sampler2D alpineStone,alpineGrass,herbs;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float mistDensity,snowAmount,cloudCover;\n'+'varying vec3 vLand,vSlope;uniform sampler2D alpineStone,alpineGrass,herbs;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`
     // World-space rock projections keep the grain on near vertical faces.
     vec3 axis=abs(normalize(vSlope));axis*=axis;axis*=axis;
@@ -93,6 +94,8 @@ export async function surface(){
     pasture*=clamp(.23+2.74*turf.g+1.91*grass.g,.28,1.68);
     pasture*=mix(vec3(.72,1.02,.85),vec3(1.32,1.14,.93),smoothstep(.04,.29,grass.r));
     pasture*=.6+.89*fault;
+    float dryGrass=dot(pasture,vec3(.25,.64,.11));
+    pasture=mix(pasture,dryGrass*vec3(.86,.706,.49),.76*cloudCover);
     float stratum=texture2D(alpineStone,q.xz*.029+q.yy*.024).r;
     gneiss*=.64+stratum*1.5;
     pasture*=.5+stratum*1.67;

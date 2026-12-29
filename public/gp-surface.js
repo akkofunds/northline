@@ -80,7 +80,7 @@ const pavement=`
  #endif
  float aggregate=smoothstep(.091,.87,chips.r+streak.b*.18);
  wear*=.84+.27*aggregate;
- vec3 pavement=vec3(.099,.106,.117)*wear;
+ vec3 pavement=vec3(.074,.082,.097)*mix(.9,wear,.49);
  // Worn paint, drainage seams and the dappled shade of the canopy.
  float aa=clamp(fwidth(m.x)*.6,.004,.095);
  float line=1.-smoothstep(.092-aa,.092+aa,edge);
@@ -88,16 +88,8 @@ const pavement=`
  float paint=pass*(line+rim)*(.86+.22*(streak.r-.5)-.4*smoothstep(.66,.8,chips.b));
  float seam=1.-smoothstep(.018,.035+aa,abs(edge-3.56+.035*(tar.r-.5)));
  pavement*=1.-seam*.31;
- // The pass is cut with narrow drainage grooves. Integrate the pattern
- // across the pixel footprint so it disappears before the spacing aliases.
- float grooved=pass*smoothstep(.03,.14,abs(sin(m.y*.0017)));
- float channel=m.x*11.+.025*(streak.g-.5);
- float resolution=1.-smoothstep(.14,.52,fwidth(channel));
- float rib=grooved*resolution;
- float slot=1.-smoothstep(.045,.23,abs(fract(channel)-.5));
- float casting=1.-smoothstep(.025,.075+aa,abs(fract(m.y/5.2)-.5)*5.2);
- pavement*=mix(vec3(1.),vec3(1.29,1.26,1.15),grooved);
- pavement*=1.+rib*(.031-.27*slot)-grooved*casting*.29;
+ // Fine aggregate and subtle wheel polish carry the surface. Keep
+ // the long pass sections free of regular stripes and slab joints.
  // Faded edge hatching on approaches with heavy braking. Keep the
  // centre line and the entire driveable width of the racing surface.
  float skip=m.y+1.32*edge;
@@ -106,9 +98,7 @@ const pavement=`
  float guides=chevron*smoothstep(5.21,5.34,edge)*(1.-smoothstep(7.,7.16,edge));
  paint+=pass*zone*guides*(.78-.39*smoothstep(.53,.72,chips.b))*(1.-smoothstep(.3,1.9,fwidth(skip)));
  paint=clamp(paint,0.,1.);
- pavement=mix(pavement,mix(vec3(.77,.8,.79),vec3(.98,.43,.044),line),paint);
- float canopy=smoothstep(.3,.64,tar.a*.62+tar.b*.38+.12*(chips.g-.5));
- pavement*=1.-pass*(.31+.31*margin)*canopy;
+ pavement=mix(pavement,mix(vec3(.77,.8,.79),vec3(1.,.576,.054),line),paint);
  // Skylight under the cantilevered grandstand and pools of light
  // from the floodlights make the pit straight legible at night.
  float pit=1.-smoothstep(304.,339.,m.y);
@@ -135,7 +125,7 @@ export function trackSurface(rubber){
   shader.fragmentShader='uniform sampler2D tyreRunsMap; uniform float circuitLights;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',pavement)
    .replace('#include <roughnessmap_fragment>',`
-    float roughnessFactor=clamp(roughness+.16*(chips.b-.5)-.097*sealer+.06*margin-.081*paint-.125*polish,.45,.93);
+    float roughnessFactor=clamp(roughness+.07*(chips.b-.5)-.06*sealer+.04*margin-.07*paint-.085*polish,.45,.93);
    `);
  };
  return surface;

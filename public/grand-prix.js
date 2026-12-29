@@ -129,11 +129,12 @@ export async function buildGP(scene){
  const verge=new T.MeshLambertMaterial({map:kit.grass,vertexColors:true,side:T.DoubleSide});
  verge.onBeforeCompile=shader=>{
   groundLight(shader);
+  shader.uniforms.cloudCover=weatherUniforms.cloudCover;
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;
   shader.uniforms.waterFilm=weatherUniforms.waterFilm;
   shader.vertexShader='varying vec3 lawn;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\nlawn=position;');
-  shader.fragmentShader='varying vec3 lawn;uniform float waterFilm,snowAmount;\n'+shader.fragmentShader
+  shader.fragmentShader='varying vec3 lawn;uniform float waterFilm,snowAmount,cloudCover;\n'+shader.fragmentShader
    .replace('#include <map_fragment>','')
    .replace('#include <color_fragment>',`
     #include <color_fragment>
@@ -144,6 +145,8 @@ export async function buildGP(scene){
     float detail=clamp(.32+1.88*blades.g+1.65*broad,.51,1.51);
     vec3 lawnTint=mix(vec3(.67,.91,.72),vec3(1.24,1.12,.7),smoothstep(.09,.31,blades.r));
     diffuseColor.rgb*=mix(vec3(.68+.31*detail),detail*lawnTint,lawnSide)*(1.-.26*waterFilm);
+    float straw=dot(diffuseColor.rgb,vec3(.24,.65,.11));
+    diffuseColor.rgb=mix(diffuseColor.rgb,straw*vec3(.94,.739,.54),.8*cloudCover*lawnSide);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.67,.72)*(.65+1.23*blades.g),
      snowAmount*smoothstep(.025,.17,broad+blades.g*.71)*(.37+.6*lawnSide));
    `);

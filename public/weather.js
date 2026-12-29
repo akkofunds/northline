@@ -11,7 +11,7 @@ export const weatherUniforms={
 };
 
 const fair={cloud:.0,wind:.17,rain:0,snow:0,fog:0};
-const grey={cloud:.78,wind:.49,rain:0,snow:0,fog:.00045};
+const grey={cloud:1,wind:.49,rain:0,snow:0,fog:.00147};
 const rain={cloud:1,wind:.68,rain:.71,snow:0,fog:.00205};
 const mist={cloud:.84,wind:.06,rain:0,snow:0,fog:.0067};
 const snow={cloud:.97,wind:.41,rain:0,snow:1,fog:.00315};
@@ -22,7 +22,7 @@ const clamp=n=>Math.min(1,Math.max(0,n));
 const smooth=x=>x*x*(3-2*x);
 const fields=Object.keys(fair);
 
-const film=s=>clamp(s.rain*1.28+s.snow*.44+s.fog*31);
+const film=s=>clamp(s.rain*1.28+s.snow*.44+Math.max(0,s.fog-.0015)*31);
 const soak=(water,target,dt)=>water+(target-water)*(1-Math.exp(-dt*(target>water?.76:.043)));
 
 // Sample the shared surface history once, including the drying tail. A
@@ -234,15 +234,15 @@ export function weather(scene,light,traffic){
   u.snowAmount.value=s.snow;u.waterFilm.value=s.wet;u.roadExposure.value=open;
   // Wet weather trades direct sunlight for cool diffuse sky light.
   // Always use the clock's unmodified baselines to avoid feedback.
-  light.intensity*=1-s.cloud*(.82+.115*s.rain);
-  hemi.intensity=hemi.userData.base*(1+s.cloud*(.43-.27*s.rain));
-  overcast.setRGB(.008+.61*day,.015+.67*day,.03+.72*day);
+  light.intensity*=1-s.cloud*(.973-.025*s.rain);
+  hemi.intensity=hemi.userData.base*(1+s.cloud*(.86-.5*s.rain));
+  overcast.setRGB(.008+.53*day,.015+.585*day,.03+.674*day);
   hemi.color.copy(sky.hemiSky).lerp(overcast,s.cloud*.8);
-  scene.environmentIntensity=sky.environment*(1-.43*s.cloud);
+  scene.environmentIntensity=sky.environment*(1-.52*s.cloud);
   const fog=s.fog*(.18+.82*open);
   u.mistDensity.value=fog;
-  const thickness=1-.55*s.rain+.1*s.snow;
-  haze.setRGB(.014+.58*day,.022+.65*day,.039+.71*day).multiplyScalar(thickness);
+  const thickness=1-.38*s.rain+.51*s.snow;
+  haze.setRGB(.01+.234*day,.016+.268*day,.025+.327*day).multiplyScalar(thickness);
   scene.fog.color.copy(sky.fog).lerp(haze,s.cloud);
   u.weatherHorizon.value.copy(scene.fog.color);
   scene.fog.density=Math.hypot(scene.userData.fogDensity*(scene.userData.fogScale||1),fog);

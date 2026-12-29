@@ -233,7 +233,7 @@ const ASPHALT_FRAGMENT=`{
  // Base: dark aggregate with patches; tyres polish the wheel tracks.
  float lanePos=fract((x+${(LANE_WIDTH*1.5).toFixed(3)})/${LANE_WIDTH.toFixed(3)})*${LANE_WIDTH.toFixed(3)};
  float tracks=mode<2.5&&abs(x)<${(LANE_WIDTH*1.5).toFixed(3)}?(1.-smoothstep(.105,.56,abs(abs(lanePos-${(LANE_WIDTH/2).toFixed(3)})-.9+.19*(n2.a-.5)))):0.;
- float shade=.49+.32*n1.r+.32*(n2.g-.5)+.2*(n3.b-.5)-.137*tracks;
+ float shade=.551+.134*n1.r+.154*(n2.g-.5)+.094*(n3.b-.5)-.076*tracks;
  // Long grain in the traffic lanes, filled cracks, granite aggregate
  // and an occluded gutter against the barrier.
  vec4 wear=texture2D(noiseMap,vec2(x*.093,s*.0019));
@@ -252,10 +252,10 @@ const ASPHALT_FRAGMENT=`{
  // Cool patches where the direct sun is cut by banks of valley cloud.
  float valley=texture2D(noiseMap,vec2(x*.009+s*.00148,s*.00291)).a;
  float shelter=smoothstep(.42,.76,valley+.07*(wear.b-.5));
- shade*=1.-.27*shelter;
+ shade*=1.-.096*shelter;
  float fringe=smoothstep(3.,8.,abs(x)+.67*n1.g);
  float leaves=smoothstep(.51,.65,n2.g*.63+wear.b*.21+n1.b*.16);
- shade*=1.-.48*fringe*leaves;
+ shade*=1.-.18*fringe*leaves;
  float chip=smoothstep(.18,.69,n1.r*.21+n3.b*.79);
  shade*=.86+.25*chip;
  // Dust builds outside the travel lanes. Occasional dark transverse
@@ -268,7 +268,7 @@ const ASPHALT_FRAGMENT=`{
  // Damp aggregate is dielectric. Preserve a broad highlight through
  // the tyre tracks without turning complete lanes into mirrors.
  float damp=wetness*smoothstep(.32,.8,n2.g*.64+n1.a*.36);
- float grit=(n3.r-.5)*.45+(n1.b-.5)*.27;
+ float grit=(n3.r-.5)*.18+(n1.b-.5)*.1;
  diffuseColor.rgb*=1.+grit-.13*damp;
  roughnessFactor=clamp(roughnessFactor-.094*tracks-.107*damp+.17*(n3.b-.5)+.06*(wear.g-.5),.46,.9);
  vec3 paint=vec3(0.);float paintMask=0.;
@@ -287,11 +287,11 @@ const ASPHALT_FRAGMENT=`{
   float edgeL=lineMask(x,-5.55,.15,fwx),edgeR=lineMask(x,5.55,.15,fwx);
   if(aux>.05){edgeR=lineMask(x,5.55,.3,fwx)*dashMask(s,6.,.5,fws);edgeR=max(edgeR,lineMask(x,5.55+aux*${((EDGE.right-RAMP_EDGE.left+1.85-5.55)/AUX).toFixed(4)},.15,fwx));}
   float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
-  // Clean white shoulder lines, broken lane dividers and cat’s eyes.
+  // Amber shoulder paint frames the white broken lane dividers.
   float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s-1.413,9.,.019,fws);
   totalEmissiveRadiance+=vec3(.9,.49,.14)*stud;
   paintMask=max(edgeL,max(edgeR,lanes));
-  paint=vec3(.91,.92,.89)*paintMask*worn;
+  paint=mix(vec3(.9,.914,.92),vec3(1.,.598,.039),max(edgeL,edgeR))*paintMask*worn;
  }else{
   // The parking area (shading x: the lot's edge at ${(RAMP_EDGE.right+LOT_SHIFT).toFixed(1)}): the ramp's lane with
   // its edge lines, then rows of 2.7 m bays with a line along the back of
@@ -312,12 +312,12 @@ const ASPHALT_FRAGMENT=`{
  if(mode<1.5){
   // Pools of cool shade cast by the cloud deck drift across the pass.
   float bank=texture2D(noiseMap,vWorld.xz*.00026+vec2(.00037,.00011)*time).g;
-  diffuseColor.rgb*=mix(vec3(.63,.71,.84),vec3(1.09,1.06,1.),smoothstep(.24,.55,bank));
+  diffuseColor.rgb*=mix(vec3(.84,.88,.95),vec3(1.03,1.02,1.),smoothstep(.24,.55,bank));
  }
  roughnessFactor=mix(roughnessFactor,.55,paintMask*(1.-wetness));
 }`;
 export function asphaltMaterial(){
- const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.105,.105,.11),roughness:.76,metalness:0});
+ const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.087,.098,.122),roughness:.76,metalness:0});
  return streetLit(m,{key:'asphalt',extraPars:ASPHALT,extraFragment:ASPHALT_FRAGMENT});
 }
 // Concrete parapets, walls and tunnel linings, lit by the same lamps.

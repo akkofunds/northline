@@ -1,3 +1,4 @@
+import {winterTwigs} from './winter-twigs.js';
 import * as T from 'three';
 import {growth,branching} from './woodland-layout.js';
 import {weatherUniforms} from './weather.js';
@@ -59,6 +60,7 @@ function treeMaterial(map,variant){
   s.uniforms.treeLine=line;
   s.uniforms.canopyProbe=canopyProbe;
   s.uniforms.snowAmount=weatherUniforms.snowAmount;
+  s.uniforms.cloudCover=weatherUniforms.cloudCover;
   const conifer=variant==='ridge'||variant==='fir'||variant==='trunk';
   s.vertexShader='varying float canopyHeight,treeFade; varying vec3 barkPos;uniform float treeLine;uniform bool canopyProbe;\n'+s.vertexShader
    .replace('#include <project_vertex>',`
@@ -76,7 +78,7 @@ function treeMaterial(map,variant){
    #include <beginnormal_vertex>
    objectNormal=normalize(vec3(position.x,.065+.12*position.y,position.z)+objectNormal*.021);
   `);
-  s.fragmentShader='varying float canopyHeight,treeFade; varying vec3 barkPos;uniform float snowAmount;\n'+s.fragmentShader
+  s.fragmentShader='varying float canopyHeight,treeFade; varying vec3 barkPos;uniform float snowAmount,cloudCover;\n'+s.fragmentShader
    .replace('#include <map_fragment>',`
     ${conifer?`
      float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
@@ -94,12 +96,24 @@ function treeMaterial(map,variant){
      // Skylight in the canopy and muted undersides soften hard leaf-card
      // shadows. Preserve the separate conifer and deciduous tints.
      float luma=dot(diffuseColor.rgb,vec3(.23,.66,.11));
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(luma),.11);
-     diffuseColor.rgb*=mix(vec3(.66,.79,.96),vec3(1.29,1.21,.93),smoothstep(.14,.85,canopyHeight));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(luma),.19+.48*cloudCover);
+     diffuseColor.rgb*=mix(vec3(.86,.88,.95),vec3(.463,.465,.44),cloudCover);
+     diffuseColor.rgb*=mix(vec3(.66,.79,.96),vec3(1.15,1.15,1.02),smoothstep(.14,.85,canopyHeight));
      float frost=smoothstep(.04,.29,diffuseColor.g)*smoothstep(.08,.8,canopyHeight);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.78,.86),frost*snowAmount*.74);
     `:''}
    `);
+  // A distant conifer stands on the mountain, which has height-
+  // dependent haze. Exponential scene fog alone makes crowns turn
+  // white against their own slope at the far end of the valley.
+  if(variant==='ridge')s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',`
+   #ifdef USE_FOG
+    float range=length(vViewPosition);
+    float column=range/(1.+range*.00039);
+    float vapour=column*fogDensity*(.78+.46*smoothstep(180.,1200.,range));
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*vec3(.82,.87,.95),1.-exp(-vapour));
+   #endif
+  `);
   if(green)s.fragmentShader=s.fragmentShader
    .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal*=faceDirection;')
    .replace('#include <opaque_fragment>',`
@@ -144,7 +158,17 @@ export function oaks(root,kit){
  mirror.layers.set(2);mirror.receiveShadow=false;
  mirror.setColorAt(0,new T.Color());
  grove.layers.enable(2);
- return {groups,grove,mirror};
+ // The hardwood models carry complete, tapered branches beneath
+ // their leaves. Let bare trees keep that silhouette at all distances.
+ const shoots=new T.MeshBasicMaterial({color:0x211f1e,side:T.DoubleSide});
+ shoots.onBeforeCompile=s=>motion(s);
+ const bare=['Oak','Ash'].map((name,i)=>{
+  const wood=part(root,name+' winter branches',kit[name+'Wood'],bark,64);
+  wood.layers.enable(2);
+  const fine=part(root,name+' terminal shoots',winterTwigs(kit[name+'Wood'],145+i),shoots,64);
+  return [{mesh:wood,leaf:false},{mesh:fine,leaf:false}];
+ });
+ return {groups,grove,mirror,bare};
 }
 
 export function firs(root,kit){

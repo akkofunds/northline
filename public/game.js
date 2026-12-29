@@ -340,8 +340,8 @@ function applyWeather(mode,save=true){
  }
 }
 for(const id of ['weather','pause-weather'])$(id).onchange=()=>applyWeather($(id).value);
-let savedWeather;
-try{savedWeather=localStorage.getItem('northline-weather');}catch{}
+let savedWeather='overcast';
+try{savedWeather=localStorage.getItem('northline-weather')||savedWeather;}catch{}
 applyWeather(savedWeather,false);
 let activeSky=null;
 function syncRoomSky(selection){

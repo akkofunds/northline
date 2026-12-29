@@ -31,7 +31,10 @@ export function pavementDetail(shader,coordinates){
   float localFilm=0.;
   {
    vec2 metres=(${coordinates});
-   vec2 uvRoad=metres*.265;
+   // Rotate the scan off-axis and break up repetition using a much
+   // larger sample. Derivative filtering keeps distant aggregate quiet.
+   vec2 warp=texture2D(aggregateMap,metres*.024).rg-.32;
+   vec2 uvRoad=mat2(.907,.421,-.421,.907)*metres*.31+warp*.054;
    vec3 sampleRoad=texture2D(aggregateMap,uvRoad).rgb;
    float gravel=dot(sampleRoad,vec3(.29,.57,.14))-.319;
    // Preserve the painted lines. Fade small highlights as the footprint
@@ -47,10 +50,15 @@ export function pavementDetail(shader,coordinates){
    vec3 binder=texture2D(aggregateMap,uvRoad.yx*.086).rgb;
    float seal=cracks.r*smoothstep(.295,.35,binder.g);
    float marble=cracks.b*shoulder;
-   float tar=clamp(gravel*4.85,-.48,.55);
-   float lightness=1.+tar+clamp((binder.g-.32)*1.63,-.13,.11);
-   lightness*=1.-.52*seal-.67*marble-.165*lanes;
+   float tar=clamp(gravel*1.92,-.21,.23);
+   float lightness=1.+tar+clamp((binder.g-.32)*.74,-.079,.067);
+   lightness*=1.-.27*seal-.42*marble-.075*lanes;
    diffuseColor.rgb*=mix(1.,lightness,cover);
+   #ifndef USE_SHADOWMAP
+    // Direct-to-screen ACES pushes cool values toward blue. Neutralize
+    // the asphalt only, keeping the pigment of the road markings.
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.18,1.02,.82),cover);
+   #endif
    diffuseColor.rgb*=mix(vec3(1.),vec3(.78,.754,.70),cover*shoulder*(.44+.53*cracks.g));
    // Fine gravel gathers along the edge of the mat. Break up the
    // aggregate with two independently scaled passes of the roller.
@@ -60,7 +68,7 @@ export function pavementDetail(shader,coordinates){
    diffuseColor.rgb*=mix(1.,roll*.94,cover);
    diffuseColor.rgb=mix(diffuseColor.rgb,stones*vec3(.41,.37,.29),edgeDust*.38);
    float ripple=(texture2D(asphaltNormal,uvRoad*.35).r-.5);
-   roughnessFactor=clamp(roughnessFactor+cover*(-.084-.32*seal-.094*lanes+.19*ripple)+gravel*1.24,.32,.94);
+   roughnessFactor=clamp(roughnessFactor+cover*(-.048-.17*seal-.065*lanes+.087*ripple)+gravel*.68,.47,.92);
    // Water collects in depressions first and lingers after rain.
    float exposed=${coordinates==='m'?'1.-bore':'1.-step(1.5,vRoad.w)*(1.-step(2.5,vRoad.w))'};
    float film=waterFilm*exposed;
@@ -72,10 +80,6 @@ export function pavementDetail(shader,coordinates){
    float slush=snowAmount*shoulder*exposed*smoothstep(.27,.43,binder.g+.082*cracks.r);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.69,.78),slush*.86);
    vec2 bump=texture2D(asphaltNormal,uvRoad).rg*2.-1.;
-   ${coordinates==='m'?`
-   // Highlights track the ridges in the grooved pass surface.
-   bump.x+=sin(channel*6.2831853)*rib*.13;
-   `:''}
    bump*=1.-.77*filmDepth;
    // Expanding rings in shallow puddles. Terminate beyond a few metres
    // to avoid aliasing in the distance and in mirrors.
@@ -92,7 +96,7 @@ export function pavementDetail(shader,coordinates){
    vec3 tangent=side*du.x+ahead*dv.x;
    vec3 bitangent=side*du.y+ahead*dv.y;
    float scale=inversesqrt(max(1e-13,max(dot(tangent,tangent),dot(bitangent,bitangent))));
-   normal=normalize(normal+(tangent*bump.x+bitangent*bump.y)*(.56*nearRoad*scale));
+   normal=normalize(normal+(tangent*bump.x+bitangent*bump.y)*(.28*nearRoad*scale));
   }
  `).replace('#include <opaque_fragment>',`
   if(localFilm>.02){

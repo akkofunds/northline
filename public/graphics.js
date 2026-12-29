@@ -183,11 +183,20 @@ void main(){
    vec3 rgb=textureLod(stormDome,direction,0.).rgb;
    vec3 photo=(exp2(rgb*7.)-1.)*.125;
    float energy=dot(photo,vec3(.21,.72,.07));
-   vec3 silver=mix(vec3(energy),photo,.42)*vec3(.86,.97,1.12);
-   silver*=mix(.05,1.6,sunLit)*(.97-.4*rainAmount);
-   silver*=.78+.49*light;
-   anvil=mix(anvil,silver,.83);
-   skyline=smoothstep(.0,.24,h);
+   // A shallow stratiform deck has a soft underside and broad,
+   // brighter breaks facing the sun. Compress the source panorama's
+   // hot spots before grading so the road keeps its exposure.
+   vec3 silver=mix(vec3(energy),photo,.29)*vec3(.757,.891,1.105);
+   silver*=1.12/(1.+energy*.78);
+   silver*=mix(.045,.84,sunLit)*(.97-.41*rainAmount);
+   silver*=.81+.34*light;
+   anvil=mix(anvil,silver,.86);
+   vec2 swell=d.xz*vec2(.13,.22)/(max(h,0.)+.21)+drift*.24;
+   float veil=texture2D(clouds,swell+.04*low.gb).r;
+   float scatter=pow(max(cs,0.),3.)*.46;
+   anvil+=weatherHorizon*(.05+scatter)*(.48+veil);
+   anvil*=.85+.29*veil;
+   skyline=smoothstep(-.004,.118,h);
   }
   vec3 cover=mix(weatherHorizon,anvil,skyline);
   // Avoid a bright pinhole from the clear sky disc in solid cloud.

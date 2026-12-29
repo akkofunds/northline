@@ -135,10 +135,10 @@ export async function mountainSurface(volcano=false){
       vec2 wisps=vec2(p.x*.00077+p.z*.00045,p.y*.0018)+vec2(weatherTime*.004,0.);
       float bank=texture2D(relief,wisps+variation*.087).b;
       float layer=smoothstep(.17,.86,bank+.25*(cloud.b-.5));
-      float column=range/(1.+range*.00129);
+      float column=range/(1.+range*.00039);
       float reach=column*mistDensity*(.42+.53*foot+.48*layer);
-      float veil2=1.-exp(-reach);
-      vec3 colour=fogColor*mix(vec3(.77,.86,.95),vec3(1.08),layer);
+      float veil2=1.-exp(-reach*(.79+.83*smoothstep(180.,1200.,range)));
+      vec3 colour=fogColor*mix(vec3(.83,.88,.95),vec3(1.044),layer);
       gl_FragColor.rgb=mix(gl_FragColor.rgb,colour,veil2);
      }
     #endif
