@@ -1,3 +1,4 @@
+import {groundLight} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import * as T from './assets/three.module.js';
@@ -22,7 +23,7 @@ export async function loadPavement(assetURL=url=>url){
 }
 
 export function pavementDetail(shader,coordinates){
- sunPatches(shader);
+ sunPatches(shader);groundLight(shader);
  Object.assign(shader.uniforms,weatherUniforms,wetMirror,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
  shader.fragmentShader='uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
  .replace('#include <normal_fragment_maps>',`

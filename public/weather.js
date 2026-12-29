@@ -22,19 +22,42 @@ const clamp=n=>Math.min(1,Math.max(0,n));
 const smooth=x=>x*x*(3-2*x);
 const fields=Object.keys(fair);
 
+const film=s=>clamp(s.rain*1.28+s.snow*.44+s.fog*31);
+const soak=(water,target,dt)=>water+(target-water)*(1-Math.exp(-dt*(target>water?.76:.043)));
+
+// Sample the shared surface history once, including the drying tail. A
+// driver joining after a shower sees the same puddles as an early starter.
+const quarterSeconds=(front.length-1)*60*4;
+function wetCycle(){
+ const table=new Float32Array(quarterSeconds+1);
+ let wet=0;
+ const sample={};
+ for(let i=1;i<=quarterSeconds;i++){
+  const phase=i/240,k=Math.floor(phase)%(front.length-1);
+  const t=smooth(phase%1);
+  for(const key of fields)sample[key]=front[k][key]+t*(front[k+1][key]-front[k][key]);
+  table[i]=wet=soak(wet,film(sample),.25);
+ }
+ return table;
+}
+const roadHistory=wetCycle();
 export function forecast(){
  const state={...fair,mode:'changing',wet:0,clock:0};
- function update(dt,instant=false){
-  state.clock+=dt;
+ function update(dt,instant=false,elapsed=null){
+  const shared=elapsed!==null;
+  state.clock=shared?elapsed:state.clock+dt;
   const changing=state.mode==='changing';
   // An eight minute front, easing in and out of each stage. Switching
   // presets changes the target even while paused.
   const phase=state.clock/60%(front.length-1),i=Math.floor(phase);
   const a=changing?front[i]:choices[state.mode],b=changing?front[i+1]:a;
-  const t=smooth(phase-i),k=instant?1:1-Math.exp(-dt*1.63);
+  const t=smooth(phase-i),k=shared||instant?1:1-Math.exp(-dt*1.63);
   for(const key of fields)state[key]+=(a[key]+(b[key]-a[key])*t-state[key])*k;
-  const target=clamp(state.rain*1.28+state.snow*.44+state.fog*31);
-  state.wet+=(target-state.wet)*(instant?1:1-Math.exp(-dt*(target>state.wet?.76:.043)));
+  const target=film(state);
+  if(shared&&changing){
+   const frame=phase*240,index=Math.floor(frame);
+   state.wet=roadHistory[index]+(frame-index)*(roadHistory[index+1]-roadHistory[index]);
+  }else state.wet=shared||instant?target:soak(state.wet,target,dt);
   return state;
  }
  function set(mode,instant=false){
@@ -204,9 +227,9 @@ export function weather(scene,light,traffic){
  const control=forecast(),spray=tyreSpray(scene),draw=precipitation(scene),u=weatherUniforms;
  const hemi=scene.children.find(o=>o.isHemisphereLight);
  const overcast=new T.Color(),haze=new T.Color();
- function update(dt,sky,lean,forward,speed,gp,station,carPosition){
-  const s=control.update(dt),open=exposure(gp,station),day=sky.levels.day;
-  u.weatherTime.value+=dt;
+ function update(dt,sky,lean,forward,speed,gp,station,carPosition,elapsed=null){
+  const s=control.update(dt,false,elapsed),open=exposure(gp,station),day=sky.levels.day;
+  u.weatherTime.value=elapsed??(u.weatherTime.value+dt);
   u.wind.value=s.wind;u.cloudCover.value=s.cloud;u.rainAmount.value=s.rain;
   u.snowAmount.value=s.snow;u.waterFilm.value=s.wet;u.roadExposure.value=open;
   // Wet weather trades direct sunlight for cool diffuse sky light.

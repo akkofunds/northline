@@ -25,7 +25,7 @@ http.createServer(async(req,res)=>{try{
  let result;
  if((relayAll||data.private===true||String(data.token||'').includes('.'))&&['/api/join','/api/state','/api/leave'].includes(url.pathname)){
    result=await relay(url.pathname.slice(5),data);
-  }else if(url.pathname==='/api/join')result=rooms.join(data.room,data.name,data.mode);
+  }else if(url.pathname==='/api/join')result=rooms.join(data.room,data.name,data.mode,data.sky);
  else if(url.pathname==='/api/state')result=rooms.state(data.token,data.local||{});
  else if(url.pathname==='/api/leave'){rooms.leave(data.token);result={ok:true};}
  else return json(res,404,{error:'Not found'});

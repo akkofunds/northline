@@ -94,8 +94,8 @@ function treeMaterial(map,variant){
      // Skylight in the canopy and muted undersides soften hard leaf-card
      // shadows. Preserve the separate conifer and deciduous tints.
      float luma=dot(diffuseColor.rgb,vec3(.23,.66,.11));
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(luma),.23);
-     diffuseColor.rgb*=mix(vec3(.74,.78,.87),vec3(1.11,1.09,1.03),smoothstep(.14,.85,canopyHeight));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(luma),.11);
+     diffuseColor.rgb*=mix(vec3(.66,.79,.96),vec3(1.29,1.21,.93),smoothstep(.14,.85,canopyHeight));
      float frost=smoothstep(.04,.29,diffuseColor.g)*smoothstep(.08,.8,canopyHeight);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.78,.86),frost*snowAmount*.74);
     `:''}
@@ -105,7 +105,12 @@ function treeMaterial(map,variant){
    .replace('#include <opaque_fragment>',`
     #if NUM_DIR_LIGHTS > 0
      float through=max(0.,-dot(normal,directionalLights[0].direction));
-     outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.066+.117*through);
+     // Transmitted light peaks when looking from shade towards the sun.
+     vec3 sunDir=directionalLights[0].direction;
+     float rim=pow(max(0.,-dot(normalize(vViewPosition),sunDir)),4.);
+     float tip=smoothstep(.21,.91,canopyHeight);
+     vec3 transmission=vec3(1.17,1.08,.67)*(.064+.15*through+.19*rim*tip);
+     outgoingLight+=diffuseColor.rgb*directionalLights[0].color*transmission;
     #endif
     #include <opaque_fragment>
    `);

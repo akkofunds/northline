@@ -1,3 +1,4 @@
+import {groundLight} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import * as T from 'three';
 import {roadKit} from './road-kit.js';
@@ -127,6 +128,7 @@ export async function buildGP(scene){
  const asphalt=trackSurface(rubber),lining=tunnelLining();
  const verge=new T.MeshLambertMaterial({map:kit.grass,vertexColors:true,side:T.DoubleSide});
  verge.onBeforeCompile=shader=>{
+  groundLight(shader);
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;
   shader.uniforms.waterFilm=weatherUniforms.waterFilm;
   shader.vertexShader='varying vec3 lawn;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -140,7 +142,7 @@ export async function buildGP(scene){
     float broad=texture2D(map,field.yx*.023).g;
     float lawnSide=smoothstep(.008,.076,vColor.g-vColor.r);
     float detail=clamp(.32+1.88*blades.g+1.65*broad,.51,1.51);
-    vec3 lawnTint=mix(vec3(.61,.78,.69),vec3(1.06,.9,.66),smoothstep(.09,.31,blades.r));
+    vec3 lawnTint=mix(vec3(.67,.91,.72),vec3(1.24,1.12,.7),smoothstep(.09,.31,blades.r));
     diffuseColor.rgb*=mix(vec3(.68+.31*detail),detail*lawnTint,lawnSide)*(1.-.26*waterFilm);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.67,.72)*(.65+1.23*blades.g),
      snowAmount*smoothstep(.025,.17,broad+blades.g*.71)*(.37+.6*lawnSide));

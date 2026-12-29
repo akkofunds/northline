@@ -1,3 +1,4 @@
+import {groundLight} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import {mountainGrid} from './render-budget.js';
@@ -51,7 +52,7 @@ export async function surface(){
  }
  const material=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.92});
  material.onBeforeCompile=shader=>{
-  sunPatches(shader);
+  sunPatches(shader);groundLight(shader);
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;
   shader.uniforms.mistDensity=weatherUniforms.mistDensity;
   shader.uniforms.alpineStone={value:rock};
@@ -88,7 +89,7 @@ export async function surface(){
     vec3 grass=texture2D(herbs,vLand.xz*.32+vLand.yy*.13).rgb;
     vec3 field=texture2D(alpineGrass,vLand.xz*.0067+cracks.bg*.03).rgb;
     float meadowMix=clamp((field.g-.081)*4.7+.53*turf.r,.0,1.);
-    vec3 pasture=mix(vec3(.039,.073,.017),vec3(.218,.252,.081),meadowMix);
+    vec3 pasture=mix(vec3(.045,.091,.021),vec3(.272,.323,.088),meadowMix);
     pasture*=clamp(.23+2.74*turf.g+1.91*grass.g,.28,1.68);
     pasture*=mix(vec3(.72,1.02,.85),vec3(1.32,1.14,.93),smoothstep(.04,.29,grass.r));
     pasture*=.6+.89*fault;

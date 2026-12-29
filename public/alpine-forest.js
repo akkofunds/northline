@@ -1,3 +1,4 @@
+import {startWoodland} from './forest-light.js';
 import * as T from 'three';
 import {treeSites} from './woodland-layout.js';
 import {firs} from './trees.js';
@@ -48,7 +49,7 @@ export async function woodlands(root,hills,kit){
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const {g,mat,update:near}=firs(root,kit);
  const cells=new Map(),key=(x,z)=>Math.floor(x/260)*2048+Math.floor(z/260);
- const reserve=treeSites();
+ const reserve=treeSites(startWoodland());
  function tree(x,y,z,h){
   if(!reserve(x,z,h))return;
   const k=key(x,z);

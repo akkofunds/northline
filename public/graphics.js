@@ -23,7 +23,7 @@ const KEYS=[
  {el:2.5,zenith:'#244a90',upper:'#5f8cca',horizon:'#f4ae80',glow:'#ffa060',ground:'#3a3638',fog:'#a8908a',fogDensity:.0003,hemiSky:'#7e95c8',hemiGround:'#5a4636',hemi:.9,exposure:.98,env:.88,cloud:'#6a5670',cloudLit:'#ffbc8c',sun:'#ff9a4c',sunLight:1.1,sunDisc:26,sunGlow:1,silhouette:'#4c4450',haze:.6},
  {el:8,zenith:'#2a5aa8',upper:'#74a2da',horizon:'#eccaa6',glow:'#c08a60',ground:'#4c4a4a',fog:'#c2b6aa',fogDensity:.00026,hemiSky:'#9ab4dc',hemiGround:'#665444',hemi:.98,exposure:.94,env:.95,cloud:'#8a8aa0',cloudLit:'#fff0dc',sun:'#ffc47e',sunLight:2,sunDisc:40,sunGlow:.75,silhouette:'#6c7080',haze:.8},
  {el:18,zenith:'#2c64b8',upper:'#79aae0',horizon:'#cddcea',glow:'#000000',ground:'#565858',fog:'#b8c8d8',fogDensity:.00023,hemiSky:'#b0c8ea',hemiGround:'#6a6050',hemi:1.02,exposure:.9,env:1,cloud:'#9ea8ba',cloudLit:'#ffffff',sun:'#ffe6c8',sunLight:2.6,sunDisc:55,sunGlow:.5,silhouette:'#8494a8',haze:1},
- {el:45,zenith:'#2462c0',upper:'#6aa6e6',horizon:'#bed6ee',glow:'#000000',ground:'#5a5c5c',fog:'#b4c8dc',fogDensity:.00021,hemiSky:'#b8d0f0',hemiGround:'#6e6452',hemi:1.05,exposure:.88,env:1.02,cloud:'#a6b0c2',cloudLit:'#ffffff',sun:'#fff4e8',sunLight:3,sunDisc:60,sunGlow:.4,silhouette:'#8a9cb2',haze:1},
+ {el:45,zenith:'#2462c0',upper:'#6aa6e6',horizon:'#bed6ee',glow:'#000000',ground:'#5a5c5c',fog:'#b4c8dc',fogDensity:.00021,hemiSky:'#b8d0f0',hemiGround:'#6e6452',hemi:1.05,exposure:.88,env:1.02,cloud:'#a6b0c2',cloudLit:'#ffffff',sun:'#ffefd9',sunLight:3,sunDisc:60,sunGlow:.4,silhouette:'#8a9cb2',haze:1},
  {el:90,zenith:'#2462c0',upper:'#6aa6e6',horizon:'#bed6ee',glow:'#000000',ground:'#5a5c5c',fog:'#b4c8dc',fogDensity:.00021,hemiSky:'#b8d0f0',hemiGround:'#6e6452',hemi:1.05,exposure:.88,env:1.02,cloud:'#a6b0c2',cloudLit:'#ffffff',sun:'#fff4e8',sunLight:3,sunDisc:60,sunGlow:.4,silhouette:'#8a9cb2',haze:1}
 ];
 const COLOR_KEYS=Object.keys(KEYS[0]).filter(k=>typeof KEYS[0][k]==='string');
@@ -312,7 +312,7 @@ export function lighting(scene,renderer,light){
   // One directional light: the sun while it is up; then the moon, or the
   // glow of the city sky from overhead when the moon is down.
   const illumination=s.moon.illumination??.5;
-  if(s.sun.elevation>-1.5){light.color.copy(k.sun);light.intensity=k.sunLight*(1+.67*L.day);state.lightDir.set(...sunV);}
+  if(s.sun.elevation>-1.5){light.color.copy(k.sun);light.intensity=k.sunLight*(1+.98*L.day);state.lightDir.set(...sunV);}
   else{
    const night=1-L.day,moonLight=moonUp*(.18+.34*illumination);
    if(moonUp>.05&&s.moon.elevation>4){light.color.set('#9fb4ff');light.intensity=Math.max(moonLight,.16)*night;state.lightDir.set(...moonV);}
@@ -322,7 +322,7 @@ export function lighting(scene,renderer,light){
   if(state.lightDir.y<.08){state.lightDir.y=.08;state.lightDir.normalize();}
   light.userData.dir=state.lightDir.clone();light.userData.base=light.intensity;
   state.fog.copy(k.fog);state.hemiSky.copy(k.hemiSky);
-  if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi*(1-.19*L.day);}
+  if(hemi){hemi.color.copy(k.hemiSky);hemi.groundColor.copy(k.hemiGround);hemi.intensity=hemi.userData.base=k.hemi*(1-.054*L.day);}
   if(scene.fog){scene.fog.color.copy(k.fog);scene.userData.fogDensity=k.fogDensity;scene.fog.density=k.fogDensity*(scene.userData.fogScale||1);}
   renderer.toneMappingExposure=k.exposure;state.env=k.env;environment();if(physical)reflections();
   scene.userData.atmosphere={mode,sunDir:uniforms.sunDir.value.clone(),moonDir:uniforms.moonDir.value.clone(),horizon:k.horizon.clone(),glow:k.glow.clone(),windows:L.lamps,levels:L};
@@ -336,7 +336,7 @@ export function lighting(scene,renderer,light){
   setCity(enabled){uniforms.towers.value=enabled?1:0;baked=null;lastSky=-1e9;},
   setMode(next){mode=TIME_MODES.includes(next)?next:'live';lastSky=-1e9;baked=null;refresh(Date.now());},
   // The sky follows the clock about once a second.
-  update(time,camera,now=Date.now()){uniforms.time.value=time;sky.position.copy(camera.position);if(now-lastSky>1000){lastSky=now;refresh(now);}},
+  update(time,camera,now=Date.now()){uniforms.time.value=time;sky.position.copy(camera.position);if(now<lastSky||now-lastSky>1000){lastSky=now;refresh(now);}},
   get mode(){return mode;}
  };
 }

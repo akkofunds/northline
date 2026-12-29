@@ -170,11 +170,11 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 | **Ultra** | Ambient occlusion, 4096 directional shadows, six nearby lights, longer sight lines and reflections of nearby scenery in the paint. |
 | **MAX** | Eight nearby lights, double the reflection resolution of Ultra, a satin finish on damp asphalt and the longest view distance. |
 
-[Kaze GP](docs/kaze-trees.jpg) and [Alpenpass](docs/spruce.jpg) use seeded tree placement. Each trunk reserves space based on its height. Location varies the lean, taper and branch spread of shared Blender meshes. The same trees stay in place across quality changes and multiplayer sessions. MAX keeps detailed broadleaves out to 112 m and detailed firs out to 62 m. Low and Balanced switch to baked crowns closer to the car. Kaze GP uses a scaled elevation survey of Mount Fuji for the main summit. The circuit and its surroundings are fictional.
+[Kaze GP](docs/kaze-trees.jpg) and [Alpenpass](docs/spruce.jpg) use seeded tree placement. Each trunk reserves space based on its height. Location varies the lean, taper and branch spread of shared Blender meshes. The same trees stay in place across quality changes and multiplayer sessions. The ground beneath the crowns receives soft shade from the planted trees. Low and Balanced use the same tree locations to project shadows without a real-time shadow map. MAX keeps detailed broadleaves out to 112 m and detailed firs out to 62 m. Low and Balanced switch to baked crowns closer to the car. Kaze GP uses a scaled elevation survey of Mount Fuji for the main summit. The circuit and its surroundings are fictional.
 
 ### Weather and cockpit lighting
 
-Choose **Mode → Weather** before driving, or change **Weather** while paused. Changing follows an eight-minute cycle from clear skies through cloud, rain, a storm and mist. Select Clear, Overcast, Mist, [Rain](docs/rain.jpg), Storm or [Snow](docs/snow.jpg) for fixed conditions. The choice stays in local storage. The clock and weather are independent, and each driver keeps their own view and identical grip. The tarmac dries more slowly than the rain clears. Tunnels and avalanche galleries shelter the car.
+Choose **Mode → Weather** before driving, or change **Weather** while paused. Changing follows an eight-minute cycle from clear skies through cloud, rain, a storm and mist. Select Clear, Overcast, Mist, [Rain](docs/rain.jpg), Storm or [Snow](docs/snow.jpg) for fixed conditions. Solo preferences stay in local storage. The first driver into an empty room sets the sky and weather for that session. Everyone shares the room clock, cloud shadows, forest wind, moving scenery and wet road conditions. This includes people who join mid-race or stay after the first driver leaves. Leaving a room restores the driver's own settings. Graphics quality stays local and weather has no effect on grip. The tarmac dries more slowly than the rain clears. Tunnels and avalanche galleries shelter the car.
 
 The [M4](docs/m4-dashboard.jpg), [SVJ](docs/svj-dashboard.jpg) and [P1](docs/mclaren-dashboard.jpg) have individual instrument clusters with live speed, gear, revs and nitro. On High through MAX, water on the windshield refracts the view outside. The [cockpit](docs/cockpit-light.jpg) shades trim according to its position under the roof and near the windows. High through MAX use a half-float colour buffer and AgX tone mapping. The browser output is SDR.
 
@@ -243,7 +243,7 @@ High through MAX load a local CC0 panorama according to the sun angle. The three
 
 ### Racing scenes
 
-Kaze GP uses a procedural route shared by the renderer, physics, minimap, start grid and race clock. Its trackside vegetation reuses the optimized oak, maple and bush GLBs credited below. The distant woodland uses the lighter grove mesh from the oak file.
+Kaze GP uses a procedural route shared by the renderer, physics, minimap, start grid and race clock. Trackside vegetation combines the forest kit with the maple and bush assets. The distant woodland uses the canopy atlas baked from the same Blender trees.
 
 This is an independent browser prototype: an original city and road network in the spirit of night-time highway traffic-weaving, not a recreation of any existing game's map. It does not use Assetto Corsa technology, model deformation, accounts or anti-cheat.
 

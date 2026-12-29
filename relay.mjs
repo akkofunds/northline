@@ -1,3 +1,4 @@
+import {roomSky} from './public/room-sky.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {gridStart,ROOM_MODES} from './public/course.js';
 import {cleanMotion} from './public/remote-pose.js';
@@ -74,7 +75,9 @@ export function createRelay(store,clock=Date.now){
     if(slot===undefined)return error(409,'Room full. Try another room.');
     const id=randomUUID(),secret=randomUUID(),joined=clock(),name=String(data.name||'Driver').slice(0,18);
     const seed=38127+parseInt(hash(room).slice(0,6),16);
-    const r={slot,id,secret:hash(secret),name,joined,mode,seed};
+    // Every seat keeps the epoch so a new leader can inherit it.
+    const sky=records.find(r=>r.sky)?.sky||roomSky(data.sky,joined);
+    const r={slot,id,secret:hash(secret),name,joined,mode,seed,sky};
     await save(room,r,120);
     const check=await store.get(key(room,slot));
     if(check?.id!==id){
@@ -82,7 +85,7 @@ export function createRelay(store,clock=Date.now){
      return error(409,'Room changed. Please reconnect.');
     }
     return {token:[room,slot,secret].join('.'),room:code||room,name:code?'Private / '+code:roomName(room),
-     id,slot,seed,relay:true,capacity:seats,...gridStart(mode,slot)};
+     id,slot,seed,sky,now:clock(),relay:true,capacity:seats,...gridStart(mode,slot)};
    });
   }
   const [room,idx,secret]=String(data.token||'').split('.');
@@ -93,6 +96,7 @@ export function createRelay(store,clock=Date.now){
   const p=data.local;
   if(op!=='state'||!p||!['x','distance','speed','heading','steer','score'].every(k=>Number.isFinite(p[k])))return bad();
   const now=clock();
+  me.sky=records.find(r=>r.sky)?.sky||roomSky(null,me.joined);
   me.player=clean(p,me);me.seen=now;
   const active=records.filter(r=>r.player);
   const leader=active.find(r=>now-r.seen<2800)||me;
@@ -119,6 +123,6 @@ export function createRelay(store,clock=Date.now){
    }
   }else fleet=leader.views?.[me.slot]||null;
   await save(room,me,12);
-  return {players,seed:me.seed,count:records.length,owner,heat,fleet,stamp:leader.seen,age:(now-leader.seen)/1000};
+  return {players,now,sky:me.sky,seed:me.seed,count:records.length,owner,heat,fleet,stamp:leader.seen,age:(now-leader.seen)/1000};
  };
 }

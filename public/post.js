@@ -160,14 +160,14 @@ export class Post {
    // Protect specular highlights while preserving coloured material
    // midtones in the HDR buffer before the AgX display transform.
    float chroma=max(src.r,max(src.g,src.b))-min(src.r,min(src.g,src.b));
-   float vibrance=.13*(1.-smoothstep(.18,.85,chroma/(.024+y)));
+   float vibrance=.29*(1.-smoothstep(.18,.85,chroma/(.024+y)));
    src=max(vec3(0.),mix(vec3(dot(src,weights)),src,1.+vibrance));
    vec3 film=AgXToneMapping(src);
    float mid=dot(film,weights);
    float lift=1.-smoothstep(.05,.44,mid);
-   vec3 balance=mix(vec3(1.063,1.024,.956),vec3(.941,.99,1.038),lift);
-   vec3 graded=mix(vec3(mid),film,1.+.22*(1.-smoothstep(.23,.76,mid)));
-   graded=pow(clamp(graded*balance,0.,1.),vec3(1.064));
+   vec3 balance=mix(vec3(1.047,1.025,.987),vec3(.92,.993,1.09),lift);
+   vec3 graded=mix(vec3(mid),film,1.+.32*(1.-smoothstep(.26,.8,mid)));
+   graded=pow(clamp(graded*balance,0.,1.),vec3(1.02));
    // A gentle toe below mid-grey, neutral whites in the shoulder.
    graded+=.275*graded*(1.-graded)*(2.*graded-1.);
    gl_FragColor.rgb=mix(graded,film,smoothstep(.72,.995,mid));

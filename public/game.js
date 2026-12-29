@@ -1,3 +1,4 @@
+import {updateWoodLight} from './forest-light.js';
 import {weather} from './weather.js';
 import {sunThroughClouds} from './sunlight.js';
 import {loadPavement} from './asphalt.js';
@@ -302,7 +303,7 @@ let driveWorld=null,fleet=[];
 const race=new Race({notice:(t,s)=>notice(t,s),hud:$('race-hud'),onFinish:(place,total)=>{const prize=[6000,3500,2000,1000][place-1]||500;score+=prize*Math.max(1,total-1)/3;}});
 const convoy=new Convoy(status=>{if($('room-status').textContent===status)return;$('room-status').textContent=status;$('online-status').textContent=status;if(convoy.code)$('room-code').value=convoy.code;
  $('invite').hidden=$('leave').hidden=!convoy.code;
- $('invite').textContent='Copy invite · '+convoy.code;},welcome=>{start(welcome.seed,Number(welcome.slot)||0);});
+ $('invite').textContent='Copy invite · '+convoy.code;},welcome=>{start(welcome.seed,Number(welcome.slot)||0);},()=>({time:savedTime||'day',weather:savedWeather}));
 function useWorld(seed){if(mode!=='hesi')return;const next=selectWorld(driveWorld,seed);if(next===driveWorld)return;driveWorld=next;fleet=next.fleet;}
 function notice(text,seconds=2){$('notice').textContent=text;noticeTime=seconds;}
 
@@ -333,12 +334,27 @@ const climate=weather(scene,moon,traffic);
 function applyWeather(mode,save=true){
  const selected=climate.set(mode,!started);
  $('weather').value=$('pause-weather').value=selected;
- if(save)try{localStorage.setItem('northline-weather',selected);}catch{}
+ if(save){
+  savedWeather=selected;
+  try{localStorage.setItem('northline-weather',selected);}catch{}
+ }
 }
 for(const id of ['weather','pause-weather'])$(id).onchange=()=>applyWeather($(id).value);
 let savedWeather;
 try{savedWeather=localStorage.getItem('northline-weather');}catch{}
 applyWeather(savedWeather,false);
+let activeSky=null;
+function syncRoomSky(selection){
+ if(selection===activeSky)return;
+ activeSky=selection;
+ applyTime(selection?.time??savedTime??'day',false);
+ applyWeather(selection?.weather??savedWeather,false);
+ for(const id of ['time-of-day','pause-time','weather','pause-weather']){
+  const control=$(id);
+  control.disabled=!!selection;
+  control.title=selection?'The first driver sets conditions for the room':'';
+ }
+}
 // Daylight: street and car park lamps, window glow, headlights and the
 // light pools under traffic follow the sun.
 const skyAmbient=new THREE.Color();
@@ -419,7 +435,7 @@ async function start(sharedSeed,slot=convoy.code?convoy.slot:0){
   finally{launching=false;}
  }
 }
-function pause(){if(!started||launching)return;paused=!paused;editing=false;$('pause-panel').hidden=!paused;$('pause-stats').innerHTML=`<span><b>${Math.round(score).toLocaleString()}</b>PTS</span><span><b>${(travelled/MILE).toFixed(2)}</b>MI</span><span><b>${area().toUpperCase()}</b>AREA</span>${convoy.code?'<em>The room stays live while paused</em>':''}`;Object.keys(keys).forEach(k=>keys[k]=false);}
+function pause(){if(!started||launching)return;paused=!paused;editing=false;$('pause-panel').hidden=!paused;$('pause-stats').innerHTML=`<span><b>${Math.round(score).toLocaleString()}</b>PTS</span><span><b>${(travelled/MILE).toFixed(2)}</b>MI</span><span><b>${area().toUpperCase()}</b>AREA</span>${convoy.code?'<em>Room time and weather stay in sync while paused</em>':''}`;Object.keys(keys).forEach(k=>keys[k]=false);}
 function resume(){paused=false;editing=false;$('pause-panel').hidden=true;document.body.classList.add('playing');}
 const VIEWS=[2,0,1];function cycleCamera(){cam=VIEWS[(VIEWS.indexOf(cam)+1)%VIEWS.length];$('view').value=String(cam);}
 // Back on the road: the lane with the most room around the car, standing still.
@@ -1025,14 +1041,19 @@ function update(dt,time){
  ride.wheels?.update(live?car.u*dt:0,car.steer,live?(car.u+car.spinSpeed)*dt:0);
  updateCamera(dt,time);
  world?.cull(camera,Math.min(quality.worldRange,quality.lean?1250:2700));
- if(started)sky.update(time,camera);
+ const clock=convoy.roomClock,shared=started&&clock.sky;
+ const local=performance.now(),elapsed=shared?clock.elapsed(local):null;
+ const worldTime=elapsed??time;
  if(started){
-  sunThroughClouds(moon,carPos,sky.state,time);
-  climate.update(dt,sky.state,quality.lean,carFwd,car.u,!!courseScene,courseScene?curveS:car.s-GRAND.start,carPos);
+  syncRoomSky(clock.sky);
+  sky.update(worldTime,camera,shared?clock.now(local):Date.now());
+  sunThroughClouds(moon,carPos,sky.state,worldTime);
+  updateWoodLight(carPos,sky.state.lightDir,quality.lean);
+  climate.update(dt,sky.state,quality.lean,carFwd,car.u,!!courseScene,courseScene?curveS:car.s-GRAND.start,carPos,elapsed);
  }
  const lamps=started?daylight():1;
  footprint(car.spec,lamps,braking,started&&car.reverse,plume.active?plume.intensity:0);
- if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,time,car.s);courseScene?.update(time,lamps,lap?.elapsed,camera,curveS);nightUniforms.time.value=time;
+ if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,worldTime,car.s);courseScene?.update(worldTime,lamps,lap?.elapsed,camera,curveS);nightUniforms.time.value=worldTime;
  for(const l of headlights)l.intensity=started&&quality.headlights?55*lamps:0;
  moon.target.position.copy(carPos);moon.position.copy(carPos).addScaledVector(moon.userData.dir||tmp.set(0,1,0),150);
  audio.cockpit=cam===0;if(frameCount%6===0)audio.room=courseScene?acoustics(ridgeTunnel(curveS)?'tunnel':'open',false):acoustics(section(car.s),isCovered(roadIndex(car.s),localS(car.s)));audioFrame.active=started&&!paused;audioFrame.dt=dt;audio.update(car,audioFrame);

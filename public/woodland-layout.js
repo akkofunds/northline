@@ -1,7 +1,7 @@
 // Repeatable distance rejection. Let saplings fill gaps between large
 // crowns but never place two trunks in the same spot. Discard this index
 // after planting, it is independent of the graphics preset and camera.
-export function treeSites(){
+export function treeSites(onPlant){
  const cells=new Map(),key=(x,z)=>x*65536+z;
  return (x,z,height)=>{
   const i=Math.floor(x/7),j=Math.floor(z/7);
@@ -14,6 +14,7 @@ export function treeSites(){
   const k=key(i,j);
   if(!cells.has(k))cells.set(k,[]);
   cells.get(k).push({x,z,radius});
+  onPlant?.(x,z,height);
   return true;
  };
 }

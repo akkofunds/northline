@@ -1,3 +1,4 @@
+import {groundLight,startWoodland} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import {treeSites,growth,branching} from './woodland-layout.js';
 import {woodedRidges} from './kaze-foothills.js';
@@ -89,6 +90,7 @@ export function meadow(wild=false){
  // The blades share the turf normal. Facing away from the camera
  // shouldn't turn that normal down and black out a whole patch.
  mat.onBeforeCompile=shader=>{
+  groundLight(shader);
   shader.uniforms.wind=weatherUniforms.wind;
   shader.uniforms.weatherTime=weatherUniforms.weatherTime;
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;
@@ -138,7 +140,7 @@ function mapleMask(){
  return map;
 }
 
-export async function forest(root,kit,landscape,reserve=treeSites()){
+export async function forest(root,kit,landscape,reserve=treeSites(startWoodland())){
  // Partition by world position once. A tight bend can show two different
  // parts of the circuit at once, so distance along the centreline isn't enough.
  const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
