@@ -2,11 +2,11 @@
 // detail (draw ranges, lighting, ambient occlusion and post) changes with the preset.
 const preset=options=>Object.freeze({...options,physical:options.shadows>0,lean:options.shadows===0});
 export const QUALITY=Object.freeze({
- low:preset({label:'Low',shadows:0,post:false,msaa:0,bloom:0,ao:false,traffic:110,trafficRange:560,worldRange:1500,cityRange:2400,outerCity:false,lampLights:0,headlights:false,wet:0,glow:1,towerGlass:750,towerFrames:200,reflections:0}),
- balanced:preset({label:'Balanced',shadows:0,post:false,msaa:0,bloom:0,ao:false,traffic:140,trafficRange:820,worldRange:2600,cityRange:4200,outerCity:true,lampLights:0,headlights:true,wet:0,glow:1,towerGlass:1400,towerFrames:450,reflections:0}),
- high:preset({label:'High',shadows:2048,post:true,msaa:4,bloom:.7,ao:false,traffic:160,trafficRange:1000,worldRange:3600,cityRange:6000,outerCity:true,lampLights:4,headlights:true,wet:.22,glow:1,towerGlass:2200,towerFrames:800,reflections:128}),
- ultra:preset({label:'Ultra',shadows:4096,post:true,msaa:4,bloom:.75,ao:true,traffic:180,trafficRange:1100,worldRange:5000,cityRange:9000,outerCity:true,lampLights:6,headlights:true,wet:.38,glow:1,towerGlass:3600,towerFrames:1200,reflections:256}),
- max:preset({label:'MAX',shadows:4096,post:true,msaa:4,bloom:.8,ao:true,traffic:190,trafficRange:1100,worldRange:8000,cityRange:12000,outerCity:true,lampLights:8,headlights:true,wet:.55,glow:1,towerGlass:5000,towerFrames:1800,reflections:512})
+ low:preset({label:'Low',mirrorWidth:768,shadows:0,post:false,msaa:0,bloom:0,ao:false,traffic:110,trafficRange:560,worldRange:1500,cityRange:2400,outerCity:false,lampLights:0,headlights:false,wet:0,glow:1,towerGlass:750,towerFrames:200,reflections:0}),
+ balanced:preset({label:'Balanced',mirrorWidth:896,shadows:0,post:false,msaa:0,bloom:0,ao:false,traffic:140,trafficRange:820,worldRange:2600,cityRange:4200,outerCity:true,lampLights:0,headlights:true,wet:0,glow:1,towerGlass:1400,towerFrames:450,reflections:0}),
+ high:preset({label:'High',mirrorWidth:1152,shadows:2048,post:true,msaa:4,bloom:.7,ao:false,traffic:160,trafficRange:1000,worldRange:3600,cityRange:6000,outerCity:true,lampLights:4,headlights:true,wet:.22,glow:1,towerGlass:2200,towerFrames:800,reflections:128}),
+ ultra:preset({label:'Ultra',mirrorWidth:1408,shadows:4096,post:true,msaa:4,bloom:.75,ao:true,traffic:180,trafficRange:1100,worldRange:5000,cityRange:9000,outerCity:true,lampLights:6,headlights:true,wet:.38,glow:1,towerGlass:3600,towerFrames:1200,reflections:256}),
+ max:preset({label:'MAX',mirrorWidth:1664,shadows:4096,post:true,msaa:4,bloom:.8,ao:true,traffic:190,trafficRange:1100,worldRange:8000,cityRange:12000,outerCity:true,lampLights:8,headlights:true,wet:.55,glow:1,towerGlass:5000,towerFrames:1800,reflections:512})
 });
 export const QUALITY_NAMES=Object.freeze(Object.keys(QUALITY));
 // Spend preset differences on lighting, geometry range and effects. Always

@@ -38,34 +38,68 @@ export function mirrorFaces(ride){
    for(const p of [a,b,c])pane.push(p.x,p.y,p.z+.0008);
   }
  });
- const positions=[],uv=[];
+ const positions=[],uv=[],bounds=[new T.Box3(),new T.Box3(),new T.Box3()];
  for(const [i,pane] of panes.entries()){
   if(!pane.length)continue;
-  const bounds=new T.Box3().setFromArray(pane),size=bounds.getSize(v);
-  bounds.getCenter(centre);
+  const box=bounds[i].setFromArray(pane),size=box.getSize(v);
+  box.getCenter(centre);
   const side=i-1;
   // One reversed rear panorama. Each wing looks outward, with some
   // overlap so a car moves from the centre to the door without vanishing.
-  const scale=side?.32:.445,aspect=side?1.88:3.76;
+  const scale=side?.305:.367,aspect=side?1.88:3.76;
   for(let j=0;j<pane.length;j+=3){
    const x=(pane[j]-centre.x)/size.x,y=(pane[j+1]-centre.y)/size.y;
    positions.push(pane[j],pane[j+1],pane[j+2]);
-   uv.push(.5-side*.31-scale*x,.552+scale*4/aspect*y);
+   uv.push(.5-side*.299-scale*x,.557+scale*4/aspect*y);
   }
  }
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.userData.panes=bounds;
  return g;
+}
+
+// Project only the eight corners of each pane's local bounds, once per
+// displayed frame. The rear feed can refresh independently of head motion.
+function screenRect(box,clip,v,out){
+ out.set(2,2,-1,-1);
+ if(box.isEmpty())return;
+ const a=box.min,b=box.max;
+ for(let i=0;i<8;i++){
+  v.set(i&1?a.x:b.x,i&2?a.y:b.y,i&4?a.z:b.z,1).applyMatrix4(clip);
+  if(v.w<=.001)continue;
+  const x=.5+.5*v.x/v.w,y=.5+.5*v.y/v.w;
+  out.x=Math.min(out.x,x);out.y=Math.min(out.y,y);
+  out.z=Math.max(out.z,x);out.w=Math.max(out.w,y);
+ }
 }
 
 export class CockpitMirrors{
  constructor(hdr=true){
   this.camera=new T.PerspectiveCamera(37,4,.17,14000);
   this.frustum=new T.Frustum();
-  this.matrix=new T.Matrix4();
+  this.matrix=new T.Matrix4();this.corner=new T.Vector4();
   this.target=new T.WebGLRenderTarget(768,192,{type:hdr?T.HalfFloatType:T.UnsignedByteType});
-  this.material=new T.MeshBasicMaterial({map:this.target.texture,side:T.DoubleSide,fog:false,color:0xe0f0f6});
+  this.material=new T.MeshBasicMaterial({map:this.target.texture,side:T.DoubleSide,fog:false,color:0xf2f9ff});
+  // Recover small details after the rear panorama is reduced to the
+  // size of the glass. Limit the correction at high-contrast headlights.
+  this.material.onBeforeCompile=s=>{
+   s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+    vec2 px=max(1./vec2(textureSize(map,0)),fwidth(vMapUv));
+    // Resolve the footprint of the display pixel. Supersampled mirrors
+    // otherwise shimmer on narrow railings, distant trees and grilles.
+    vec2 dx=dFdx(vMapUv)*.25,dy=dFdy(vMapUv)*.25;
+    vec3 image=.25*(texture2D(map,vMapUv+dx+dy).rgb+texture2D(map,vMapUv-dx+dy).rgb+
+      texture2D(map,vMapUv+dx-dy).rgb+texture2D(map,vMapUv-dx-dy).rgb);
+    vec3 smoothImage=.25*(texture2D(map,vMapUv+vec2(px.x,0.)).rgb+
+      texture2D(map,vMapUv-vec2(px.x,0.)).rgb+texture2D(map,vMapUv+vec2(0.,px.y)).rgb+
+      texture2D(map,vMapUv-vec2(0.,px.y)).rgb);
+    vec3 detail=clamp((image-smoothImage)*.52,-.16*image,.16*image);
+    float luma=dot(image,vec3(.21,.72,.07));
+    diffuseColor.rgb*=(image+detail)*(1.+.29*(1.-smoothstep(.03,.57,luma)));
+   `);
+  };
   this.elapsed=0;
  }
  fit(ride){
@@ -73,17 +107,33 @@ export class CockpitMirrors{
   panel.name='Rear and door mirrors';panel.visible=false;
   ride.parts.add(panel);ride.mirrors=panel;
  }
- prepare(ride,active,lean,dt){
+ project(camera,uniforms){
+  const pane=this.panel;
+  if(!pane?.visible){
+   uniforms.glass0.value.set(2,2,-1,-1);
+   uniforms.glass1.value.set(2,2,-1,-1);
+   uniforms.glass2.value.set(2,2,-1,-1);
+   return;
+  }
+  pane.updateWorldMatrix(true,false);
+  camera.updateWorldMatrix(true,false);
+  const clip=this.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(pane.matrixWorld);
+  const boxes=pane.geometry.userData.panes;
+  screenRect(boxes[0],clip,this.corner,uniforms.glass0.value);
+  screenRect(boxes[1],clip,this.corner,uniforms.glass1.value);
+  screenRect(boxes[2],clip,this.corner,uniforms.glass2.value);
+ }
+ prepare(ride,active,lean,dt,width=lean?768:1152){
   const panel=active?ride.mirrors:null;
   const changed=this.panel!==panel;
   if(changed&&this.panel)this.panel.visible=false;
   this.panel=panel;this.due=false;
   if(!panel)return null;
-  const cam=this.camera,width=lean?512:1024;
+  const cam=this.camera,interval=1/(lean?30:60);
   this.elapsed+=dt;
-  this.due=changed||!panel.visible||this.target.width!==width||this.elapsed>=1/(lean?20:40)-.001;
+  this.due=changed||!panel.visible||this.target.width!==width||this.elapsed>=interval-.0001;
   if(!this.due)return null;
-  this.elapsed=changed?0:Math.max(0,Math.min(.01,this.elapsed-1/(lean?20:40)));
+  this.elapsed=changed?0:Math.max(0,Math.min(interval*.98,this.elapsed-interval));
   this.target.setSize(width,width/4);
   const body=ride.parts;
   body.updateWorldMatrix(true,false);

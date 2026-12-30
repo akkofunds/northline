@@ -337,7 +337,9 @@ export class TrafficRenderer {
    if(!visible&&!(rear&&d<180*180&&rear.intersectsSphere(this.sphere)))continue;
    st.plate=this.plates.slotFor(t);
    if(this.low||d<165*165)this.shadows.add(kind,B,st.yaw,P);
-   const level=visible?(d<near*near?0:d<mid*mid?1:d<far*far?2:3):(d<36*36?1:2);
+   // Preserve the grille, paint and lamps of following cars at close
+   // range. The extra full-detail set is visible only in the rear feed.
+   const level=visible?(d<near*near?0:d<mid*mid?1:d<far*far?2:3):(!this.low&&d<25*25?0:d<42*42?1:2);
    // Even on Low, keep other players' textured paint and plates close up.
    const full=visible&&this.low&&t.player&&d<45*45;
    lists[kind][full?6:level].push(st);

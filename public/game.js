@@ -1048,7 +1048,7 @@ function update(dt,time){
  if(started&&!launching&&(convoy.code||remotePoses.size))updatePeers(dt,time*1000);
  if(started)placeCar(drawnPose(live));
  else {player.matrix.identity();player.matrixWorldNeedsUpdate=true;carPos.set(0,0,0);carLighting.carOrigin.value.set(0,0,0);}
- const rear=mirrors.prepare(ride,started&&!editing&&cam===0,quality.lean,dt);
+ const rear=mirrors.prepare(ride,started&&!editing&&cam===0,quality.lean,dt,quality.mirrorWidth);
  traffic.update(drawables(),dt,camera,scene.fog.density,rear);
  if(car!==afterfire.car||!live||paused||lap?.lock)afterfire.reset(car);
  plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive,quality.lean,car.v);
@@ -1155,6 +1155,7 @@ function frameLoop(now){
  if(!started&&studio&&modelReady&&!loading)studio.reflect(camera,dt,quality.physical);
  if(started&&(!paused||roadReflections.dirty))roadReflections.render(renderer,scene,carPos,ride);
  mirrors.render(renderer,scene,ride);
+ if(cam===0&&(post.blur.enabled||post.ao))mirrors.project(camera,post.blur.uniforms);
  post.render(dt);
  if(frameCount%30===0){
   const d=renderer.domElement.dataset,info=renderer.info.render;let brakingCount=0;fleetKinds.clear();

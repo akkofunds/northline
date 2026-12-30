@@ -1,3 +1,4 @@
+import {QUALITY} from '../public/performance.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {register} from 'node:module';
@@ -84,4 +85,47 @@ test('rear frustum follows the car, skips chase and restores render state on err
  assert.equal(mirrors.prepare(ride,true,true,.01),null);
  assert.equal(mirrors.prepare(ride,false,true,.014),null);
  assert(!ride.mirrors.visible);
+});
+test('the blur exclusion follows each piece of glass through FOV and seat motion',()=>{
+ const projector=new T.Vector3(),camera=new T.PerspectiveCamera(76,16/9,.035,14000);
+ const masks=[0,1,2].map(()=>({value:new T.Vector4()}));
+ const uniforms={glass0:masks[0],glass1:masks[1],glass2:masks[2]};
+ for(const id of ['bmw','aventador','p1']){
+  const ride=makeRide(id),mirrors=new CockpitMirrors();
+  mirrors.fit(ride);mirrors.prepare(ride,true,false,.02);
+  ride.mirrors.visible=true;
+  const p=ride.mirrors.geometry.attributes.position;
+  for(const fov of [55,76,92]){
+   camera.fov=fov;camera.aspect=fov===55?4/3:16/9;
+   camera.position.set(-.37+.001*(fov-76),1.08,.12);
+   camera.rotation.set(-.11,.04,.01);camera.updateProjectionMatrix();
+   mirrors.project(camera,uniforms);
+   for(const {value:r} of masks)assert(r.z>r.x&&r.w>r.y);
+   for(let i=0;i<p.count;i++){
+    projector.fromBufferAttribute(p,i);
+    const r=masks[projector.x<-.4?0:projector.x>.4?2:1].value;
+    projector.applyMatrix4(ride.mirrors.matrixWorld).project(camera);
+    const x=.5+.5*projector.x,y=.5+.5*projector.y;
+    assert(x>=r.x-1e-6&&x<=r.z+1e-6&&y>=r.y-1e-6&&y<=r.w+1e-6);
+   }
+  }
+  mirrors.prepare(ride,false,false,.016);
+  mirrors.project(camera,uniforms);
+  assert(masks.every(({value:r})=>r.x>r.z));
+ }
+});
+
+test('each preset resizes the single rear camera and respects its refresh budget',()=>{
+ const mirrors=new CockpitMirrors(),ride=makeRide('bmw');
+ mirrors.fit(ride);
+ for(const q of Object.values(QUALITY)){
+  let frames=0;
+  for(let i=0;i<120;i++){
+   if(mirrors.prepare(ride,true,q.lean,1/120,q.mirrorWidth))frames++;
+   ride.mirrors.visible=true;
+  }
+  assert.equal(mirrors.target.width,q.mirrorWidth);
+  assert.equal(mirrors.target.height,q.mirrorWidth/4);
+  assert(Math.abs(frames-(q.lean?30:60))<=1);
+ }
 });

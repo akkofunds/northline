@@ -13,13 +13,28 @@ import {MotionExposure} from './performance.js';
 // A short, symmetric shutter sweep. Perspective motion grows toward
 // the road edges, with a sideways component when the car rotates.
 // The HUD is rendered separately in HTML. No previous-frame ghosting.
+// Reuse the same projected glass for motion blur and ambient occlusion.
+// Both shaders use screen UVs, independent of render resolution.
+const GLASS_MASK=`
+  float outsideGlass(vec4 pane){
+   vec2 distanceToEdge=max(pane.xy-vUv,vUv-pane.zw);
+   return max(distanceToEdge.x*aspect,distanceToEdge.y);
+  }
+
+  float mirrorGap(){
+   return min(outsideGlass(glass0),min(outsideGlass(glass1),outsideGlass(glass2)));
+  }
+`;
+
 const SPEED_BLUR={
  uniforms:{tDiffuse:{value:null},forward:{value:0},turn:{value:0},aspect:{value:16/9},view:{value:2},
+  glass0:{value:new THREE.Vector4()},glass1:{value:new THREE.Vector4()},glass2:{value:new THREE.Vector4()},
   boost:{value:0},clock:{value:0},heat:{value:0},jetL:{value:new THREE.Vector4()},jetR:{value:new THREE.Vector4()}},
  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
  fragmentShader:`uniform sampler2D tDiffuse;uniform float forward,turn,aspect,view,boost,clock,heat;
-  uniform vec4 jetL,jetR;
+  uniform vec4 jetL,jetR,glass0,glass1,glass2;
   varying vec2 vUv;
+  ${GLASS_MASK}
   float plume(vec2 uv,vec4 jet){
    vec2 axis=jet.zw-jet.xy;
    float t=clamp(dot(uv-jet.xy,axis)/max(dot(axis,axis),.00001),0.,1.);
@@ -50,7 +65,10 @@ const SPEED_BLUR={
     // point. Keep the dash and lower cabin still at speed.
     if(view<.5){
      float glass=smoothstep(.445,.55,vUv.y)*(1.-smoothstep(.83,.98,vUv.y));
-     edge*=glass*(1.-smoothstep(.37,.5,abs(d.x)))*1.87;
+     // The panorama in the mirrors has its own perspective. Never
+     // smear rear traffic with the forward shutter or boost streaks.
+     float gap=mirrorGap();
+     edge*=glass*(1.-smoothstep(.37,.5,abs(d.x)))*1.87*smoothstep(.002,.024,gap);
     }
    }
    float rush=boost*edge;
@@ -144,7 +162,20 @@ export class Post {
     'float v = max(texel.r,max(texel.g,texel.b))*smoothstep(1.01,1.18,texel.a); texel.a=1.;');
    high.needsUpdate=true;
    composer.addPass(bloom);this.bloom=bloom;}
-  if(q.ao){const ao=new SolidAO(this.scene,this.camera,w,h);ao.scaleFactor=q.reflections>=512?.83:.68;ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.79;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});composer.addPass(ao);this.ao=ao;}
+  if(q.ao){const ao=new SolidAO(this.scene,this.camera,w,h);ao.scaleFactor=q.reflections>=512?.83:.68;ao.output=GTAOPass.OUTPUT.Default;ao.blendIntensity=.79;ao.updateGtaoMaterial({radius:.7,distanceExponent:1.4,thickness:1.2,scale:1,samples:12,distanceFallOff:1,screenSpaceRadius:false});ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});
+   // The housing casts contact shadows. The scenery reflected inside
+   // it must not be darkened by the car roof or the dashboard.
+   const mix=ao.blendMaterial;
+   for(const name of ['view','aspect','glass0','glass1','glass2'])mix.uniforms[name]=this.blur.uniforms[name];
+   mix.fragmentShader=mix.fragmentShader.replace('void main() {',`
+    uniform vec4 glass0,glass1,glass2;
+    uniform float view,aspect;
+    ${GLASS_MASK}
+    void main() {
+     float shade=view<.5?smoothstep(.0,.009,mirrorGap()):1.;
+   `).replace('texel.rgb, intensity)','texel.rgb, intensity*shade)');
+   composer.addPass(ao);this.ao=ao;
+  }
   composer.addPass(this.blur);
   const output=new OutputPass();
   this.pixel=new THREE.Vector2(1/w,1/h);
