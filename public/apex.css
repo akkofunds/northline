@@ -234,3 +234,8 @@ body.playing #hud footer #sound{white-space:nowrap}
  #menu .drive-options{grid-template-columns:repeat(2,minmax(0,1fr))}
  #menu .drive-options label:last-child{grid-column:1/-1}
 }
+
+/* Keep the indicators and map usable while driving by the real instruments. */
+body.cockpit.instruments-only #hud #dash .speedo{background:none;pointer-events:none}
+body.cockpit.instruments-only #dash .speedo>:not(.turn){visibility:hidden}
+body.cockpit.instruments-only #dash .turn:not(.on){opacity:.08}

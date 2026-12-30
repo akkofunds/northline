@@ -25,7 +25,7 @@ Install Node.js, run `npm start`, and open http://127.0.0.1:4173. On Windows, **
 - In **Tuning** or **Pause**, choose **Drift momentum**. The default **Assisted** setting helps hold speed while you stay on the gas. **Natural** lets the tires scrub speed as you slide. Both settings save on this device. Braking, lifting and running onto grass still slow the car.
 - Hold **Shift** with the accelerator to use nitro. Listen for the opening hiss and rising intake note. You can see boost jets on other drivers’ cars too. The cyan N₂O gauge holds four seconds of boost. The flow pauses during shifts, braking and drift mode. Release Shift and keep moving to recharge after a two-second delay. A full refill takes 20 seconds of driving, with up to triple the rate in a controlled slide.
 - Z / X: left / right indicator. Press it again to cancel; it also cancels itself once you have changed lane, or when the wheel comes back after a turn. The arrows on the dashboard work too.
-- Press C to move smoothly between chase, cockpit and bonnet views.
+- Press C to move smoothly between chase, cockpit and bonnet views. **Tuning** and **Pause** both have a separate **Cockpit FOV** slider from 55° to 92° vertically. It starts at 76°. **Cockpit gauges** lets you add the game speedometer alongside the physical dash. This extra readout starts on for windows narrower than 900 px. Both choices save on this device.
 - Use T for a No Hesi roll race above 35 mph or the grid and rematch actions in Racing.
 - Drag to orbit and scroll to zoom. V glides back to the centered chase view from any camera.
 - Press M or click the minimap to open the full map. Close it with M, Esc or a click. The session continues while you look at the map.
@@ -176,11 +176,15 @@ Adjust **Motion blur** in Tuning or Pause on any preset. It defaults to 65% (off
 
 New players start in **Overcast**. To use the same look with an existing save, choose **Mode → Weather → Overcast** before driving or change **Weather** while paused. The [cockpit view](docs/overcast-cockpit.jpg) keeps the dashboard sharp as trees pass the side windows.
 
-The [Alpenpass highway](docs/overcast-pass.jpg) has amber shoulders and white lane dividers. On three open stretches, [power lines](docs/valley-lines.jpg) follow the downhill side of the road. Both Alpenpass and [Kaze GP](docs/overcast-kaze.jpg) mix evergreen stands with bare hardwoods. The fine twigs grow from branch tips on the same packed trees for every driver.
+The [Alpenpass highway](docs/overcast-pass.jpg) has amber shoulders and white lane dividers. On three open stretches, [power lines](docs/valley-lines.jpg) follow the downhill side of the road. Both Alpenpass and [Kaze GP](docs/overcast-kaze.jpg) mix evergreen stands with bare hardwoods. The fine twigs grow from branch tips on the same packed trees for every driver. Steeper slopes on both routes have [stone retaining walls and rockfall fences](docs/alpine-cut.jpg). Valley haze follows the height and distance of both rock and tree crowns. In chase view, the camera lifts to clear a tall vehicle close behind and settles as it passes.
 
 **Changing** follows an eight-minute cycle from clear skies through cloud, rain, a storm and mist. Select Clear, Overcast, Mist, [Rain](docs/rain.jpg), Storm or [Snow](docs/snow.jpg) for fixed conditions. Solo preferences stay in local storage. The first driver into an empty room sets the sky and weather for that session. Everyone shares the room clock, cloud shadows, forest wind, moving scenery and wet road conditions. This includes people who join mid-race or stay after the first driver leaves. Leaving a room restores the driver's own settings. Graphics quality stays local and weather has no effect on grip. The tarmac dries more slowly than the rain clears. Tunnels and avalanche galleries shelter the car.
 
 The [M4](docs/m4-dashboard.jpg), [SVJ](docs/svj-dashboard.jpg) and [P1](docs/mclaren-dashboard.jpg) have individual instrument clusters with live speed, gear, revs and nitro. On High through MAX, water on the windshield refracts the view outside. The [cockpit](docs/cockpit-light.jpg) shades trim according to its position under the roof and near the windows. High through MAX use a half-float colour buffer and AgX tone mapping. The browser output is SDR.
+
+The [gloved driver](docs/driver-wheel.jpg) follows each car’s steering column. At large steering angles the rim slides under the palms to keep the wrists within reach. The seat view uses separate Blender meshes with extra geometry on curved trim and baked shadows in recesses. The P1 keeps the garage's interior color. Only the local driver sees the hands and detailed interior.
+
+The gauges interpret real-world display designs using Northline telemetry. The [BMW M View](https://www.press.bmwgroup.com/belux/article/attachment/T0317559FR/461188#page=23) inspired the projected speed, gear and rev lights. The M4 and SVJ show the current route on their centre screens, as seen here [at Kaze GP](docs/driver-kaze.jpg). The [SVJ's digital cluster](https://preview.thenewsmarket.com/Previews/lamb/DocumentAssets/518301.pdf#page=5) inspired the central dial. The [P1 Race display](https://www.themanufacturer.com/articles/mclaren-p1-to-be-race-ready-for-the-geneva-motor-show/) inspired the green, red and blue shift lights. Nitro levels and shift thresholds come from the game.
 
 The grandstands use a Cycles render of 64 seated figures, with steel roof trusses above the crowd. High through MAX add rubber deposits that follow each bend. In No Hesi the hatchback, pickup and truck keep their original textured panels at passing distance on all presets.
 
@@ -235,9 +239,18 @@ blender --background --factory-startup --python scripts/stand-crowd.py -- ../fan
 node -e "require('sharp')('../fans.png').webp({quality:89,alphaQuality:95}).toFile('public/assets/supporters.webp')"
 ```
 
+Rebuild the first-person assets with Blender 5.3 and Node on PATH after packing the three vehicle models. The cabin bake reads the served cars, extracts the fixed trim and traces ambient occlusion in Blender. The separate driver bake produces the glove, sleeve, instrument surrounds and M4 dash grille.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/driver.py
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python scripts/cockpits.py
+node scripts/pack-assets.mjs driver.glb
+node scripts/pack-assets.mjs cockpits.glb
+```
+
 Keep original GLBs in **models/**, outside the site root. Run **npm run assets:pack** to rebuild the matching files in **public/assets/**. The glTF Transform CLI runs with **--simplify false**. The packer preserves float positions for wheel, exhaust and building alignment, quantizes compatible attributes, applies Meshopt compression and encodes WebP textures up to 2048 px without upscaling. It decodes and compares every model before replacing the served files. The browser decoder is distributed with its [MIT license](public/assets/MESHOPT-LICENSE.md).
 
-The 20 models total 32.6 MB after packing, down from 72.5 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
+The 22 models total 35.9 MB after packing, down from 80.0 MB in decimal units. All source textures already fit the cap. WebP reduces transfer size here. Decoded texture dimensions and texel count stay the same.
 
 The visible sky uses a separate [daylight and evening panorama](public/assets/alpine/CREDITS.md) on all presets. A separate overcast panorama stays available throughout the drive. The game aligns the photographed sun with the directional light and uses procedural clouds at night and between the two captured sun elevations.
 

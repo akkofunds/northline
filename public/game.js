@@ -33,7 +33,8 @@ import {grandScenery} from './grand-scenery.js';
 import {lighting,TIME_MODES} from './graphics.js';
 import {noise,nightUniforms,carLighting,streetLitVehicle,MODE,LAMP_POWER} from './night-materials.js';
 import {glassAirflow} from './windscreen.js';
-import {detailCabin,updateRim} from './cabin-trim.js';
+import {detailCabin,updateRim,raceFabric} from './cabin-trim.js';
+import {fitDriver,fitCabin} from './driver-rig.js';
 import {driverDisplay} from './driver-display.js';
 import {Post} from './post.js';
 import {CarAudio,acoustics} from './car-audio.js';
@@ -122,6 +123,8 @@ function selectMode(id){
  document.querySelector('#tab-convoy .panel-art').style.setProperty('--art','url(assets/ui/'+pool()+'.jpg)');
  refreshServers();
 }
+let driverKit,cabinKit;
+const raceSuit=raceFabric(streetLitVehicle(new THREE.MeshStandardMaterial({name:'Driver weave',vertexColors:true,roughness:.73,metalness:.025,side:THREE.DoubleSide,envMapIntensity:.48})));
 async function prepare(){
  if(loading)return loading;
  $('load-status').textContent='Loading '+modes[mode][0]+'…';
@@ -129,6 +132,11 @@ async function prepare(){
  $('load-status').scrollIntoView({block:'nearest'});
  $('start').textContent='Loading '+modes[mode][0]+'…';
  loading=(async()=>{
+  const optional=name=>new GLTFLoader().loadAsync('./assets/'+name+'.glb').then(file=>file.scene).catch(error=>{
+   console.warn('Optional '+name+' meshes unavailable',error);
+   return null;
+  });
+  const kit=optional('driver'),interiors=optional('cockpits');
   if(mode==='hesi'){
    screen.progress(14,'Alpenpass','Tracing 40 miles of mountain road');await screen.paint();
    world=buildWorld(scene,true);
@@ -154,7 +162,7 @@ async function prepare(){
    routeMap=new CourseMap($('route-map'),courseScene.course);
   }
   studio?.close();sky.setMode(timeMode);
-  await Promise.all([sky.reflections(quality.physical),sky.panorama(screen.assetURL)]);
+  [driverKit,cabinKit]=await Promise.all([kit,interiors,sky.reflections(quality.physical),sky.panorama(screen.assetURL)]);
   applyQuality();$('load-status').textContent=modes[mode][0]+' ready';return true;
  })();
  try{return await loading;}catch(err){
@@ -621,6 +629,26 @@ for(const id of ['blur','pause-blur'])$(id).oninput=()=>{
  setBlur(Number($(id).value));
  try{localStorage.setItem('northline-blur',$(id).value);}catch{}
 };
+const seatView=$('driver-fov');
+function seatControl(id,key,fallback,update){
+ const menu=$(id),pause=$('pause-'+id);
+ try{menu.value=localStorage.getItem(key)||fallback;}catch{menu.value=fallback;}
+ const apply=value=>{
+  menu.value=pause.value=value||fallback;
+  update(menu.value);
+ };
+ apply(menu.value);
+ for(const el of [menu,pause])el.oninput=()=>{
+  apply(el.value);
+  try{localStorage.setItem(key,menu.value);}catch{}
+ };
+}
+seatControl('driver-fov','northline-seat-fov',seatView.defaultValue,value=>{
+ $('driver-fov-label').textContent=$('pause-driver-fov-label').textContent=value+'°';
+});
+seatControl('driver-gauges','northline-seat-gauges',innerWidth<900?'both':'car',value=>{
+ document.body.classList.toggle('instruments-only',value==='car');
+});
 $('fov').oninput=()=>{$('fov-label').textContent=$('fov').value+'°';};$('motion').oninput=()=>{$('motion-label').textContent=$('motion').value+'%';};$('view').onchange=()=>cam=Number($('view').value);
 $('quick-join').onclick=()=>{if(modelReady&&trafficReady)convoy.joinServer('',$('driver-name').value);};
 $('refresh-servers').onclick=refreshServers;
@@ -849,10 +877,15 @@ function cabinLight(on){
 function viewMaterials(inCar){
  document.body.classList.toggle('cockpit',inCar);
  if(inCar&&ride.cabin&&!ride.display)ride.display=driverDisplay(ride,car.spec.redline);
+ if(inCar&&cabinKit&&ride.display&&!ride.setInterior)ride.setInterior=fitCabin(ride,cabinKit);
+ if(inCar&&driverKit&&ride.display&&!ride.driver)ride.driver=fitDriver(ride,driverKit,raceSuit);
  for(const r of garageRides){
   const active=inCar&&r===ride;
   r.cabin?.setView(active,false);
   if(r.display)r.display.visible=active;
+  const atWheel=active&&started&&!editing&&cam===0&&motionRig.position.z>r.eye[2]-.15;
+  r.setInterior?.(atWheel);
+  if(r.driver)r.driver.root.visible=atWheel;
  }
 }
 function updateCamera(dt,time){
@@ -882,16 +915,17 @@ function updateCamera(dt,time){
   chaseInit=false;
   // Cockpit and bonnet: fixed to the body; the head leans a little against
   // the g-forces and stays nearer level than the body does.
-  if(cam===0)eye.set(ride.eye[0]-car.ay*.0032*motion,ride.eye[1],ride.eye[2]+car.ax*.0025*motion);else eye.fromArray(ride.bonnet);
+  if(cam===0)eye.set(ride.eye[0]-car.ay*.0032*motion,ride.eye[1]+(ride.id==='bmw'?.013:0),ride.eye[2]-(ride.id==='aventador'?.064:.042)+car.ax*.0025*motion);else eye.fromArray(ride.bonnet);
   eye.applyMatrix4(body.matrixWorld);camera.position.copy(eye);body.getWorldQuaternion(q);camera.quaternion.copy(q);
-  camera.rotateX(-.035+car.pitch*.5);camera.rotateZ(-car.roll*.55);
+  camera.rotateX((cam===0?-.11:-.035)+car.pitch*.5);camera.rotateZ(-car.roll*.55);
   if(!courseScene&&speed>20){const buzz=Math.min(1,(speed-20)/60)*motion;camera.rotateX(Math.sin(time*43)*.0007*buzz);camera.rotateZ(Math.sin(time*37+1)*.0006*buzz);}
-  camera.near=cam===0?.035:.08;camera.fov=THREE.MathUtils.damp(camera.fov,cam===0?Math.max(62,baseFov):baseFov+4,6,dt);
+  camera.near=cam===0?.035:.08;camera.fov=THREE.MathUtils.damp(camera.fov,cam===0?Number(seatView.value)+car.nitroPower*motion*3:baseFov+4,6,dt);
  }else{
   // Chase: normally locked to the heading with only a few hundredths of a
   // second of give, so the car stays square on screen and the road swings
   // the moment the car turns; it keeps its place as the speed builds. Looking
   // round (drag) aims nearer the car the higher the camera goes.
+  const fresh=!chaseInit;
   if(!chaseInit){chaseDir.copy(carFwd);chaseInit=true;driftView=0;}
   // Keep the exit visible and let the tail step out in chase view.
   const travel=tmp.copy(carFwd);
@@ -909,7 +943,8 @@ function updateCamera(dt,time){
   if(!orbit.dragging&&!motionRig.center&&performance.now()-orbit.lastLook>2600){
    orbit.yaw=Math.atan2(Math.sin(orbit.yaw),Math.cos(orbit.yaw))*Math.exp(-dt*1.6);
   }
-  aim.copy(carPos).addScaledVector(carUp,CHASE.aimUp).addScaledVector(tmp,ahead);
+  const lift=motionRig.clearRoof(camera.position,carUp,drawList,traffic.states,dt,fresh);
+  aim.copy(carPos).addScaledVector(carUp,CHASE.aimUp).addScaledVector(tmp,ahead/(1+lift*.46));
   camera.up.copy(carUp).lerp(tmp.set(0,1,0),.6).normalize();camera.lookAt(aim);camera.near=.1;
   camera.fov=THREE.MathUtils.damp(camera.fov,baseFov+CHASE.fov+Math.min(CHASE.widen,speed*.055),5,dt);
   const shake=courseScene?0:Math.max(0,speed-45)/40*motion;if(shake>0){camera.rotateZ(Math.sin(time*37)*.0011*shake);camera.rotateX(Math.sin(time*29+1)*.0008*shake);}
@@ -924,7 +959,9 @@ function updateCamera(dt,time){
  post.exhaust(body,plume,car.nitroPower,local,blurStrength);
  const seated=motionRig.duration?local.z>ride.bonnet[2]+.09&&local.z<1.18&&local.y<1.53:cam===0;
  viewMaterials(seated);
- ride.cabin?.update(car.steer);cabinLight(seated);
+ const turn=ride.cabin?.update(car.steer);
+ if(ride.driver?.root.visible)ride.driver.update(turn);
+ cabinLight(seated);
  camera.updateProjectionMatrix();
 }
 

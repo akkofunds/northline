@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../public/assets/three.module.js';
+import {modelGeometry,readModel} from './model-fixture.mjs';
+import {fitCabin,fitDriver} from '../public/driver-rig.js';
+import {shiftLamps} from '../public/driver-display.js';
+
+const url=name=>new URL('../public/assets/'+name+'.glb',import.meta.url);
+function kit(name){
+ // The test decoder always emits a parent group. GLTFLoader collapses
+ // single-primitive objects to a mesh in the production scene.
+ const scene=modelGeometry(url(name)),result=new T.Group();
+ for(const node of scene.children){
+  const mesh=node.children[0];mesh.name=node.name;result.add(mesh);
+ }
+ return result;
+}
+const driver=kit('driver'),cabins=kit('cockpits');
+
+for(const id of ['bmw','aventador','p1']){
+ test(id+' gloves stay on the tilted rim and sleeves follow the wrists at full lock',()=>{
+  const wheel=id==='bmw'?new T.Group():modelGeometry(url(id)).getObjectByName('SteeringWheel');
+  if(id==='bmw')wheel.position.set(-.355,.828,-.298);
+  const parts=new T.Group(),display=new T.Group();
+  const rig=fitDriver({id,cabin:{wheel},parts,display},driver,new T.MeshStandardMaterial());
+  assert.equal(rig.root.visible,false);
+  const pod=display.getObjectByName({bmw:'M4Pod',aventador:'SVJPod',p1:'P1Pod'}[id]);
+  assert(pod.geometry.attributes.position.count>200);
+  assert.equal(!!display.getObjectByName('M4Speaker'),id==='bmw');
+  const untilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.asin(wheel.userData.axis?.[1]??.39));
+  const previous=[new T.Vector3(),new T.Vector3()];
+  for(let i=-720;i<=720;i++){
+   rig.update(i*.01);
+   for(let n=0;n<2;n++){
+    const hand=rig.root.children[n*2],arm=rig.root.children[n*2+1],side=n*2-1;
+    const centre=hand.position.clone().sub(wheel.position).applyQuaternion(untilt);
+    const radius=Math.hypot(centre.x,centre.y);
+    assert(radius>.131&&radius<.171);
+    assert(Math.abs(centre.z)<.031);
+    assert(centre.x*side>.04);
+    if(i>-720)assert(previous[n].distanceTo(centre)<.003);
+    previous[n].copy(centre);
+    const wrist=new T.Vector3(.020*side,-.020,.081).applyQuaternion(hand.quaternion).add(hand.position);
+    assert(arm.position.distanceTo(wrist)<1e-6);
+    assert(Math.abs(arm.quaternion.length()-1)<1e-6);
+   }
+  }
+ });
+}
+
+test('entering and leaving the P1 keeps its live interior color, steering wheel and outside panels',()=>{
+ const parts=modelGeometry(url('p1')),wheel=parts.getObjectByName('SteeringWheel');
+ const trim=parts.getObjectByName('Body').children.find(m=>m.material.name==='CabinTrim');
+ const geo=trim.geometry;
+ const setView=fitCabin({parts,id:'p1',cabin:{wheel}},cabins);
+ const cabin=parts.getObjectByName('Detailed p1 interior'),panel=cabin.getObjectByName('p1CabinTrim');
+ assert.equal(cabin.children.length,2);
+ for(const on of [true,false,true,false]){
+  setView(on);
+  assert.equal(cabin.visible,on);
+  assert.equal(trim.visible,!on);
+  assert.equal(trim.geometry,geo);
+  assert(wheel.children.every(p=>p.visible));
+  trim.material.color.setHex(on?0x693f26:0x222324);
+  assert.equal(panel.material.color.getHex(),trim.material.color.getHex());
+ }
+});
+
+test('all four baked interior surfaces have occlusion, normal and upholstery coordinates',async()=>{
+ const meshes=(await readModel(url('cockpits'))).getRoot().listMeshes();
+ assert.equal(meshes.length,4);
+ for(const m of meshes){
+  const prim=m.listPrimitives()[0],n=prim.getAttribute('POSITION').getCount();
+  for(const attr of ['COLOR_0','TEXCOORD_0','NORMAL']){
+   const a=prim.getAttribute(attr);
+   assert.equal(a.getCount(),n);
+   assert(a.getArray().every(Number.isFinite));
+  }
+  const color=prim.getAttribute('COLOR_0');
+  assert(color.getArray().some(v=>v>0&&v<225));
+ }
+});
+
+test('race shift lights rise through all three banks and stay bounded',()=>{
+ assert.equal(shiftLamps(.52,15),0);
+ assert.equal(shiftLamps(.78,15),6);
+ assert.equal(shiftLamps(.89,15),11);
+ assert.equal(shiftLamps(1.03,15),15);
+ assert.equal(shiftLamps(1,12),12);
+});

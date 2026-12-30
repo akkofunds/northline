@@ -84,7 +84,9 @@
    <label class="angle-setting" for="drift-angle">Target drift angle <output id="drift-angle-label">80°</output><input id="drift-angle" type="range" min="40" max="80" step="5" value="80"></label>
    <p class="help">Hold Space, W and a turn to build angle. Lift to slow down or release Space to straighten.</p>
    <label>View<select id="view"><option value="0">Cockpit</option><option value="1">Bonnet</option><option value="2" selected>Chase · free orbit</option></select></label>
-   <label>Field of view <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
+   <label>Exterior FOV <output id="fov-label">56°</output><input id="fov" type="range" min="45" max="85" value="56"></label>
+   <label>Cockpit FOV <output id="driver-fov-label">76°</output><input id="driver-fov" type="range" min="55" max="92" value="76"></label>
+   <label>Cockpit gauges<select id="driver-gauges"><option value="car">In-car only</option><option value="both">In-car + HUD</option></select></label>
    <label>Camera motion <output id="motion-label">35%</output><input id="motion" type="range" min="0" max="100" value="35"></label>
    <label>Motion blur <output id="blur-label">65%</output><input id="blur" type="range" min="0" max="100" step="5" value="65"></label>
    <p class="help">Drag to orbit. Scroll to zoom. Press C to change views or V to return to chase.</p>
@@ -130,6 +132,8 @@
   <label class="pause-graphics" for="pause-weather">Weather<select id="pause-weather"><option value="changing">Changing</option><option value="clear">Clear</option><option value="overcast">Overcast</option><option value="mist">Mist</option><option value="rain">Rain</option><option value="storm">Storm</option><option value="snow">Snow</option></select></label>
   <label class="pause-graphics carry-setting">Drift momentum<select id="pause-carry"><option value="hold">Assisted · hold speed</option><option value="natural">Natural · tire drag</option></select></label>
   <label class="pause-graphics blur-setting angle-setting" for="pause-angle">Drift angle <output id="pause-angle-label">80°</output><input id="pause-angle" type="range" min="40" max="80" step="5" value="80"></label>
+  <label class="pause-graphics blur-setting" for="pause-driver-fov">Cockpit FOV <output id="pause-driver-fov-label">76°</output><input id="pause-driver-fov" type="range" min="55" max="92" value="76"></label>
+  <label class="pause-graphics" for="pause-driver-gauges">Cockpit gauges<select id="pause-driver-gauges"><option value="car">In-car only</option><option value="both">In-car + HUD</option></select></label>
   <label class="pause-graphics blur-setting" for="pause-blur">Motion blur <output id="pause-blur-label">65%</output><input id="pause-blur" type="range" min="0" max="100" step="5" value="65"></label>
  </div>
  <aside class="pause-side"><figure class="pause-art" aria-hidden="true"></figure><div class="pause-keys"><b>Controls</b><span><kbd>WASD</kbd>Drive</span><span><kbd>Space</kbd>Drift</span><span><kbd>Shift</kbd>Nitro</span><span><kbd>Q</kbd>Reverse</span><span><kbd>B</kbd>Recover</span><span id="pause-race-key"><kbd>T</kbd>Ready</span><span><kbd>R</kbd>Restart</span><span><kbd>C</kbd>Camera</span><span><kbd>V</kbd>Recenter</span><span><kbd>M</kbd>Full map</span></div></aside>

@@ -52,7 +52,12 @@ export function pavementDetail(shader,coordinates){
    float marble=cracks.b*shoulder;
    float tar=clamp(gravel*1.92,-.21,.23);
    float lightness=1.+tar+clamp((binder.g-.32)*.74,-.079,.067);
-   lightness*=1.-.27*seal-.42*marble-.075*lanes;
+   // Rubber darkens the lanes. Grit and debris collect at the shoulder
+   // where the guardrail screens the sky. Preserve the painted stripe.
+   lightness*=1.-.31*seal-.45*marble-.09*lanes;
+   lightness*=1.-shoulder*(.13+.22*cracks.g);
+   float edgeMix=shoulder*smoothstep(.29,.42,binder.r+gravel*.28);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.092,.081,.065),edgeMix*cover*.32);
    diffuseColor.rgb*=mix(1.,lightness,cover);
    #ifndef USE_SHADOWMAP
     // Direct-to-screen ACES pushes cool values toward blue. Neutralize
@@ -68,7 +73,7 @@ export function pavementDetail(shader,coordinates){
    diffuseColor.rgb*=mix(1.,roll*.94,cover);
    diffuseColor.rgb=mix(diffuseColor.rgb,stones*vec3(.41,.37,.29),edgeDust*.38);
    float ripple=(texture2D(asphaltNormal,uvRoad*.35).r-.5);
-   roughnessFactor=clamp(roughnessFactor+cover*(-.048-.17*seal-.065*lanes+.087*ripple)+gravel*.68,.47,.92);
+   roughnessFactor=clamp(roughnessFactor+cover*(-.048-.17*seal-.104*lanes+.087*ripple)+gravel*.68,.45,.92);
    // Water collects in depressions first and lingers after rain.
    float exposed=${coordinates==='m'?'1.-bore':'1.-step(1.5,vRoad.w)*(1.-step(2.5,vRoad.w))'};
    float film=waterFilm*exposed;

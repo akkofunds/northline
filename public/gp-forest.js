@@ -94,6 +94,7 @@ export function meadow(wild=false){
   shader.uniforms.wind=weatherUniforms.wind;
   shader.uniforms.weatherTime=weatherUniforms.weatherTime;
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;
+  shader.uniforms.cloudCover=weatherUniforms.cloudCover;
   shader.vertexShader='uniform float wind,weatherTime,snowAmount;\n'+shader.vertexShader
    .replace('#include <begin_vertex>',`
     #include <begin_vertex>
@@ -101,10 +102,18 @@ export function meadow(wild=false){
     float pulse=dot(meadowPos.xz,vec2(.34,.28))-weatherTime*2.5;
     float bend=wind*(.42+.23*sin(pulse)+.27*cos(pulse*1.47+position.x*6.));
     transformed.xz+=position.y*bend*vec2(.67,.26);
-    transformed.y*=1.-snowAmount*.53;
+    // Small geographic changes in seed head height and density break
+    // up the 7 m patch boundaries without consuming the terrain RNG.
+    float sweep=sin(dot(meadowPos.xz,vec2(.77,.45)))+cos(dot(meadowPos.xz,vec2(.27,-1.173)));
+    transformed.y*=(1.11+.26*sweep)*(1.-snowAmount*.53);
+    transformed.x+=position.y*.23*sweep;
    `);
-  shader.fragmentShader='uniform float snowAmount;\n'+shader.fragmentShader.replace('#include <color_fragment>',
-   '#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.47,.58,.65),.74*snowAmount);')
+  shader.fragmentShader='uniform float snowAmount,cloudCover;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float dry=dot(diffuseColor.rgb,vec3(.27,.64,.09));
+    diffuseColor.rgb=mix(diffuseColor.rgb,dry*vec3(.93,.82,.54),.67*cloudCover);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.47,.58,.65),.74*snowAmount);
+   `)
    .replace('#include <normal_fragment_begin>',
    '#include <normal_fragment_begin>\nnormal *= faceDirection;');
  };

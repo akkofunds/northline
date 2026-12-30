@@ -135,6 +135,7 @@ export async function rockCut(){
  const stone=await new T.TextureLoader().loadAsync(assetURL('./assets/alpine/gneiss.webp'));
  stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.colorSpace=T.SRGBColorSpace;stone.anisotropy=4;
  const rock=new T.MeshLambertMaterial({map:noise(),vertexColors:true,side:T.DoubleSide});
+ rock.userData.stone=stone;
  rock.onBeforeCompile=shader=>{
   shader.uniforms.stone={value:stone};
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;

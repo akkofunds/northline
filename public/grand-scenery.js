@@ -1,3 +1,4 @@
+import {passWalls} from './pass-walls.js';
 import {valleyLines} from './valley-lines.js';
 import * as T from 'three';
 import {mountainSurface,setElevation,heightGLSL} from './mountain.js';
@@ -78,6 +79,7 @@ export async function grandScenery(scene){
  const terrain=massif(root,stone);
  valleyLines(root);
  const banks=slopes(root,material),clock=water(root,stone.userData.land);
+ banks.push(...passWalls(root,material.userData.stone));
  const crags=outcropField(root,kit);
  const structures=landmarks(root,kit),rail=railway(root),bridges=crossings(root);
  let max=false;

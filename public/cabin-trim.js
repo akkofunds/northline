@@ -50,6 +50,33 @@ function hide(){
  return grain;
 }
 
+// The sleeve weave follows the model's local axes through the wrist joint.
+// The same filtered hide texture used on the rim breaks up fabric highlights.
+export function raceFabric(material){
+ return patch(material,'race-fabric',s=>{
+  s.uniforms.suitGrain={value:hide()};
+  s.vertexShader='varying vec3 vCloth;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vCloth=position;');
+  s.fragmentShader='uniform sampler2D suitGrain; varying vec3 vCloth;\n'+s.fragmentShader
+   .replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    vec2 uvSuit=vec2(vCloth.x-vCloth.y*.51,vCloth.z+vCloth.y*.71);
+    vec3 texel=texture2D(suitGrain,uvSuit*16.).rgb;
+    float weave=sin(3800.*uvSuit.x+1850.*uvSuit.y);
+    float thread=1.-smoothstep(.0006,.0016,length(fwidth(uvSuit)));
+    normal=normalize(normal+vec3(texel.rg-.5,0.)*.38);
+    diffuseColor.rgb*=.86+.55*(texel.b-.5)+.09*weave*thread;
+   `)
+   .replace('#include <opaque_fragment>',`
+    // Cloth, unlike the satin dash trim, absorbs most of the skylight.
+    float rim=pow(max(0.,1.-abs(dot(normal,geometryViewDir))),3.);
+    float facing=max(0.,dot(normal,normalize(vec3(-.36,.81,.42))));
+    outgoingLight*=.30+.6*facing+.14*rim;
+    outgoingLight+=.009*rim*vec3(.72,.8,.98);
+    #include <opaque_fragment>
+   `);
+ });
+}
+
 const leather=`
  #ifdef OPAQUE
  if(cabinFill>0.){

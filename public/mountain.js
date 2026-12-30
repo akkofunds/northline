@@ -88,8 +88,18 @@ export async function mountainSurface(volcano=false){
     pine*=mix(.41,1.25,channels);
     rock*=.5+.66*channels;
     snow*=mix(.88+split*.48,1.14,smoothstep(.78,.97,pitch));
-    vec3 soil=mix(rock,pine*(.84+.63*split),woods);
-    diffuseColor.rgb=mix(soil*(.39+1.08*basin),snow,ice);
+    // Project a second, shorter grain down the face, across the
+    // contours. Keep shaded fissures visible through the snow fields.
+    vec3 fracture=texture2D(cliff,strata*vec2(.015,.026)+cuts.rg*.12).rgb;
+    float fissure=smoothstep(.065,.36,fracture.g*.75+seams.r*.38);
+    rock*=mix(vec3(.45,.49,.54),vec3(1.32,1.27,1.18),fissure);
+    ice*=1.-.61*(1.-fissure)*(1.-smoothstep(.57,.88,pitch));
+    // Bounce from the sky and snowfields picks out exposed granite.
+    // Keep the broad mineral faces legible beneath the low cloud deck.
+    float ribs=smoothstep(-.24,.38,split+.38*(channels-.5)+.21*(detail.y-.5));
+    rock+=vec3(.11,.128,.152)*(.29+1.45*ribs)*(.63+.65*fissure);
+    vec3 soil=mix(rock,pine*(1.03+.63*split),woods);
+    diffuseColor.rgb=mix(soil*(.55+1.08*basin),snow,ice);
    `).replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
     normal=normalize(mat3(viewMatrix)*mix(detail,slope,.14+.4*ice));
@@ -111,38 +121,14 @@ export async function mountainSurface(volcano=false){
       }
       sunlit*=1.-.91*shade;
      }
-     outgoingLight*=mix(vec3(.47,.63,.91),vec3(1.18,1.12,1.04),sunlit);
+     // Under overcast light the contrast comes from how much open
+     // sky each facet sees. Model it before adding the aerial haze.
+     float aperture=clamp(.65*detail.y+.28*detail.x-.24*detail.z+.34,.19,1.);
+     float shelterAO=clamp(.44+.8*aperture-.34*trough,.32,1.16);
+     outgoingLight*=mix(vec3(.55,.67,.86),vec3(1.16,1.1,1.02),sunlit)*shelterAO;
     #endif
     #include <opaque_fragment>
-   `).replace('#include <fog_fragment>',`
-    #ifdef USE_FOG
-     float range=length(vViewPosition);
-     float foot=1.-smoothstep(375.,1700.,altitude);
-     float path=range*(.000052+foot*.000135);
-     // Broken banks of low cloud wrap the shoulders behind the trees.
-     vec4 cloud=texture2D(relief,grain*vec2(.00026,.00092)+cuts.bb*.036);
-     float stratus=(altitude-535.+135.*variation+265.*(cloud.b-.5)+91.*sin(p.z*.002+p.x*.003))/131.;
-     float pocket=exp(-stratus*stratus);
-     float curl=smoothstep(.33,.76,cloud.b+.21*(talus.r-.5)+.27*variation);
-     float fogBank=pocket*(.13+1.16*curl)*smoothstep(590.,3600.,range);
-     float veil=1.-exp(-path*(.68+.21*path)-fogBank);
-     vec3 air=fogColor*mix(vec3(.45,.61,.84),vec3(.91,.955,1.),smoothstep(850.,14700.,range));
-     air=mix(air,fogColor*vec3(1.19,1.16,1.13),clamp(fogBank,0.,1.));
-     gl_FragColor.rgb=mix(gl_FragColor.rgb,air,veil);
-     // Thin out the humid boundary layer with elevation. Moving wisps
-     // obscure the shoulders while leaving glimpses of the ridge above.
-     if(mistDensity>.00001){
-      vec2 wisps=vec2(p.x*.00077+p.z*.00045,p.y*.0018)+vec2(weatherTime*.004,0.);
-      float bank=texture2D(relief,wisps+variation*.087).b;
-      float layer=smoothstep(.17,.86,bank+.25*(cloud.b-.5));
-      float column=range/(1.+range*.00039);
-      float reach=column*mistDensity*(.42+.53*foot+.48*layer);
-      float veil2=1.-exp(-reach*(.79+.83*smoothstep(180.,1200.,range)));
-      vec3 colour=fogColor*mix(vec3(.83,.88,.95),vec3(1.044),layer);
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,colour,veil2);
-     }
-    #endif
-   `);
+   `).replace('#include <fog_fragment>',valleyAir);
  };
  return material;
 }
@@ -171,4 +157,28 @@ export const heightGLSL=`
   vec2 uv=(at-terrainGrid.xy)*terrainGrid.z+terrainGrid.w;
   return 3570.*textureLod(terrainMap,uv,level).r-128.;
  }
+`;
+
+// Tree crowns and rock at the same world position must see the same air.
+// Reconstruct world position in view space so this also works for instances.
+export const valleyAir=`
+ #ifdef USE_FOG
+  float range=length(vViewPosition);
+  vec3 site=cameraPosition-vViewPosition*mat3(viewMatrix);
+  float foot=1.-smoothstep(290.,1660.,site.y);
+  float path=range*(.000046+foot*.000086);
+  vec3 air=fogColor*mix(vec3(.45,.61,.84),vec3(.91,.955,1.),smoothstep(850.,14700.,range));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,air,1.-exp(-path*(.68+.21*path)));
+  if(mistDensity>.00001){
+   // Slowly moving pockets of mist collect at the base of each valley.
+   vec2 wind=site.xz*vec2(.0027,.0031)+weatherTime*vec2(.026,.011);
+   float layer=.5+.29*sin(wind.x+.8*cos(wind.y*1.63))+.21*cos(wind.y+.5*wind.x);
+   float wet=smoothstep(.00153,.0037,mistDensity);
+   float scatter=mix(.048+.142*foot+.072*layer,.46+.49*foot+.48*layer,wet);
+   float column=range/(1.+range*.00039);
+   float optical=column*mistDensity*scatter*(.79+.83*smoothstep(180.,1200.,range));
+   vec3 light=fogColor*mix(vec3(.79,.85,.92),vec3(1.02),layer);
+   gl_FragColor.rgb=mix(gl_FragColor.rgb,light,1.-exp(-optical));
+  }
+ #endif
 `;

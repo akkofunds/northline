@@ -51,6 +51,7 @@ export async function surface(){
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
  }
  const material=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.92});
+ material.userData.stone=rock;
  material.onBeforeCompile=shader=>{
   sunPatches(shader);groundLight(shader);
   shader.uniforms.cloudCover=weatherUniforms.cloudCover;
@@ -101,6 +102,13 @@ export async function surface(){
     pasture*=.5+stratum*1.67;
     float farSlope=smoothstep(85.,450.,length(vViewPosition));
     float exposure=mix(.56,1.23,gully)*(.54+.56*fault);
+    // Pale quartz bands and damp seams cut across the road cut.
+    // Work in metres so neighbouring terrain tiles have no visible joint.
+    float seam=texture2D(alpineStone,folded*vec2(.17,.34)+.13*outcrop.rg).g;
+    float ledge=smoothstep(.074,.32,seam*.51+outcrop.g*.69);
+    gneiss*=mix(vec3(.42,.43,.44),vec3(1.32,1.21,1.08),ledge);
+    float lichen=(1.-high)*smoothstep(.48,.72,steep)*smoothstep(.10,.24,field.g+.34*seam);
+    gneiss=mix(gneiss,vec3(.049,.069,.033)*(.36+ledge),.65*lichen);
     vec3 slope=mix(gneiss*(.29+1.22*exposure),pasture,scree*(1.-high));
     // Cliffs shed snow, ledges retain it. Evoke deep shadow in the cracks.
     float shelf=smoothstep(.39,.87,steep+gully*.41+fault*.24-.35);
@@ -113,7 +121,9 @@ export async function surface(){
     #include <normal_fragment_maps>
     // Rock relief stays coherent across adjacent tiles and scree meshes.
     vec3 facets=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
-    normal=normalize(mix(normal,facets,.21*high*farSlope));
+    normal=normalize(mix(normal,facets,.13*high*farSlope));
+    vec2 shear=vec2(dFdx(ledge),dFdy(ledge));
+    normal=normalize(normal-vec3(shear,0.)*(1.-scree)*.36*(1.-farSlope));
    `).replace('#include <fog_fragment>',`
     #ifdef USE_FOG
      // Dense valley air below, clear blue light higher up. Distance in
@@ -123,7 +133,7 @@ export async function surface(){
      float veil=1.-exp(-depth*(.64+depth*.52));
      vec3 haze=fogColor*vec3(.64,.78,.94);
      gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,veil*(.94-.46*altitude));
-     float cloudPath=length(vViewPosition)*mistDensity;
+     float cloudPath=length(vViewPosition)*mistDensity*mix(.39,1.,smoothstep(.0015,.003,mistDensity));
      gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,1.-exp(-cloudPath*cloudPath));
     #endif
    `);
@@ -286,7 +296,11 @@ export async function massif(root,material){
    // A smooth minimum keeps the eroded ridges visible without a hard
    // rim around the excavated valley.
    const h=Math.max(0,1-Math.abs(summit-e)/435);
-   const valley=Math.min(e+13,Math.min(e,summit)-109*h*h+relief+Math.min(0,(height-2870)*.19)*h);
+   // Erode spurs into the otherwise regular road envelope. The cut
+   // only lowers distant terrain, keeping the shelf and roadbed intact.
+   const cut=rising*Math.min(1,Math.max(0,(summit-e+330)/480));
+   const gullies=cut*Math.max(0,22+114*ledge*ledge+47*rill*rill+64*small);
+   const valley=Math.min(e+13,Math.min(e,summit)-109*h*h+relief+Math.min(0,(height-2870)*.19)*h)-gullies;
    const fill=Math.max(floor[k]+relief*.32,Math.min(apron[k]+relief*.46,e+smoothstep(roadDistance[k],25,93)*161));
    const toe=Math.min(headroom[k],fill);
    const y=Math.max(valley,lerp(toe,fill,smoothstep(roadDistance[k],62,134)));

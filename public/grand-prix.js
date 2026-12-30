@@ -1,3 +1,4 @@
+import {passWalls} from './pass-walls.js';
 import {groundLight} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import * as T from 'three';
@@ -26,6 +27,7 @@ export async function buildGP(scene){
  const parts=landscape(true);
  const [woodland,rock,hardware,fans,kit]=await Promise.all([parts.then(kit=>forest(root,kit)),rockCut(),roadKit(root,gp),spectators(root,gp),parts,highlands(root)]);
  const batches=new Map(),groups=[],M=new T.Matrix4();
+ groups.push(...passWalls(root,rock.userData.stone,gp));
  const crags=outcropField(root,kit,gp);
  const lattice=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.57});
  // The tyre wall is set back behind the barrier on the outer radius.

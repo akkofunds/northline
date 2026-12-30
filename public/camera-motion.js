@@ -1,3 +1,4 @@
+import {KIND,LENGTHS,WIDTHS} from './traffic-config.js';
 import {Vector3,Quaternion,MathUtils} from './assets/three.module.js';
 
 const ease=t=>t*t*t*(10+t*(-15+6*t));
@@ -11,7 +12,31 @@ export class CameraMotion{
   this.start=new Vector3();this.rotation=new Quaternion();this.target=new Vector3();
   this.reset();
  }
- reset(){this.view=null;this.duration=0;this.center=null;}
+ reset(){this.view=null;this.duration=0;this.center=null;this.clearance=0;}
+ // Lift the chase view when a pickup or lorry would swallow the lens.
+ // Measure in the other vehicle's frame so grades and bends do not
+ // cause false positives. Leave nearby traffic and its physics intact.
+ clearRoof(eye,up,list,states,dt,fresh){
+  let required=0;
+  for(let i=0;i<list.length;i++){
+   const {id,kind}=list[i];
+   if(kind!==KIND.pickup&&kind!==KIND.semi)continue;
+   const other=states.get(id);
+   if(!other||eye.distanceToSquared(other.pos)>225)continue;
+   const local=this.target.subVectors(eye,other.pos),m=other.matrix.elements;
+   const x=Math.abs(local.x*m[0]+local.y*m[1]+local.z*m[2]);
+   const z=Math.abs(local.x*m[8]+local.y*m[9]+local.z*m[10]);
+   const lateral=1-MathUtils.smoothstep(x-WIDTHS[kind]*.5,.08,1.08);
+   const fore=1-MathUtils.smoothstep(z-LENGTHS[kind]*.5,.1,2.8);
+   const y=local.x*m[4]+local.y*m[5]+local.z*m[6];
+   if(y<-.6)continue;
+   const roof=kind===KIND.semi?4.68:2.69;
+   required=Math.max(required,(roof-y)*lateral*fore);
+  }
+  this.clearance=fresh?required:MathUtils.damp(this.clearance,required,required>this.clearance?13:4,dt);
+  eye.addScaledVector(up,this.clearance);
+  return this.clearance;
+ }
  recenter(orbit){
   const yaw=Math.atan2(Math.sin(orbit.yaw),Math.cos(orbit.yaw));
   this.center={yaw,pitch:orbit.pitch,distance:orbit.distance,time:0};
