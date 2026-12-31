@@ -13,12 +13,28 @@ export const canopyProbe={value:false};
 function motion(shader,far=false){
  const {weatherTime,wind}=weatherUniforms;
  Object.assign(shader.uniforms,{weatherTime,wind});
- shader.vertexShader='uniform float weatherTime,wind;\n'+shader.vertexShader
+ shader.vertexShader=`uniform float weatherTime,wind;
+  #ifdef FIT_ROOTS
+   attribute vec2 rootGrade;
+  #endif
+ `+shader.vertexShader
   .replace('#include <begin_vertex>',`
    #include <begin_vertex>
    float treeHeight=1.;
    ${growth}
    ${far?'':branching}
+   #ifdef FIT_ROOTS
+    // Project the foot of each fir onto its own tangent plane. Fade the
+    // displacement up the bole so the crowns and their shadows stay upright.
+    if(position.y<.10){
+     vec2 offset=(mat3(instanceMatrix)*transformed).xz;
+     float grade=dot(offset,rootGrade)/length(instanceMatrix[1].xyz);
+     // Bury the outer edge of the scanned soil disc, leaving the
+     // root flare visible. Both fir models have a different footprint.
+     float skirt=.024*smoothstep(.010,.031,length(position.xz));
+     transformed.y+=(clamp(grade,-.085,.085)-skirt)*(1.-smoothstep(.008,.10,position.y));
+    }
+   #endif
    vec3 root=instanceMatrix[3].xyz;
    float phase=dot(root.xz,vec2(.058,.039))-weatherTime*1.68;
    float gust=wind*pow(max(position.y,0.),2.)*(.61+.36*sin(phase)+.17*cos(phase*2.43+position.y*4.));
@@ -157,8 +173,25 @@ export function oaks(root,kit){
  grove.layers.enable(2);
  // The hardwood models carry complete, tapered branches beneath
  // their leaves. Let bare trees keep that silhouette at all distances.
- const shoots=new T.MeshBasicMaterial({color:0x211f1e,side:T.DoubleSide});
- shoots.onBeforeCompile=s=>motion(s);
+ // A distant twig is thinner than a pixel. Let its coverage fall with
+ // projected width instead of writing a solid black pixel on every hit.
+ const shoots=new T.MeshBasicMaterial({color:0x332f2b,side:T.DoubleSide,transparent:true,depthWrite:false});
+ shoots.forceSinglePass=true;
+ const viewport=new T.Vector4(),pixels={value:720};
+ shoots.onBeforeRender=renderer=>{pixels.value=renderer.getCurrentViewport(viewport).w;};
+ shoots.onBeforeCompile=s=>{
+  motion(s);
+  s.uniforms.twigScreen=pixels;
+  s.vertexShader='attribute float twigWidth;uniform float twigScreen;varying float twigAlpha;\n'+s.vertexShader
+   .replace('#include <project_vertex>',`
+    #include <project_vertex>
+    float twigSpan=twigWidth*length(instanceMatrix[1].xyz);
+    float widthPx=twigSpan*projectionMatrix[1][1]*twigScreen/max(1.,-mvPosition.z);
+    twigAlpha=smoothstep(.08,1.2,widthPx)*(1.-smoothstep(48.,108.,distance(root,cameraPosition)));
+   `);
+  s.fragmentShader='varying float twigAlpha;\n'+s.fragmentShader
+   .replace('#include <opaque_fragment>','diffuseColor.a*=twigAlpha;\n#include <opaque_fragment>');
+ };
  const bare=['Oak','Ash'].map((name,i)=>{
   const wood=part(root,name+' winter branches',kit[name+'Wood'],bark,64);
   wood.layers.enable(2);
@@ -171,10 +204,16 @@ export function oaks(root,kit){
 export function firs(root,kit){
  const far={g:distantGeometry(false),mat:treeMaterial(kit.canopy,'ridge')};
  const bark=treeMaterial(kit.bark,'trunk'),leaves=treeMaterial(kit.needles,'fir');
+ bark.defines={...bark.defines,FIT_ROOTS:1};
  const groups=['Fir','Silver'].map(name=>({
   bark:part(root,name+' trunk',kit[name+'Wood'],bark,256),
   crown:part(root,name+' shoots',kit[name+'Leaves'],leaves,256)
  }));
+ for(const {bark} of groups){
+  const grade=new T.InstancedBufferAttribute(new Float32Array(bark.instanceMatrix.count*2),2);
+  bark.geometry.setAttribute('rootGrade',grade.setUsage(T.DynamicDrawUsage));
+  bark.customDepthMaterial.defines={...bark.customDepthMaterial.defines,FIT_ROOTS:1};
+ }
  const m=new T.Matrix4(),size=new T.Vector3(),tint=new T.Color();
  const centre=new T.Vector3(Infinity,Infinity,Infinity);
  let tier,range;
@@ -198,10 +237,12 @@ export function firs(root,kit){
     m.makeRotationY(t.rotation).scale(size.set(t.w,t.h,t.w)).setPosition(t.x,t.y,t.z);
     pair.crown.setColorAt(pair.crown.count,tint.setScalar(t.tint*1.17));
     pair.crown.setMatrixAt(pair.crown.count++,m);
+    pair.bark.geometry.attributes.rootGrade.setXY(pair.bark.count,t.gradeX,t.gradeZ);
     pair.bark.setMatrixAt(pair.bark.count++,m);
    }
   }
   for(const pair of groups){
+   uploadInstances(pair.bark.geometry.attributes.rootGrade,pair.bark.count);
    uploadInstances(pair.bark.instanceMatrix,pair.bark.count);
    uploadInstances(pair.crown.instanceMatrix,pair.crown.count);
    uploadInstances(pair.crown.instanceColor,pair.crown.count);

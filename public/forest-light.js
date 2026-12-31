@@ -53,7 +53,10 @@ export function updateWoodLight(at,direction,lean){
     const u=batch[n]-x,v=batch[n+1]-z,h=batch[n+2];
     if(Math.abs(u)>96+2.3*h||Math.abs(v)>96+2.3*h)continue;
     const a=u*texels+127.5,b=v*texels+127.5;
-    stain(a,b,h*.59,0,.84);
+    // Wider, lighter canopy shade gives way to a compact contact
+    // shadow directly below the trunk, even in diffuse overcast light.
+    stain(a,b,h*.43,0,.36);
+    stain(a,b,Math.min(2.7,Math.max(1.35,h*.143)),0,.995);
     const dx=sx*h*texels,dz=sz*h*texels;
     stain(a+dx,b+dz,h*.38,1,.95);
     stain(a+dx*.65,b+dz*.65,h*.26,1,.67);

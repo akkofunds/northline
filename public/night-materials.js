@@ -284,14 +284,19 @@ const ASPHALT_FRAGMENT=`{
   // mode's fraction) the edge line breaks into the wide dashes of a lane
   // that leaves or joins, and a new edge line runs along its far side.
   float aux=fract(vRoad.w+.002)*${AUX_CODE.toFixed(1)};
-  float edgeL=lineMask(x,-5.55,.15,fwx),edgeR=lineMask(x,5.55,.15,fwx);
+  // A darker strip of binder remains around the stripe where the
+  // shoulder meets the last asphalt pass. Keep the edges legible at speed.
+  float margin=lineMask(abs(x),5.55,.277,fwx);
+  diffuseColor.rgb*=1.-margin*(.33+.11*wear.g);
+  float edgeL=lineMask(x,-5.55,.17,fwx),edgeR=lineMask(x,5.55,.17,fwx);
   if(aux>.05){edgeR=lineMask(x,5.55,.3,fwx)*dashMask(s,6.,.5,fws);edgeR=max(edgeR,lineMask(x,5.55+aux*${((EDGE.right-RAMP_EDGE.left+1.85-5.55)/AUX).toFixed(4)},.15,fwx));}
   float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
   // Amber shoulder paint frames the white broken lane dividers.
   float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s-1.413,9.,.019,fws);
   totalEmissiveRadiance+=vec3(.9,.49,.14)*stud;
   paintMask=max(edgeL,max(edgeR,lanes));
-  paint=mix(vec3(.9,.914,.92),vec3(1.,.598,.039),max(edgeL,edgeR))*paintMask*worn;
+  float flecks=smoothstep(.19,.43,n1.b+.15*(n3.r-.5));
+  paint=mix(vec3(.89,.9,.9),vec3(1.13,.691,.049),max(edgeL,edgeR))*worn*(.81+.19*flecks);
  }else{
   // The parking area (shading x: the lot's edge at ${(RAMP_EDGE.right+LOT_SHIFT).toFixed(1)}): the ramp's lane with
   // its edge lines, then rows of 2.7 m bays with a line along the back of

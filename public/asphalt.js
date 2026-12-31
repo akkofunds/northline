@@ -25,10 +25,10 @@ export async function loadPavement(assetURL=url=>url){
 export function pavementDetail(shader,coordinates){
  sunPatches(shader);groundLight(shader);
  Object.assign(shader.uniforms,weatherUniforms,wetMirror,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
- shader.fragmentShader='uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
+ shader.fragmentShader='uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime,overcastDay,directOutput; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
  .replace('#include <normal_fragment_maps>',`
   #include <normal_fragment_maps>
-  float localFilm=0.;
+  float localFilm=0.,dryGlint=0.,mineral=0.;
   {
    vec2 metres=(${coordinates});
    // Rotate the scan off-axis and break up repetition using a much
@@ -69,13 +69,38 @@ export function pavementDetail(shader,coordinates){
    // aggregate with two independently scaled passes of the roller.
    vec3 stones=texture2D(gritMap,metres*.39).rgb;
    float edgeDust=shoulder*cover*smoothstep(.21,.55,binder.r+.12*stones.g);
-   float roll=clamp(.81+.42*texture2D(aggregateMap,metres*vec2(.48,.007)).r,.88,1.12);
+   vec3 machine=texture2D(aggregateMap,metres*vec2(.48,.007)).rgb;
+   float roll=clamp(.81+.42*machine.r,.88,1.12);
    diffuseColor.rgb*=mix(1.,roll*.94,cover);
    diffuseColor.rgb=mix(diffuseColor.rgb,stones*vec3(.41,.37,.29),edgeDust*.38);
+   // Localised resurfacing. Derive an irregular repair and a narrow
+   // sealed lip in road coordinates. Vary the length and lateral
+   // placement across lanes so the joints never span the whole road.
+   float band=floor((metres.x+1.85)/3.7);
+   float along=metres.y*.019+band*.362;
+   vec2 key=fract(vec2(floor(along),band)*vec2(.1031,.13787));
+   key+=dot(key,key.yx+19.19);
+   vec2 seed=fract((key.xx+key.yx)*key.xy);
+   vec2 centre=vec2(band*3.7+1.45*(seed.x-.5),0.);
+   vec2 repair=vec2(metres.x-centre.x,(fract(along)-.5)/.019);
+   repair.x+=.029*repair.y+.065*warp.r+.11*gravel;
+   repair.y+=repair.x*(seed.y-.5)+.3*gravel;
+   vec2 sd=abs(repair)-vec2(.64+.81*seed.y,1.2+6.1*seed.x);
+   float boundary=max(sd.x,sd.y);
+   float visibleRepair=nearRoad*smoothstep(.45,.69,seed.y);
+   float repairMask=(1.-smoothstep(-.05,.05,boundary))*visibleRepair;
+   float lip=(1.-smoothstep(.003,.058,abs(boundary)))*visibleRepair;
+   diffuseColor.rgb*=1.-repairMask*(.11+.12*seed.x)-lip*.27;
+   // Fresh tar and tyre-polished grains both catch a soft grazing
+   // highlight. At a distance only the broader ribbons remain visible.
+   float exposed=${coordinates==='m'?'1.-bore':'1.-step(1.5,vRoad.w)*(1.-step(2.5,vRoad.w))'};
+   float compact=clamp(.48+1.9*(machine.g-.31)+.16*lanes-.3*repairMask,0.,1.);
+   mineral=cover*overcastDay*exposed;
+   dryGlint=mineral*(1.-shoulder*.81)*(.42+.56*compact+.31*seal);
    float ripple=(texture2D(asphaltNormal,uvRoad*.35).r-.5);
    roughnessFactor=clamp(roughnessFactor+cover*(-.048-.17*seal-.104*lanes+.087*ripple)+gravel*.68,.45,.92);
+   roughnessFactor=clamp(roughnessFactor+.086*repairMask-.16*lip,.38,.95);
    // Water collects in depressions first and lingers after rain.
-   float exposed=${coordinates==='m'?'1.-bore':'1.-step(1.5,vRoad.w)*(1.-step(2.5,vRoad.w))'};
    float film=waterFilm*exposed;
    float pools=smoothstep(.26,.5,binder.g+.059*cracks.g-.091*lanes+.043*shoulder);
    float filmDepth=film*(.45+.55*pools);
@@ -104,6 +129,15 @@ export function pavementDetail(shader,coordinates){
    normal=normalize(normal+(tangent*bump.x+bitangent*bump.y)*(.28*nearRoad*scale));
   }
  `).replace('#include <opaque_fragment>',`
+  // Keep cool graphite in the travel lanes without tinting yellow paint,
+  // kerbs or snow. This is surface scatter, independent of the wet probe.
+  vec3 dryEye=normalize(vViewPosition);
+  float grazing=1.-clamp(dot(dryEye,normal),0.,1.);
+  float backscatter=grazing*grazing*grazing*grazing;
+  // The direct ACES path and AgX post pass have different toe curves.
+  vec3 graphite=mix(vec3(.565,.58,.615),vec3(.71,.68,.64),directOutput);
+  outgoingLight*=mix(vec3(1.),graphite,mineral);
+  outgoingLight+=weatherHorizon*dryGlint*backscatter*.014*(1.-localFilm);
   if(localFilm>.02){
    vec3 eyeRay=normalize(vViewPosition);
    vec3 bounceDir=inverseTransformDirection(reflect(-eyeRay,normal),viewMatrix);

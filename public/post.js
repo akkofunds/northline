@@ -181,7 +181,8 @@ export class Post {
   this.pixel=new THREE.Vector2(1/w,1/h);
   output.uniforms.pixel={value:this.pixel};
   output.uniforms.cloudCover=weatherUniforms.cloudCover;
-  output.material.fragmentShader=output.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse;uniform vec2 pixel;uniform float cloudCover;');
+  output.uniforms.overcastDay=weatherUniforms.overcastDay;
+  output.material.fragmentShader=output.material.fragmentShader.replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse;uniform vec2 pixel;uniform float cloudCover,overcastDay;');
   // Reuse the output pass for bounded local contrast and film response.
   // Work on luminance so the edge of a headlight can't tint adjacent paint.
   output.material.fragmentShader=output.material.fragmentShader.replace('gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );',`
@@ -211,8 +212,8 @@ export class Post {
    // Hold lamp colour and the warm reflective road paint while
    // shifting neutral midtones toward cool blue-grey on cloudy days.
    float neutral=1.-smoothstep(.19,.72,chroma/(.02+y));
-   vec3 slate=film*vec3(.925,.956,1.035);
-   slate*=.97-.16*(1.-smoothstep(.018,.21,mid));
+   vec3 slate=film*mix(vec3(.925,.956,1.035),vec3(.983,.993,1.01),overcastDay);
+   slate*=mix(.97,1.,overcastDay)-mix(.16,.107,overcastDay)*(1.-smoothstep(.018,.21,mid));
    graded=mix(graded,slate,cloudCover*(.45+.55*neutral));
    gl_FragColor.rgb=mix(graded,film,smoothstep(.72,.995,mid));
   `);

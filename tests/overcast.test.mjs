@@ -31,6 +31,8 @@ test('packed hardwoods keep enough branch ends to grow matching winter silhouett
   assert(a.attributes.position.count>9000);
   assert(a.attributes.position.array.every(Number.isFinite));
   assert.deepEqual(a.attributes.position.array,b.attributes.position.array);
+  assert.equal(a.attributes.twigWidth.count,a.attributes.position.count);
+  assert(a.attributes.twigWidth.array.every(w=>w>0&&w<.003));
   assert(a.boundingSphere.radius<1.1);
  }
 });

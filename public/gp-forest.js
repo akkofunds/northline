@@ -1,3 +1,4 @@
+import {shrubLeaves} from './understory.js';
 import {groundLight,startWoodland} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import {treeSites,growth,branching} from './woodland-layout.js';
@@ -33,7 +34,12 @@ export function meadow(wild=false){
    const tint=[0xf9b733,0xf9cf4f,0xfff8e9,0xdf84c6,0x9274ea][i%5];
    for(let j=0;j<3;j++){
     const a=x+random()*.43,b=z+random()*.24,h=.31+random()*.31;
-    tip.setHex(0x91a43c);blade(a,b,h,.012,0,0);
+    // Cross the two tapered stems so flower heads always have a stalk
+    // in the silhouette, including when looking along the guardrail.
+    tip.setHex(0x91a43c);blade(a,b,h,.018,0,0);
+    v.push(a+.007,0,b-.018,a-.007,0,b+.018,a,h,b);
+    c.push(root.r,root.g,root.b,root.r,root.g,root.b,tip.r,tip.g,tip.b);
+    normals.push(0,1,0,0,1,0,0,1,0);
     tip.setHex(tint);
     const w=.021+random()*.018;
     for(let k=0;k<5;k++){
@@ -164,11 +170,16 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
   const file=await loader.loadAsync(assetURL('./assets/city/'+name+'.glb'));
   for(const node of file.scene.children){
    const kind=node.userData.name||node.name,list=[];
+   if(name==='bush'){
+    const crown=shrubLeaves(node);
+    root.add(crown);list.push({mesh:crown,leaf:true});
+   }
    node.traverse(o=>{
     if(!o.isMesh)return;
     // The maple was packed for a night scene with a bright emissive leaf
     // texture. Light it from the circuit sky so the edges don't glow.
     const leaf=!!o.material.alphaTest;
+    if(leaf&&name==='bush')return;
     const maple=leaf&&name==='maple';
     const m=new T.MeshLambertMaterial({map:o.material.map,side:T.DoubleSide,alphaTest:leaf?.32:0,alphaToCoverage:leaf});
     if(maple){
@@ -244,16 +255,18 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
   const bush=kind==='bush',width=h*(.88+random()*.4);
   // Bush spread and height are independent. The source has a 1.45 m
   // upright silhouette. Tuck the roots into the slope under the canopy.
-  if(bush)h=.51+.26*h;
+  if(bush)h=.66+.29*Math.min(4,h);
   // Cold pockets form stands of bare hardwoods along the cut.
   // Use the site itself so a graphics or weather change never swaps species.
   const winter=kind==='bare'||(kind==='oak'&&Math.cos(x*.029+z*.037)+.65*Math.sin(x*.084-z*.021)>1.04);
   const span=kind==='oak'||kind==='grove'||winter?8.7:1;
   if(!bush&&!reserve(x,z,h*(kind==='maple'?9.17:span)))return;
+  const spread=bush?Math.min(2.6,width*.78):width*span*(span>1?1.15:1);
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
-   .scale(new T.Vector3(width*span*(span>1?1.15:1),h*span,width*span*(span>1?1.15:1))).setPosition(x,y-(bush?.19*h:.55),z);
+   .scale(new T.Vector3(spread,h*span,spread)).setPosition(x,y-(bush?.37*h:.58),z);
   const palette=fall==='pink'?pink:fall?autumn:summer;
   const color=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.86+random()*.4);
+  if(bush)color.setRGB(.65+color.r,.63+color.g,.72+color.b);
   if(winter)kind=matrix.elements[0]<0?'shoots':'limbs';
   else if(kind==='oak'&&matrix.elements[0]<0)kind='ash';
   if(span>1){
@@ -338,8 +351,10 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
  }
  let cx=Infinity,cz=Infinity,low,highest,aspect=0,angle=0;
  const view=new T.Vector3(),lastView=new T.Vector3();
- function add(tree,kind){
-  for(const {mesh,leaf} of meshes.get(kind)){
+ function add(tree,kind,branchesOnly=false){
+  const parts=meshes.get(kind);
+  for(let i=0;i<(branchesOnly?1:parts.length);i++){
+   const {mesh,leaf}=parts[i];
    if(mesh.count===mesh.instanceMatrix.count)continue;
    mesh.setMatrixAt(mesh.count,tree.matrix);
    if(leaf)mesh.setColorAt(mesh.count,tree.color);
@@ -375,7 +390,9 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
      }else if(t.kind==='bush'){
       if(d<bush*bush)add(t,t.kind);
      }else if(t.kind==='limbs'||t.kind==='shoots'){
-      if(d<(low?155:238)**2)add(t,t.kind);
+      // The second batch holds only fine shoots. Allow for the 10 m
+      // between cell updates so the fade always ends before culling.
+      if(d<(low?155:238)**2)add(t,t.kind,d>120*120);
      }else if(t.kind==='maple'){
       if(d<(low?130:210)**2)add(t,'maple');
      }else if(d<far*far){

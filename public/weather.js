@@ -7,7 +7,7 @@ import {TUNNEL_IN,TUNNEL_OUT} from './gp-path.js';
 export const weatherUniforms={
  wind:{value:.15},weatherTime:{value:0},cloudCover:{value:0},rainAmount:{value:0},
  snowAmount:{value:0},waterFilm:{value:0},mistDensity:{value:0},
- weatherHorizon:{value:new T.Color()},roadExposure:{value:1}
+ overcastDay:{value:0},directOutput:{value:0},weatherHorizon:{value:new T.Color()},roadExposure:{value:1}
 };
 
 const fair={cloud:.0,wind:.17,rain:0,snow:0,fog:0};
@@ -223,6 +223,14 @@ function tyreSpray(scene){
  return {update,mesh};
 }
 
+// The bright overcast deck is distinct from rain clouds and evening
+// light. Blend it with the same interpolated forecast as wetness and fog.
+export function overcastDaylight(state,day){
+ const {smoothstep}=T.MathUtils;
+ return smoothstep(state.cloud,.74,1)*smoothstep(day,.36,1)*
+  (1-smoothstep(state.rain,.01,.62))*(1-state.snow);
+}
+
 export function weather(scene,light,traffic){
  const control=forecast(),spray=tyreSpray(scene),draw=precipitation(scene),u=weatherUniforms;
  const hemi=scene.children.find(o=>o.isHemisphereLight);
@@ -232,17 +240,18 @@ export function weather(scene,light,traffic){
   u.weatherTime.value=elapsed??(u.weatherTime.value+dt);
   u.wind.value=s.wind;u.cloudCover.value=s.cloud;u.rainAmount.value=s.rain;
   u.snowAmount.value=s.snow;u.waterFilm.value=s.wet;u.roadExposure.value=open;
+  const deck=u.overcastDay.value=overcastDaylight(s,day);
   // Wet weather trades direct sunlight for cool diffuse sky light.
   // Always use the clock's unmodified baselines to avoid feedback.
   light.intensity*=1-s.cloud*(.973-.025*s.rain);
   hemi.intensity=hemi.userData.base*(1+s.cloud*(.86-.5*s.rain));
-  overcast.setRGB(.008+.53*day,.015+.585*day,.03+.674*day);
+  overcast.setRGB(.008+.53*day+.119*deck,.015+.585*day+.041*deck,.03+.674*day-.093*deck);
   hemi.color.copy(sky.hemiSky).lerp(overcast,s.cloud*.8);
   scene.environmentIntensity=sky.environment*(1-.52*s.cloud);
   const fog=s.fog*(.18+.82*open);
   u.mistDensity.value=fog;
   const thickness=1-.38*s.rain+.51*s.snow;
-  haze.setRGB(.01+.234*day,.016+.268*day,.025+.327*day).multiplyScalar(thickness);
+  haze.setRGB(.01+.234*day+.118*deck,.016+.268*day+.09*deck,.025+.327*day+.048*deck).multiplyScalar(thickness);
   scene.fog.color.copy(sky.fog).lerp(haze,s.cloud);
   u.weatherHorizon.value.copy(scene.fog.color);
   scene.fog.density=Math.hypot(scene.userData.fogDensity*(scene.userData.fogScale||1),fog);

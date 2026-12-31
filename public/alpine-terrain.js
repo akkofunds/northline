@@ -1,3 +1,4 @@
+import {valleyAir} from './mountain.js';
 import {groundLight} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
@@ -56,15 +57,17 @@ export async function surface(){
   sunPatches(shader);groundLight(shader);
   shader.uniforms.cloudCover=weatherUniforms.cloudCover;
   shader.uniforms.snowAmount=weatherUniforms.snowAmount;
+  shader.uniforms.weatherTime=weatherUniforms.weatherTime;
   shader.uniforms.mistDensity=weatherUniforms.mistDensity;
   shader.uniforms.alpineStone={value:rock};
+  shader.uniforms.schist={value:material.userData.schist||rock};
   shader.uniforms.herbs={value:herbs};
   shader.uniforms.alpineGrass={value:grass};
   shader.vertexShader='varying vec3 vLand,vSlope;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    vLand=position;vSlope=normal.y<0.?-normal:normal;
   `);
-  shader.fragmentShader='uniform float mistDensity,snowAmount,cloudCover;\n'+'varying vec3 vLand,vSlope;uniform sampler2D alpineStone,alpineGrass,herbs;\n'+shader.fragmentShader
+  shader.fragmentShader='uniform float weatherTime,mistDensity,snowAmount,cloudCover;\n'+'varying vec3 vLand,vSlope;uniform sampler2D alpineStone,alpineGrass,herbs,schist;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`
     // World-space rock projections keep the grain on near vertical faces.
     vec3 axis=abs(normalize(vSlope));axis*=axis;axis*=axis;
@@ -88,7 +91,7 @@ export async function surface(){
     float snow=smoothstep(snowline-164.,snowline+26.,vLand.y+200.*fault-240.*(1.-steep));
     snow*=smoothstep(.48,.95,steep+.21*fault);
     vec3 gneiss=vec3(.44,.46,.48)*(.044+.79*outcrop.r)*(.41+1.14*cracks.r);
-    vec3 grass=texture2D(herbs,vLand.xz*.32+vLand.yy*.13).rgb;
+    vec3 grass=texture2D(herbs,vLand.xz*.32).rgb;
     vec3 field=texture2D(alpineGrass,vLand.xz*.0067+cracks.bg*.03).rgb;
     float meadowMix=clamp((field.g-.081)*4.7+.53*turf.r,.0,1.);
     vec3 pasture=mix(vec3(.045,.091,.021),vec3(.272,.323,.088),meadowMix);
@@ -97,6 +100,12 @@ export async function surface(){
     pasture*=.6+.89*fault;
     float dryGrass=dot(pasture,vec3(.25,.64,.11));
     pasture=mix(pasture,dryGrass*vec3(.86,.706,.49),.76*cloudCover);
+    // Sample the bank across its dominant plane, in metres. A top-down
+    // projection alone smears grass into long streaks on near-vertical cuts.
+    vec3 dirtUV=vLand*vec3(.48,.52,.48);
+    vec3 litter=texture2D(herbs,dirtUV.zy).rgb*axis.x+
+                texture2D(herbs,dirtUV.xy).rgb*axis.z+
+                texture2D(herbs,dirtUV.xz).rgb*axis.y;
     float stratum=texture2D(alpineStone,q.xz*.029+q.yy*.024).r;
     gneiss*=.64+stratum*1.5;
     pasture*=.5+stratum*1.67;
@@ -109,7 +118,28 @@ export async function surface(){
     gneiss*=mix(vec3(.42,.43,.44),vec3(1.32,1.21,1.08),ledge);
     float lichen=(1.-high)*smoothstep(.48,.72,steep)*smoothstep(.10,.24,field.g+.34*seam);
     gneiss=mix(gneiss,vec3(.049,.069,.033)*(.36+ledge),.65*lichen);
-    vec3 slope=mix(gneiss*(.29+1.22*exposure),pasture,scree*(1.-high));
+    // Match the exposed soil to the local outcrops. Break the turf
+    // with dry needles, bare stone and patches of moss below the firs.
+    vec3 bed=vLand*.149;
+    vec3 shale=texture2D(schist,bed.zy).rgb*axis.x+
+               texture2D(schist,bed.xz).rgb*axis.y+
+               texture2D(schist,bed.xy).rgb*axis.z;
+    float roots=texture2D(woodShade,(woodPos-woodCentre)/192.+.5).r;
+    roots*=1.-smoothstep(58.,83.,length(woodPos-cameraPosition.xz));
+    float canopy=smoothstep(.18,.43,litter.g+.19*grass.r+.14*turf.r);
+    float pockets=smoothstep(.27,.60,steep*.46+.53*field.g+.27*ledge+.22*canopy);
+    float loam=smoothstep(.175,.405,shale.r+.55*turf.g+.113*canopy+.119*seam);
+    vec3 humus=mix(vec3(.033,.019,.009),vec3(.135,.173,.05),loam);
+    humus*=clamp(3.44*litter.g+1.71*shale.g,.29,1.47);
+    pasture=mix(pasture,humus,.72*pockets);
+    float soil=clamp(scree+.43*(canopy-.53)*pockets,0.,1.)*(1.-high);
+    vec3 slope=mix(gneiss*(.29+1.22*exposure),pasture,soil);
+    slope*=.56+.57*canopy+1.17*shale.g;
+    float duff=smoothstep(.51,.92,roots+.16*(1.-loam));
+    slope=mix(slope,shale*vec3(.69,.61,.37)*(.43+2.39*litter.g),duff);
+    slope*=1.-.54*smoothstep(.69,1.,roots);
+    float grit=dot(litter,vec3(.28,.59,.13))*.081+.039*seam+.26*shale.g;
+    vec2 relief=vec2(dFdx(grit),dFdy(grit));
     // Cliffs shed snow, ledges retain it. Evoke deep shadow in the cracks.
     float shelf=smoothstep(.39,.87,steep+gully*.41+fault*.24-.35);
     snow*=mix(1.,shelf,farSlope);
@@ -123,20 +153,12 @@ export async function surface(){
     vec3 facets=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
     normal=normalize(mix(normal,facets,.13*high*farSlope));
     vec2 shear=vec2(dFdx(ledge),dFdy(ledge));
-    normal=normalize(normal-vec3(shear,0.)*(1.-scree)*.36*(1.-farSlope));
-   `).replace('#include <fog_fragment>',`
-    #ifdef USE_FOG
-     // Dense valley air below, clear blue light higher up. Distance in
-     // metres keeps the horizon consistent as the chase camera turns.
-     float altitude=smoothstep(360.,1650.,vLand.y);
-     float depth=length(vViewPosition)*fogDensity;
-     float veil=1.-exp(-depth*(.64+depth*.52));
-     vec3 haze=fogColor*vec3(.64,.78,.94);
-     gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,veil*(.94-.46*altitude));
-     float cloudPath=length(vViewPosition)*mistDensity*mix(.39,1.,smoothstep(.0015,.003,mistDensity));
-     gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,1.-exp(-cloudPath*cloudPath));
-    #endif
-   `);
+    vec3 tx=dFdx(-vViewPosition),tz=dFdy(-vViewPosition);
+    vec3 t1=cross(tz,normal),t2=cross(normal,tx);
+    float det=dot(tx,t1);
+    vec3 bump=(relief.x*t1+relief.y*t2)*sign(det)/max(1.e-6,abs(det));
+    normal=normalize(normal-(clamp(bump,vec3(-.47),vec3(.47))+.23*vec3(shear,0.))*(1.-farSlope));
+   `).replace('#include <fog_fragment>',valleyAir);
  };
  return material;
 }
@@ -150,20 +172,75 @@ function tile(root,material,positions,indices,name){
  return mesh;
 }
 
+const width=[0,1.2,2.4,3.6,5,7,10,14,19,25,35,48,63,78,91,94];
+const N=Math.ceil(length/4);
+const shoulder=n=>n<0?7.05:8.55;
+
+// Keep a compact grid of the rendered strip. Sample the same A-D diagonal
+// and the same float precision as the mesh, including at the loop seam.
+// The continuous bank function can differ by metres on a steep, curved cut.
+let surfaceGrid;
+function stripGrid(){
+ if(surfaceGrid)return surfaceGrid;
+ const stride=width.length;
+ const data=new Float32Array(2*N*stride*3);
+ for(let i=0;i<N;i++){
+  const s=i*length/N,p=point(s),rx=Math.cos(p.h),rz=Math.sin(p.h);
+  for(let n=-1;n<=1;n+=2){
+   let k=3*stride*(i+(n>0?N:0));
+   for(const w of width){
+    const d=shoulder(n)+w;
+    data[k++]=p.x+n*d*rx;
+    data[k++]=bank(s,p,n,d)-(w===94?790:0);
+    data[k++]=p.z+n*d*rz;
+   }
+  }
+ }
+ return surfaceGrid=data;
+}
+export function groundAt(s,p,n,d,along=0){
+ const data=stripGrid(),stride=width.length;
+ const rx=Math.cos(p.h),rz=Math.sin(p.h);
+ const x=p.x+n*d*rx-along*rz,z=p.z+n*d*rz+along*rx;
+ const row=Math.floor((s-along)*N/length);
+ let j=0;
+ while(j<stride-3&&shoulder(n)+width[j+1]<d)j++;
+ let best=-Infinity,height=p.y;
+ // The direction of a tangent offset and a triangle's edge need
+ // not agree on bends. Check the neighbouring cells at boundaries.
+ for(let pass=0;pass<3;pass++){
+  const r=(row+(pass===1?1:pass===2?-1:0)+N)%N;
+  const start=(r+(n>0?N:0))*stride*3;
+  const next=((r+1)%N+(n>0?N:0))*stride*3;
+  for(let k=Math.max(0,j-1);k<=Math.min(stride-3,j+1);k++){
+   const a=start+3*k,b=next+3*k+3;
+   const ax=data[a],az=data[a+2],dx=data[b]-ax,dz=data[b+2]-az;
+   for(let t=0;t<2;t++){
+    const c=t?b-3:a+3;
+    const cx=data[c]-ax,cz=data[c+2]-az,det=dx*cz-dz*cx;
+    if(Math.abs(det)<.000001)continue;
+    const u=((x-ax)*cz-(z-az)*cx)/det,v=(dx*(z-az)-dz*(x-ax))/det;
+    const score=Math.min(u,v,1-u-v);
+    if(score>best){
+     height=data[a+1]*(1-u-v)+u*data[b+1]+v*data[c+1];best=score;
+     if(score>=-1e-6)return height;
+    }
+   }
+  }
+ }
+ return height;
+}
+
 export function slopes(root,material){
- const width=[0,1.2,2.4,3.6,5,7,10,14,19,25,35,48,63,78,91,94];
- const chunks=[],N=Math.ceil(length/4);
+ const chunks=[],data=stripGrid();
  for(let a=0;a<N;a+=115){
   const pos=[],indices=[];
   const end=Math.min(a+115,N);
   for(const n of [-1,1])for(let i=a;i<=end;i++){
-   const s=i===N?0:i*length/N,p=point(s);
+   let src=(i%N+(n>0?N:0))*width.length*3;
    for(let j=0;j<width.length;j++){
-    const d=(n<0?7.05:8.55)+width[j],v=pos.length/3;
-    // Fold the outer skirt down inside the distant massif. It must
-    // never reach back across the lane on the inside of a hairpin.
-    const y=bank(s,p,n,d)-(j===width.length-1?790:0);
-    pos.push(p.x+n*d*Math.cos(p.h),y,p.z+n*d*Math.sin(p.h));
+    const v=pos.length/3;
+    pos.push(data[src],data[src+1],data[src+2]);src+=3;
     if(j&&i>a){
      const k=v-width.length;
      if(n<0)indices.push(k-1,k,v,v,v-1,k-1);

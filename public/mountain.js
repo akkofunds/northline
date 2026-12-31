@@ -1,13 +1,13 @@
 import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import * as T from 'three';
-import {assetURL} from './load-screen.js';
 
 // Shared relief for the Swiss survey and the volcanic slopes at Kaze.
 // The texture holds two derivatives, height and accumulated drainage.
 // It is data, so keep it linear. The mountain meshes provide the larger
 // forms and their real silhouettes, parallax and lighting.
 export async function mountainSurface(volcano=false){
+ const {assetURL}=await import('./load-screen.js');
  const loader=new T.TextureLoader();
  const [relief,cliff]=await Promise.all(['relief','gneiss'].map(name=>loader.loadAsync(assetURL('./assets/alpine/'+name+'.webp'))));
  cliff.wrapS=cliff.wrapT=T.RepeatWrapping;cliff.colorSpace=T.SRGBColorSpace;

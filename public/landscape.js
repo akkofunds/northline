@@ -4,7 +4,7 @@ import {GLTFLoader} from './assets/GLTFLoader.js';
 import {uploadInstances} from './render-budget.js';
 import {passBank,passDepth,GP_EDGE} from './gp-path.js';
 import {GRAND} from './track.js';
-import {bank,point} from './alpine-terrain.js';
+import {groundAt,point} from './alpine-terrain.js';
 import {uphill,inside,VILLAGES,BORES,CROSSINGS,GALLERIES,waterLevel} from './grand-loop.js';
 
 export async function landscape(track=false){
@@ -123,10 +123,11 @@ export function outcropField(root,kit,course){
      const h=large?(course?high.top*(.29+.08*band):1+random()*3.45)*(.69+.56*random()):.17+random()**2*.82;
      const d=course?(large?high.shoulder+.4+random()*1.63:17.7+random()*2.2)
                    :(large?13.8+h+random()*5:11.4+h+random()*3.7);
-     const floor=course?p.y+(large?high.base*.89:0):bank(s,p,n,d);
-     if(!course&&floor<waterLevel(s)-h)continue;
-     const y=floor-(large?.43+random()*.32:.36)*h;
+     const sunk=large?.43+random()*.32:.36;
      const a=(random()-.5)*(large?4.4:6.8);
+     const floor=course?p.y+(large?high.base*.89:0):groundAt(s,p,n,d,a);
+     if(!course&&floor<waterLevel(s)-h)continue;
+     const y=floor-sunk*h;
      const x=p.x+n*d*rx-a*rz,z=p.z+n*d*rz+a*rx;
      const yaw=Math.atan2(-rz,rx)+random()*1.18-.59;
      const width=Math.min((d-(course?16.6:10))/1.95,h*(.54+.36*random())),run=h*(.8+random()*.58);

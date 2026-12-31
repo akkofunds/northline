@@ -94,6 +94,8 @@ Watch for red triangles before sharp bends and blue signs with tunnel lengths. F
 
 The fictional road cuts into a height field derived from the Valais Alps. The terrain uses Mapzen elevation tiles with Copernicus EU-DEM and USGS data. Rock and meadow textures come from Poly Haven. See [terrain sources and processing](public/assets/alpine/CREDITS.md). Terrain, guardrails, signs and forest cells use distance culling. Car geometry and textures remain the same across presets.
 
+On the [lakeside approach](docs/alpine-verge.jpg), the fir roots, shrubs and boulders follow the same triangles as the hillside. The [forest floor](docs/alpine-bank.jpg) uses the local rock texture, patches of grass and canopy shade. Players share the same planting sites. Low draws a smaller window of ground cover.
+
 ## Day and night
 
 **Live · Central Time** puts the sun and moon where they really are over Chicago, on US Central Time (CST, or CDT in summer): sunrise and sunset come at the real times for the date, the sunlight warms towards evening, twilight glows after sunset, and the moon shows its real phase. Street lamps come on around sunset and go off around sunrise. Office windows fill through the morning and empty after six (and stay mostly dark at weekends); homes light up in the evening. **Day**, **Sunset** and **Night** fix the sky instead. Choose it in the menu or on the pause screen; the dashboard clock shows the time in the scene.

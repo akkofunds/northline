@@ -13,7 +13,7 @@ export function winterTwigs(wood,seed){
   if(uv.getY(a)<uv.getY(b))[a,b]=[b,a];
   parent[b]=a;next[a]=1;
  }
- const vertices=[],right=new T.Vector3(),up=new T.Vector3(0,1,0);
+ const vertices=[],widths=[],right=new T.Vector3(),up=new T.Vector3(0,1,0);
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  function fork(start,d,length,w,depth){
   const angle=rand()*6.283185;
@@ -24,6 +24,7 @@ export function winterTwigs(wood,seed){
   for(let i=0;i<2;i++){
    const a=start.clone().addScaledVector(right,-1),b=start.clone().add(right);
    vertices.push(...a.toArray(),...b.toArray(),...end.toArray());
+   widths.push(w,w,w*.19);
    right.crossVectors(right,d);
   }
   if(depth===0)return;
@@ -38,6 +39,7 @@ export function winterTwigs(wood,seed){
  }
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ g.setAttribute('twigWidth',new T.Float32BufferAttribute(widths,1));
  g.computeBoundingSphere();
  return g;
 }

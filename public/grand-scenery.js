@@ -76,6 +76,7 @@ function water(root,land){
 export async function grandScenery(scene){
  const root=new T.Group();root.name='Alpenpass';scene.add(root);
  const [material,stone,hardware,kit]=await Promise.all([surface(),mountainSurface(),roadKit(root),landscape()]);
+ material.userData.schist=kit.stone;
  const terrain=massif(root,stone);
  valleyLines(root);
  const banks=slopes(root,material),clock=water(root,stone.userData.land);

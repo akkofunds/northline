@@ -85,9 +85,9 @@ function skylineTexture(){
 
 const SKY_FRAGMENT=`uniform vec3 zenith;uniform vec3 upper;uniform vec3 horizon;uniform vec3 glow;uniform vec3 ground;uniform vec3 silhouette;
 uniform vec3 sunColor;uniform vec3 sunDir;uniform float sunDisc;uniform float sunGlow;uniform vec3 moonColor;uniform vec3 moonDir;uniform float moonUp;
-uniform vec3 cloudColor;uniform vec3 cloudLit;uniform float sunLit;uniform float haze;
+uniform vec3 cloudColor;uniform vec3 cloudLit;uniform float directOutput,sunLit;uniform float haze;
 uniform sampler2D cloudDome,stormDome;uniform float stormReady;
-uniform vec3 domeParams,weatherHorizon;uniform float cloudCover,rainAmount;
+uniform vec3 domeParams,weatherHorizon;uniform float overcastDay;uniform float cloudCover,rainAmount;
 uniform sampler2D clouds;uniform sampler2D skyline;uniform float towers;uniform float stars;uniform float windows;uniform float time;varying vec3 vDir;
 float sh(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
 void main(){
@@ -197,6 +197,19 @@ void main(){
    anvil+=weatherHorizon*(.05+scatter)*(.48+veil);
    anvil*=.85+.29*veil;
    skyline=smoothstep(-.004,.118,h);
+  }
+  if(overcastDay>.001){
+   // Retain the photographed luminance with a soft, nearly neutral
+   // daylight white point. The high sheet catches more light than
+   // the lower scud. Breaks follow the deck's existing wind field.
+   float y=dot(anvil,vec3(.2126,.7152,.0722));
+   float sheet=texture2D(clouds,deck*1.39+drift*1.16+.062*low.gb).r;
+   float breakUp=smoothstep(.24,.73,sheet*.64+base.r*.36);
+   float lumen=.085+1.52*y+.088*breakUp;
+   lumen*=mix(.62,1.14,smoothstep(.045,.48,h))*(.77+.41*breakUp);
+   vec3 neutral=vec3(.965,.999,1.087)*lumen;
+   neutral*=mix(.946,.565,directOutput);
+   anvil=mix(anvil,neutral,overcastDay);
   }
   vec3 cover=mix(weatherHorizon,anvil,skyline);
   // Avoid a bright pinhole from the clear sky disc in solid cloud.
@@ -314,7 +327,8 @@ export function lighting(scene,renderer,light){
   uniforms.sunDir.value.set(...sunV);uniforms.moonDir.value.set(...moonV);
   for(const c of ['zenith','upper','horizon','glow','ground','silhouette'])uniforms[c].value.copy(k[c]);
   uniforms.sunColor.value.copy(k.sun);uniforms.sunDisc.value=k.sunDisc*(s.sun.elevation>-1.2?1:0);uniforms.sunGlow.value=k.sunGlow;
-  uniforms.cloudColor.value.copy(k.cloud);uniforms.cloudLit.value.copy(k.cloudLit);uniforms.sunLit.value=L.day;uniforms.haze.value=k.haze;
+  uniforms.cloudColor.value.copy(k.cloud);uniforms.cloudLit.value.copy(k.cloudLit);uniforms.directOutput.value=renderer.toneMapping===THREE.ACESFilmicToneMapping?1:0;
+  uniforms.sunLit.value=L.day;uniforms.haze.value=k.haze;
   uniforms.stars.value=L.stars;uniforms.windows.value=L.lamps;
   // The moon above the horizon (it fades in the daylight).
   const moonUp=Math.max(0,Math.min(1,(s.moon.elevation+1)/3));uniforms.moonUp.value=moonUp*(1-.75*L.day);
