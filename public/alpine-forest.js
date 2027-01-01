@@ -70,9 +70,9 @@ export async function woodlands(root,hills,kit){
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const {g,mat,update:near}=firs(root,kit);
  const cells=new Map(),key=(x,z)=>Math.floor(x/260)*2048+Math.floor(z/260);
- const reserve=treeSites(startWoodland());
+ const reserve=treeSites(startWoodland(kit.canopy));
  function tree(x,y,z,h,s,p,n,d){
-  if(!reserve(x,z,h))return;
+  if(!reserve(x,z,h,y))return;
   const k=key(x,z);
   if(!cells.has(k))cells.set(k,[]);
   const w=h*(.8+random()*.77);

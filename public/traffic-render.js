@@ -1,4 +1,7 @@
 import {uploadInstances} from './render-budget.js';
+import {roadGrain} from './asphalt.js';
+import {wetLamps,trafficSpill} from './vehicle-light.js';
+import {weatherUniforms} from './weather.js';
 import {contactShadows} from './contact-shadow.js';
 import * as THREE from 'three';
 import {GLTFLoader} from './assets/GLTFLoader.js';
@@ -96,6 +99,9 @@ export class TrafficRenderer {
   // Every plate in the traffic comes from one atlas (plates.js); the far
   // baked sets have plain ones.
   this.plates=new PlateAtlas();this.plainPlate=new THREE.MeshStandardMaterial({name:'Plain plate',color:'#e4e4de',roughness:.5,metalness:0});
+  this.wet=wetLamps(scene,capacity*4);
+  this.spill=trafficSpill();
+  this.localLights={matrix:null,signal:0,signalStart:0,t:{braking:false}};
   this.glow=lampGlow(capacity*8);this.pools=lightPools(capacity);scene.add(this.glow,this.pools);
   this.lightEffects=[this.glow,this.pools];
   for(const m of this.lightEffects)m.userData.buffers=Object.values(m.geometry.attributes).filter(a=>a.isInstancedBufferAttribute);
@@ -276,7 +282,7 @@ export class TrafficRenderer {
  }
  // Glows on the lit lamps: headlights at night, tail lamps at night and brake
  // lamps always, indicators while they flash, the M4's light guides.
- lampsFor(st,lamps){
+ lampsFor(st,lamps,reflect=false,own=false){
   if(this.lamps<=0)return;
   const e=st.matrix.elements,g=this.glow.geometry,pos=g.attributes.aPos,dir=g.attributes.aDir,col=g.attributes.aColor,t=st.t,night=this.night;
   const flash=st.signal?blink(this.clock,st.signalStart).on:false;
@@ -293,10 +299,14 @@ export class TrafficRenderer {
    else if(L.role===LAMP.blade){const k=.25+.75*night;r=1.3*k;gr=1.25*k;b=1.15*k;size*=.6;}
    else if(L.role===LAMP.park&&night>.02){r=.9*night;gr=.22*night;b=0;size*=.6;}
    else continue;
-   const n=g.instanceCount;if(n>=pos.count)return;const [x,y,z]=L.pos;
+   const [x,y,z]=L.pos;
+   if(reflect)this.wet.add(e,x,y,z,L.dir[2],r,gr,b);
+   if(own)continue;
+   const n=g.instanceCount;if(n>=pos.count)return;
    pos.setXYZ(n,e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]);
    const d=L.dir[2];dir.setXYZ(n,e[8]*d,e[9]*d,e[10]*d);col.setXYZW(n,r,gr,b,size);g.instanceCount=n+1;
   }
+  if(own)return;
   const p=this.pools.geometry,n=p.instanceCount;if(n>=p.attributes.aPos.count||!lamps.poolZ)return;const z=lamps.poolZ;
   p.attributes.aPos.setXYZ(n,e[8]*z+e[12],e[9]*z+e[13],e[10]*z+e[14]);p.attributes.aFwd.setXYZ(n,-e[8],-e[9],-e[10]);p.attributes.aRight.setXYZ(n,e[0]*1.25,e[1]*1.25,e[2]*1.25);
   p.attributes.aColor.setXYZW(n,.3,.27,.22,z<-6?20:16);p.instanceCount=n+1;
@@ -317,11 +327,19 @@ export class TrafficRenderer {
  }
  // list: vehicles to draw ({id, kind, color, distance, x, vx, speed,
  // acceleration, braking, signal}); camera: the view, for culling and detail.
- update(list,dt,camera,fogDensity=0,rear=null){
+ update(list,dt,camera,fogDensity=0,rear=null,pose=null,lights=null,brake=false,signal=null){
   if(!this.ready)return;this.clock+=dt;camera.updateMatrixWorld();camera.getWorldPosition(this.eye);
   this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const lod=this.low?TRAFFIC_LOD.low:TRAFFIC_LOD.high,[near,mid,far]=lod.bands,lists=this.bands;
   for(const bands of lists)for(const group of bands)group.length=0;
+  const wet=weatherUniforms.waterFilm.value>.015;
+  this.wet.reset();
+  if(wet&&pose&&lights){
+   const local=this.localLights;
+   local.matrix=pose;local.t.braking=brake;
+   local.signal=signal?.side||0;local.signalStart=signal?.start||0;
+   this.lampsFor(local,lights,true,true);
+  }
   this.shadows.reset();
   this.glow.geometry.instanceCount=0;this.pools.geometry.instanceCount=0;
   for(const t of list){
@@ -333,7 +351,10 @@ export class TrafficRenderer {
    this.sphere.center.copy(st.pos);this.sphere.center.y+=1.2;this.sphere.radius=(kind===KIND.semi?8.6:3.4);
    const visible=this.frustum.intersectsSphere(this.sphere);
    // Lamps and their light on the road show even when the body is off screen.
-   if(!t.parked)this.lampsFor(st,this.models[kind].lamps);
+   if(!t.parked){
+    if(pose&&this.night>.01&&d<60*60)this.spill.add(pose,st.matrix);
+    this.lampsFor(st,this.models[kind].lamps,wet&&d<64*64);
+   }
    if(!visible&&!(rear&&d<180*180&&rear.intersectsSphere(this.sphere)))continue;
    st.plate=this.plates.slotFor(t);
    if(this.low||d<165*165)this.shadows.add(kind,B,st.yaw,P);
@@ -346,6 +367,8 @@ export class TrafficRenderer {
    if(level<2&&!t.parked){lists[kind][4].push(st);if(signal)lists[kind][5].push(st);}
   }
   this.shadows.finish();
+  this.wet.finish(roadGrain(),fogDensity);
+  this.spill.finish(dt,pose?this.night:0);
   for(const [id,st] of this.states)if(this.clock-st.seen>2){st.t=null;this.free.push(st);this.states.delete(id);}
   for(const mesh of this.meshes)mesh.count=0;for(const mesh of this.lampMeshes)mesh.count=0;
   for(let m=0;m<this.models.length;m++){

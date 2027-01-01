@@ -3,7 +3,7 @@
 // after planting, it is independent of the graphics preset and camera.
 export function treeSites(onPlant){
  const cells=new Map(),key=(x,z)=>x*65536+z;
- return (x,z,height)=>{
+ return (x,z,height,y=0,broad=false)=>{
   const i=Math.floor(x/7),j=Math.floor(z/7);
   const radius=Math.min(3.45,.71+height*.121);
   for(let a=i-1;a<=i+1;a++)for(let b=j-1;b<=j+1;b++){
@@ -14,7 +14,7 @@ export function treeSites(onPlant){
   const k=key(i,j);
   if(!cells.has(k))cells.set(k,[]);
   cells.get(k).push({x,z,radius});
-  onPlant?.(x,z,height);
+  onPlant?.(x,z,height,y,broad);
   return true;
  };
 }

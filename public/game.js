@@ -83,7 +83,6 @@ let timeMode=savedTime||'night';
 const sky=lighting(scene,renderer,moon);sky.setMode(timeMode);
 const post=new Post(renderer,scene,camera);
 const mirrors=new CockpitMirrors(renderer.extensions.has('EXT_color_buffer_float'));
-const roadReflections=new RoadReflections();
 
 // ---------------------------------------------------------------- the city
 let corridor=null,launching=false;
@@ -212,9 +211,10 @@ const bmwReady=new Promise(resolve=>bmwDone=resolve);
 const makeCanvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const makeTexture=canvas=>{const t=new THREE.CanvasTexture(canvas);t.flipY=false;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;};
 // A car's own lamps: one instance, on its sprung body.
-function ownLamps(parts,spec,map,parent){const mesh=lampMesh(modelLamps(parts,spec).geometry,lampMaterial(map),1);parts.forEach(p=>p.geometry.dispose());mesh.count=1;mesh.setMatrixAt(0,new THREE.Matrix4());mesh.name='own lamps';parent.add(mesh);return mesh;}
+function ownLamps(parts,spec,map,parent){const {geometry,glows}=modelLamps(parts,spec),mesh=lampMesh(geometry,lampMaterial(map),1);mesh.userData.lights={glows};parts.forEach(p=>p.geometry.dispose());mesh.count=1;mesh.setMatrixAt(0,new THREE.Matrix4());mesh.name='own lamps';parent.add(mesh);return mesh;}
 const streetLit=roots=>{const lit=new Set();for(const root of roots)root.traverse(o=>{if(o.isMesh)for(const m of [].concat(o.material))if(!lit.has(m)){lit.add(m);streetLitVehicle(m);}});};
 const traffic=new TrafficRenderer(scene,240);
+const roadReflections=new RoadReflections(sky.finishSky,traffic.spill.beam);
 async function readyToDrive(){if(!modelReady)return;
  // Multiplayer needs the BMW even on courses that have no traffic.
  traffic.addBMW(player);mirrors.fit(rides.bmw);detailCabin(rides.bmw);studio?.populate(traffic);traffic.ready=trafficReady=true;
@@ -1049,7 +1049,7 @@ function update(dt,time){
  if(started)placeCar(drawnPose(live));
  else {player.matrix.identity();player.matrixWorldNeedsUpdate=true;carPos.set(0,0,0);carLighting.carOrigin.value.set(0,0,0);}
  const rear=mirrors.prepare(ride,started&&!editing&&cam===0,quality.lean,dt,quality.mirrorWidth);
- traffic.update(drawables(),dt,camera,scene.fog.density,rear);
+ traffic.update(drawables(),dt,camera,scene.fog.density,rear,started?player.matrix:null,ride.lamps?.userData.lights,braking,turnSignal);
  if(car!==afterfire.car||!live||paused||lap?.lock)afterfire.reset(car);
  plume.update(ride.id,afterfire.packet,dt,null,live&&!paused&&car.nitroActive,quality.lean,car.v);
  for(const [id,pose] of remotePoses){
@@ -1085,7 +1085,7 @@ function update(dt,time){
   syncRoomSky(clock.sky);
   sky.update(worldTime,camera,shared?clock.now(local):Date.now());
   sunThroughClouds(moon,carPos,sky.state,worldTime);
-  updateWoodLight(carPos,sky.state.lightDir,quality.lean);
+  updateWoodLight(carPos,sky.state.lightDir,quality.lean,quality.reflections<256);
   climate.update(dt,sky.state,quality.lean,carFwd,car.u,!!courseScene,courseScene?curveS:car.s-GRAND.start,carPos,elapsed);
  }
  const lamps=started?daylight():1;

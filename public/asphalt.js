@@ -1,4 +1,4 @@
-import {groundLight} from './forest-light.js';
+import {groundLight,forestView,canopyReflection} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
 import {sunPatches} from './sunlight.js';
 import * as T from './assets/three.module.js';
@@ -39,6 +39,7 @@ export function roadsideLight(shader){
 // Load before shader warm-up. The two courses use the same measured
 // aggregate and surface normals at the same scale, in their own road UVs.
 const aggregate={value:null},surfaceNormal={value:null},wear={value:null},grit={value:null};
+export const roadGrain=()=>aggregate.value;
 export async function loadPavement(assetURL=url=>url){
  const loader=new T.TextureLoader();
  await Promise.all([[aggregate,'asphalt_01_diff_1k.jpg'],[surfaceNormal,'asphalt_01_nor_gl_1k.jpg'],[wear,'asphalt-wear.webp'],[grit,'alpine/gravel.webp']].map(async ([target,name])=>{
@@ -53,11 +54,11 @@ export async function loadPavement(assetURL=url=>url){
 
 export function pavementDetail(shader,coordinates){
  sunPatches(shader);groundLight(shader);
- Object.assign(shader.uniforms,weatherUniforms,wetMirror,roadLights,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
- shader.fragmentShader='uniform mat4 roadToCar; uniform float beamStrength,beamSpan; uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime,overcastDay,directOutput; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
+ Object.assign(shader.uniforms,weatherUniforms,wetMirror,roadLights,forestView,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
+ shader.fragmentShader=canopyReflection+'uniform mat4 roadToCar; uniform float beamStrength,beamSpan; uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime,overcastDay,directOutput; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
  .replace('#include <normal_fragment_maps>',`
   #include <normal_fragment_maps>
-  float localFilm=0.,dryGlint=0.,mineral=0.;
+  float localFilm=0.,dryGlint=0.,mineral=0.,dryBinder=0.;
   {
    vec2 metres=(${coordinates});
    // Rotate the scan off-axis and break up repetition using a much
@@ -125,6 +126,7 @@ export function pavementDetail(shader,coordinates){
    float exposed=${coordinates==='m'?'1.-bore':'1.-step(1.5,vRoad.w)*(1.-step(2.5,vRoad.w))'};
    float compact=clamp(.48+1.9*(machine.g-.31)+.16*lanes-.3*repairMask,0.,1.);
    mineral=cover*overcastDay*exposed;
+   dryBinder=cover*exposed*(1.-waterFilm)*(1.-snowAmount)*smoothstep(.045,.23,weatherHorizon.g);
    dryGlint=mineral*(1.-shoulder*.81)*(.42+.56*compact+.31*seal);
    float ripple=(texture2D(asphaltNormal,uvRoad*.35).r-.5);
    roughnessFactor=clamp(roughnessFactor+cover*(-.048-.17*seal-.104*lanes+.087*ripple)+gravel*.68,.45,.92);
@@ -166,6 +168,10 @@ export function pavementDetail(shader,coordinates){
   // The direct ACES path and AgX post pass have different toe curves.
   vec3 graphite=mix(vec3(.565,.58,.615),vec3(.71,.68,.64),directOutput);
   outgoingLight*=mix(vec3(1.),graphite,mineral);
+  // Black aggregate scatters some neutral light even in blue skylight.
+  // Apply to dry asphalt only, preserving the colour of painted curbs.
+  float grey=dot(outgoingLight,vec3(.245,.68,.075));
+  outgoingLight=mix(outgoingLight,vec3(grey),dryBinder*mix(.57,.23,directOutput));
   outgoingLight+=weatherHorizon*dryGlint*backscatter*.014*(1.-localFilm);
   if(localFilm>.02){
    vec3 eyeRay=normalize(vViewPosition);
@@ -178,6 +184,10 @@ export function pavementDetail(shader,coordinates){
    if(hasWetView){
     vec3 scenery=textureCube(wetScenery,bounceDir).rgb;
     reflectedSky=mix(reflectedSky,min(scenery,vec3(2.6)),.81);
+   }else if(hasCanopy){
+    vec3 site=cameraPosition-vViewPosition*mat3(viewMatrix);
+    float strength=1.-smoothstep(21.,55.,length(vViewPosition));
+    reflectedSky*=1.-.79*strength*nearbyTrees(bounceDir,site);
    }
    outgoingLight=mix(outgoingLight,reflectedSky,gloss*localFilm);
   }
