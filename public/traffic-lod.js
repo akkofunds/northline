@@ -1,4 +1,5 @@
 import * as THREE from './assets/three.module.js';
+import {rallyBodyUV} from './traffic-paint.js';
 import {patch} from './material-patch.js';
 // Untextured, vertex-coloured copies of a traffic model for mid and far range.
 // Each part's colours are baked from its own texture at its own UVs *before*
@@ -40,9 +41,10 @@ export function bakePart(part){
  for(let i=0;i<n;i++){
   P[i*3]=pos.getX(i)+c.x;P[i*3+1]=pos.getY(i)+c.y;P[i*3+2]=pos.getZ(i)+c.z;N[i*3]=nor.getX(i);N[i*3+1]=nor.getY(i);N[i*3+2]=nor.getZ(i);
   t[0]=t[1]=t[2]=1;
-  if(px){let u=uv.getX(i),v=uv.getY(i);if(mat){const a=mat[0]*u+mat[3]*v+mat[6],b=mat[1]*u+mat[4]*v+mat[7];u=a;v=b;}u-=Math.floor(u);v-=Math.floor(v);
+  let u,v;
+  if(px){u=uv.getX(i);v=uv.getY(i);if(mat){const a=mat[0]*u+mat[3]*v+mat[6],b=mat[1]*u+mat[4]*v+mat[7];u=a;v=b;}u-=Math.floor(u);v-=Math.floor(v);
    const x=Math.min(px.w-1,Math.floor(u*px.w)),y=Math.min(px.h-1,Math.floor((flipY?1-v:v)*px.h)),o=(y*px.w+x)*4;t[0]=LINEAR[px.data[o]];t[1]=LINEAR[px.data[o+1]];t[2]=LINEAR[px.data[o+2]];}
-  let paint=part.paint==='all';if(part.paint==='mask'&&px&&test(t[0],t[1],t[2])){paint=true;t[0]=t[1]=t[2]=1;}
+  let paint=part.paint==='all';if(part.paint==='mask'&&px&&(test(t[0],t[1],t[2])||(test===rallyPaintTest&&t[0]<.3&&rallyBodyUV(u,flipY?1-v:v)))){paint=true;t[0]=t[1]=t[2]=1;}
   if(part.glass){C.set(GLASS,i*3);}
   else if(paint){C[i*3]=C[i*3+1]=C[i*3+2]=1;}
   else{const vr=vc?vc.getX(i):1,vg=vc?vc.getY(i):1,vb=vc?vc.getZ(i):1;C[i*3]=Math.min(1,base.r*t[0]*vr+glow[0]);C[i*3+1]=Math.min(1,base.g*t[1]*vg+glow[1]);C[i*3+2]=Math.min(1,base.b*t[2]*vb+glow[2]);}

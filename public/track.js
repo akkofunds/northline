@@ -1,3 +1,4 @@
+import {makeLoop,BORES,CROSSINGS,sectorAt} from './grand-loop.js';
 import {streetHeight} from './elevation.js';
 // A session uses one surface for the player, remote cars and tyre forces.
 let ground=streetHeight,groundSlope=null;
@@ -360,7 +361,8 @@ const LIST=[
  {key:'bayshore',name:'Bayshore Line',kind:'circuit',S:bay,edge:EDGE,deck:DECK,lanes:LANES},
  {key:'ring',name:'Inner Ring',kind:'circuit',S:ring,edge:EDGE,deck:DECK,lanes:LANES},
  ...ramps.map(def=>def.S.closed?{...def,edge:EDGE,deck:DECK,lanes:LANES}:
-  {...def,kind:def.kind||'ramp',edge:RAMP_EDGE,deck:RAMP_DECK,lanes:1})
+  {...def,kind:def.kind||'ramp',edge:RAMP_EDGE,deck:RAMP_DECK,lanes:1}),
+ {key:'grand',name:'Alpenpass',kind:'circuit',S:makeLoop(alignPI,resample,pchip),edge:EDGE,deck:DECK,lanes:LANES}
 ];
 let total=0;for(const r of LIST)total+=r.S.count;
 const T={count:total,step:STEP,x:new Float64Array(total),y:new Float64Array(total),z:new Float64Array(total),h:new Float64Array(total),k:new Float64Array(total),g:new Float64Array(total),b:new Float64Array(total),part:new Uint8Array(total),road:new Uint8Array(total),u:new Float64Array(total),local:new Float64Array(total)};
@@ -372,7 +374,9 @@ export const ROADS=[];
  i0+=S.count;});}
 const SAMPLE_OF=LIST.map(r=>r.S);
 export const ROAD=Object.freeze(Object.fromEntries(ROADS.map(r=>[r.key,r])));
-export const CIRCUITS=Object.freeze(ROADS.filter(r=>r.closed));
+export const GRAND=ROAD.grand;
+// The connected circuits of the original interchange network.
+export const CIRCUITS=Object.freeze(ROADS.filter(r=>r.closed&&r!==GRAND));
 // Total length of road in the network.
 export const TRACK_LENGTH=ROADS.reduce((sum,r)=>sum+r.length,0);
 export const A_LENGTH=bay.U;
@@ -405,9 +409,9 @@ export const RING_TUNNEL=Object.freeze([...ring.tunnel]);
 // both Bayshore carriageways, the park on the ring, which wraps round the
 // ring's start and so comes in two pieces) and the bay bridge.
 const span=(road,a,b)=>Object.freeze({road,from:Math.min(a,b),to:Math.max(a,b)});
-export const TUNNELS=Object.freeze([span(0,eastS(TUNNEL.from),eastS(TUNNEL.to)),span(0,westS(TUNNEL.from),westS(TUNNEL.to)),
+export const TUNNELS=Object.freeze([...BORES.map(([a,b])=>span(GRAND.index,a,b)),span(0,eastS(TUNNEL.from),eastS(TUNNEL.to)),span(0,westS(TUNNEL.from),westS(TUNNEL.to)),
  ...(ring.tunnel[0]>ring.tunnel[1]?[span(1,ring.tunnel[0],ring.length),span(1,0,ring.tunnel[1])]:[span(1,ring.tunnel[0],ring.tunnel[1])])]);
-export const BRIDGES=Object.freeze([span(0,eastS(BRIDGE.from),eastS(BRIDGE.to)),span(0,westS(BRIDGE.from),westS(BRIDGE.to))]);
+export const BRIDGES=Object.freeze([...CROSSINGS.map(([a,b])=>span(GRAND.index,a,b)),span(0,eastS(BRIDGE.from),eastS(BRIDGE.to)),span(0,westS(BRIDGE.from),westS(BRIDGE.to))]);
 export const inTunnel=(road,l)=>TUNNELS.some(t=>t.road===road&&l>=t.from&&l<=t.to);
 // The eastbound deck under the westbound one (the double deck).
 const lowerDeck=(road,l)=>{if(road!==0)return false;const f=sampleFrame(bay,l,tmpFrame);return f.part===0&&bay.offsetB(f.u)<11&&bay.stackB(f.u)>5;};
@@ -592,7 +596,7 @@ export const DISTRICTS=Object.freeze([
  {name:'East Bay',style:'east',x:6660,z:-670}
 ].map(d=>Object.freeze(d)));
 export function districtAt(x,z){let best=DISTRICTS[0],bd=Infinity;for(const d of DISTRICTS){const dd=(d.x-x)**2+(d.z-z)**2;if(dd<bd){bd=dd;best=d;}}return best;}
-export function district(s,x=0){if(inCity(s))return districtAt(x,CITY-s);frame(s,tmp);return districtAt(tmp.x,tmp.z);}
+export function district(s,x=0){if(roadAt(s)===GRAND)return sectorAt(localS(s));if(inCity(s))return districtAt(x,CITY-s);frame(s,tmp);return districtAt(tmp.x,tmp.z);}
 
 // Drivers meet in the parking area's lot: eight to an aisle, facing the exit.
 export function meetSpawn(slot=0){

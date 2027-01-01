@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {bloomSource} from './material-patch.js';
+import {noise} from './night-materials.js';
 import {bakedMaterial} from './traffic-lod.js';
 
 // The parked car shares the driving rig, including its real lights, plates
@@ -12,11 +14,24 @@ export function parkingDeck(scene,renderer){
  };
  const basic=(color,gain=1)=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(gain)});
  const cement=new T.MeshStandardMaterial({color:0x444951,roughness:.88});
+ cement.onBeforeCompile=shader=>{
+  shader.uniforms.cementGrain={value:noise()};
+  shader.vertexShader='varying vec3 vConcrete;\n'+shader.vertexShader.replace('#include <project_vertex>',
+   '#include <project_vertex>\n vConcrete=(instanceMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader='uniform sampler2D cementGrain;varying vec3 vConcrete;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   vec2 uv=vec2(vConcrete.x+.89*vConcrete.z,vConcrete.y);
+   vec4 stain=texture2D(cementGrain,uv*vec2(.22,.056));
+   float pores=texture2D(cementGrain,uv*1.6).r;
+   float joint=abs(fract(vConcrete.y*.73)-.5);
+   diffuseColor.rgb*=(.22+.64*pores+.69*stain.g)*(.6+.4*smoothstep(.001,.009+fwidth(joint),joint));
+  `);
+ };
  const graphite=new T.MeshStandardMaterial({color:0x14171d,roughness:.66});
  const aluminum=new T.MeshStandardMaterial({color:0x596471,metalness:.7,roughness:.32});
  const white=new T.MeshStandardMaterial({color:0xc8c3b6,roughness:.61});
  const red=new T.MeshStandardMaterial({color:0xa32c1d,roughness:.63});
  const strip=basic('#ffe7cb',7),cool=basic('#d3efff',5.6),tail=basic('#ff250b',3.5);
+ for(const m of [strip,cool,tail])bloomSource(m);
  strip.fog=cool.fog=false;strip.toneMapped=cool.toneMapped=false;
  // Translucent light spread on the fixtures also works in the direct renderer.
  const flare=document.createElement('canvas');flare.width=flare.height=128;
@@ -28,10 +43,15 @@ export function parkingDeck(scene,renderer){
  function lightSpread(x,y,z){const s=new T.Sprite(halo);s.position.set(x,y,z);s.scale.set(4.3,1.5,1);root.add(s);}
  // Fine aggregate, oil patches, expansion cuts, pools from the strip lights
  // and smeared light reflections. The spots remain fixed in world space.
+ const mirror=new T.PerspectiveCamera(),axis=new T.Vector3(),focus=new T.Vector3();
+ const shine={value:null},project={value:new T.Matrix4()},reflectance={value:0};
+ let pool=null,refresh=0;
  const floor=new T.Mesh(new T.PlaneGeometry(86,32),new T.ShaderMaterial({
+ uniforms:{shine,project,reflectance},
  vertexShader:`varying vec3 wp;
  void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
  fragmentShader:`varying vec3 wp;
+ uniform sampler2D shine;uniform mat4 project;uniform float reflectance;
  float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  float noise2(vec2 p){vec2 c=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(c),hash(c+vec2(1,0)),f.x),mix(hash(c+vec2(0,1)),hash(c+1.),f.x),f.y);}
@@ -51,6 +71,24 @@ export function parkingDeck(scene,renderer){
   line=max(line,1.-smoothstep(.028,.047+fwidth(p.y),abs(lane-3.12)));
   col=mix(col,vec3(.34,.32,.28)*(.42+light),line*(.4+pat));
   col*=.48+.76*pat;
+  // Broom marks break up the reflected strips at grazing angles.
+  float brush=noise2(p*vec2(2.,34.));
+  float sheen=.36*brush+.64*noise2(p*vec2(1.3,.85));
+  vec3 eye=normalize(wp-cameraPosition);
+  vec2 hit=p-eye.xz*3.08/min(-.03,eye.y);
+  float strip=exp(-abs(hit.y+3.13)*1.15)*exp(-.073*hit.x*hit.x);
+  col+=vec3(.56,.69,.84)*strip*(.13+.38*sheen);
+  col+=vec3(.39,.026,.009)*exp(-abs(p.y-1.8)-.14*abs(p.x))*(.3+.3*brush);
+  if(reflectance>0.){
+   vec4 projected=project*vec4(wp,1.);
+   vec2 uv=.5+.5*projected.xy/projected.w;
+   vec2 skew=vec2(grain-.5,brush-.5)*vec2(.005,.016)+.008*(pat-.5);
+   vec3 mirrored=texture2D(shine,uv+skew).rgb*.4;
+   mirrored+=.3*(texture2D(shine,uv-skew*.72).rgb+texture2D(shine,uv+skew*.38).rgb);
+   float fresnel=pow(1.-abs(eye.y),3.);
+   float poolMask=smoothstep(.2,.84,sheen)*(.35+fresnel);
+   col+=min(mirrored,vec3(1.72))*reflectance*(.105+.52*poolMask);
+  }
   col*=mix(.16,1.,smoothstep(.7,1.56,max(abs(p.x),abs(p.y)*.45)));
   col*=mix(.22,1.,smoothstep(.6,1.35,max(abs(mod(p.x+1.7,3.4)-1.7),abs(lane-5.8)*.47)));
   gl_FragColor=vec4(col*exp(-.052*max(0.,d-6.)),1.);
@@ -58,6 +96,23 @@ export function parkingDeck(scene,renderer){
   #include <colorspace_fragment>
  }`}));
  floor.rotation.x=-Math.PI/2;floor.position.set(-13,-.018,-5);root.add(floor);
+ // Cable trays, perimeter strip and suspended fluorescent housings.
+ for(const z of [1.8,1.96,-6.4,-6.64]){
+  box(z>0?red:aluminum,-13,3.02,z,78,.077,.082);
+  for(let x=-42;x<12;x+=2.9)box(graphite,x,3.13,z,.045,.36,.19);
+ }
+ for(const z of [2.77,-14.44])box(tail,-11,.93,z,70,.028,.04);
+ for(let i=-6;i<3;i++){
+  const x=6.8*i;
+  for(const z of [-5.28,-6.79]){
+   box(aluminum,x,3.15,z,5.6,.16,.26);
+   box(cool,x,3.055,z,5.51,.04,.091);
+  }
+  for(const side of [-1,1]){
+   box(graphite,x+side*2.61,3.2,-6.04,.055,.08,1.96);
+   box(aluminum,x+side*2.48,3.25,-6.04,.05,.1,1.96);
+  }
+ }
  box(graphite,-13,3.46,-5,82,.22,24);
  for(const z of [3.1,-14.7]){
   box(cement,-13,1.68,z,82,3.4,.2);
@@ -102,10 +157,10 @@ export function parkingDeck(scene,renderer){
  const key=(color,power,x,y,z,dist)=>{
   const light=new T.PointLight(color,power,dist,2);light.position.set(x,y,z);root.add(light);
  };
- key('#ffebcf',46,1.2,3,-1.65,8);
- key('#d0eaff',29,-3.2,2.5,-3.3,9);
+ key('#ffebcf',54,1.2,3,-1.65,8);
+ key('#c0eaff',48,-3.2,2.5,-3.3,9);
  key('#ffa46a',17,1.4,2.7,2.32,5);
- key('#ff2f19',8,.3,.8,2.5,4);
+ key('#ff2f19',13,.3,.8,2.5,4);
  // A local HDR light rig creates long moving reflections along the paint.
  const env=new T.Scene();env.background=new T.Color(.014,.019,.029);
  const card=(x,y,z,w,h,colour,intensity)=>{
@@ -152,7 +207,38 @@ export function parkingDeck(scene,renderer){
    camera.fov=2*Math.atan((narrow?6.7:9.1)/(2*r*camera.aspect))*180/Math.PI;
    camera.near=.08;camera.updateProjectionMatrix();
   },
+  // One low-resolution view for the rough deck. Reproject the last
+  // capture in world space as the showroom camera moves between frames.
+  reflect(camera,dt,enabled){
+   if(!enabled){
+    reflectance.value=0;
+    if(pool){pool.dispose();pool=shine.value=null;}
+    return;
+   }
+   if(!pool){
+    pool=new T.WebGLRenderTarget(544,Math.max(180,Math.round(544/Math.max(.72,camera.aspect))),{type:T.HalfFloatType});
+    shine.value=pool.texture;refresh=0;
+   }
+   refresh-=dt;if(refresh>0)return;
+   refresh=1/18;
+   mirror.projectionMatrix.copy(camera.projectionMatrix);
+   mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+   mirror.position.copy(camera.position);mirror.position.y=2*floor.position.y-mirror.position.y;
+   camera.getWorldDirection(axis);axis.y*=-1;
+   mirror.up.set(0,1,0).applyQuaternion(camera.quaternion);mirror.up.y*=-1;
+   mirror.lookAt(focus.copy(mirror.position).add(axis));mirror.updateMatrixWorld(true);
+   project.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+   const target=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate;
+   floor.visible=false;renderer.shadowMap.autoUpdate=false;
+   try{
+    renderer.setRenderTarget(pool);
+    renderer.render(scene,mirror);reflectance.value=1;
+   }finally{
+    renderer.setRenderTarget(target);renderer.shadowMap.autoUpdate=shadows;floor.visible=true;
+   }
+  },
   close(){
+   pool?.dispose();pool=shine.value=null;
    scene.remove(root);reflection.dispose();
    root.traverse(o=>{if(o.isMesh){if(!o.geometry.attributes.surface)o.geometry.dispose();o.material.dispose();if(o.isInstancedMesh)o.dispose();}});
    signs.dispose();halo.dispose();glow.dispose();

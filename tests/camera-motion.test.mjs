@@ -1,3 +1,4 @@
+import {KIND} from '../public/traffic-config.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4,PerspectiveCamera,Vector3} from '../public/assets/three.module.js';
@@ -55,4 +56,28 @@ test('V eases yaw, zoom and pitch home along the shorter arc and yields to dragg
  orbit.yaw=2;
  motion.recenter(orbit);orbit.dragging=true;motion.orbit(orbit,home,.4);
  assert.equal(orbit.yaw,2);assert.equal(motion.center,null);
+});
+test('chase camera clears tall vehicles and settles without lifting for the next lane',()=>{
+ const motion=new CameraMotion(),up=new Vector3(0,1,0),lens=new Vector3();
+ const pos=new Vector3(0,0,6.6),matrix=new Matrix4().setPosition(pos);
+ const truck={kind:KIND.pickup,id:'pickup'},states=new Map([[truck.id,{pos,matrix}]]);
+ const step=(fresh=false)=>motion.clearRoof(lens.copy(chase),up,[truck],states,1/60,fresh);
+ assert(step(true)>.5);
+ assert(lens.y>2.5);
+ truck.kind=KIND.semi;
+ pos.z=11;
+ for(let i=0;i<20;i++)step();
+ assert(lens.y>4.5);
+ pos.x=3.7;
+ let last=step();
+ assert(last>2);
+ for(let i=0;i<100;i++){
+  const next=step();
+  assert(next<last);
+  last=next;
+ }
+ assert(last<.01);
+ assert.equal(step(true),0);
+ pos.set(0,0,21);
+ assert.equal(step(true),0);
 });

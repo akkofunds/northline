@@ -8,10 +8,8 @@ import {rigCar,carLampParts,carTrafficParts} from './car-rig.js';
 // direction). The column-mounted paddles, the stalks and the column stay
 // with the dashboard, as in the real car.
 export const SVJ=Object.freeze({
- // The driver's eyes (left-hand drive), a little ahead of the seat's: the
- // cabin is low, and from here the windscreen shows 14 degrees of road and
- // sky between the roof lining and the instrument hood (11 from the seat).
- eye:Object.freeze([-.375,.95,.12]),
+ // Just below the visor, centred on the steering column.
+ eye:Object.freeze([-.375,.918,.071]),
  bonnet:Object.freeze([0,.99,-1.08]),   // the bonnet camera, at the foot of the windscreen
  // The cabin, from the foot of the windscreen to the bulkhead behind the
  // seats, between the door cards and under the roof lining (for the cockpit's light).

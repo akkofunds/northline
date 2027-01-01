@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {wetMirror} from './asphalt.js';
+import {canopyProbe} from './trees.js';
 import {patch,unpatch} from './material-patch.js';
 
 // Keep the filtered HDR environment for diffuse light and broad highlights.
@@ -14,29 +16,51 @@ const reflection=`
   // Keep the diffuse pigment visible in shadow. The clearcoat is strongest
   // at grazing angles, and almost absent on matte finishes.
   outgoingLight=outgoingLight*(1.-gloss*(.12+.19*grazing))
-   +min(local,vec3(4.))*(.075+.33*grazing)*gloss;
+   +min(local,vec3(4.))*(.103+.42*grazing)*gloss;
  #endif
+ #include <opaque_fragment>
+`;
+
+// Use the same six faces for the outside glass. Preserve the transmission
+// model at normal incidence and let the tree line come through at an angle.
+const glassReflection=`
+ vec3 viewRay=normalize(vViewPosition);
+ vec3 skyRay=inverseTransformDirection(reflect(-viewRay,normal),viewMatrix);
+ float rim=pow(1.-clamp(dot(viewRay,normal),0.,1.),3.);
+ vec3 skyline=min(vec3(3.),textureCube(roadView,skyRay).rgb);
+ outgoingLight=mix(outgoingLight,skyline,.16+.39*rim);
+ diffuseColor.a=mix(diffuseColor.a,1.,.08+.42*rim);
  #include <opaque_fragment>
 `;
 
 export class RoadReflections{
  constructor(){
   this.view={value:null};
-  this.patch=shader=>{
+  this.glass=new Set();
+  const layer=code=>shader=>{
    shader.uniforms.roadView=this.view;
    shader.fragmentShader='uniform samplerCube roadView;\n'+shader.fragmentShader
-    .replace('#include <opaque_fragment>',reflection);
+    .replace('#include <opaque_fragment>',code);
   };
+  this.patch=layer(reflection);this.glaze=layer(glassReflection);
  }
  bind(ride){
   if(this.ride===ride)return;
   if(this.ride)for(const m of this.ride.paints)unpatch(m,'road-reflection');
+  for(const m of this.glass)unpatch(m,'window-reflection');
+  this.glass.clear();
   this.ride=ride;
-  if(ride)for(const m of ride.paints)patch(m,'road-reflection',this.patch);
+  if(!ride)return;
+  for(const m of ride.paints)patch(m,'road-reflection',this.patch);
+  for(const g of ride.cabin?.glazing||[])for(const m of [].concat(g.outside)){
+   if(m.isMeshStandardMaterial&&/^(Window|Windows_alpha|glasswindshiled|glass)$/.test(m.name))this.glass.add(m);
+  }
+  for(const m of this.glass)patch(m,'window-reflection',this.glaze);
  }
  configure(root,quality,ride){
-  const size=root&&quality.reflections>=256?quality.reflections/4:0;
+  const size=root&&quality.reflections>=256?quality.reflections/2:0;
   if(size!==(this.target?.width||0)){
+   wetMirror.wetScenery.value=null;wetMirror.hasWetView.value=false;
    this.target?.dispose();
    this.target=this.camera=this.view.value=null;
    this.dirty=false;
@@ -66,7 +90,8 @@ export class RoadReflections{
   // keeping a common origin until the entire cube has been refreshed.
   const count=this.dirty||camera.position.distanceToSquared(centre)>6400?6:1;
   if(count===6)this.face=0;
-  renderer.shadowMap.autoUpdate=false;
+  renderer.shadowMap.autoUpdate=false;canopyProbe.value=true;
+  wetMirror.wetScenery.value=null;wetMirror.hasWetView.value=false;
   try{
    if(!this.face){
     camera.position.copy(centre);camera.position.y+=1.08;camera.updateMatrixWorld(true);
@@ -78,7 +103,8 @@ export class RoadReflections{
    }
    this.dirty=false;
   }finally{
-   renderer.setRenderTarget(previous);
+   canopyProbe.value=false;renderer.setRenderTarget(previous);
+   wetMirror.wetScenery.value=this.view.value;wetMirror.hasWetView.value=true;
    renderer.shadowMap.autoUpdate=shadows;
   }
  }

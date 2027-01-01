@@ -1,6 +1,7 @@
 import * as THREE from './assets/three.module.js';
 import {EDGE,RAMP_EDGE,LANE_WIDTH,MODE,LAMP_SPACING,DASH_PERIOD,LOT,LOT_SHIFT,LOT_LAYOUT,AUX} from './track.js';
 export {MODE};
+import {pavementDetail} from './asphalt.js';
 import {patch} from './material-patch.js';
 
 // Street lighting along the expressways. Lamps hang from poles on the
@@ -109,6 +110,7 @@ void streetLighting(inout ReflectedLight reflectedLight,const in PhysicalMateria
 export function streetLit(material,{key,extraPars='',extraFragment='',extraUniforms={}}={}){
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,nightUniforms,extraUniforms);
+  if(key==='asphalt')pavementDetail(shader,'vRoad.xy');
   shader.vertexShader=LIT_VERTEX+'\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vRoad=aRoad;vFwd=aFwd;vRight=aRight;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
   shader.fragmentShader=LIT_FRAGMENT_HEAD+'\n'+extraPars+'\n'+shader.fragmentShader
    .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LIT_FRAGMENT_PARS)
@@ -128,7 +130,7 @@ export function streetLit(material,{key,extraPars='',extraFragment='',extraUnifo
 export const carLighting={carRoad:{value:new THREE.Vector4(0,0,0,MODE.open)},carFwd:{value:new THREE.Vector3(0,0,-1)},carOrigin:{value:new THREE.Vector3()},
  // The cockpit view (the player's car only): the cabin's opaque surfaces,
  // inside a box in the car's own frame (cabinInverse: world to car), take
- // their sky light cabinFill times over and cabinGlow more, as eyes adjust
+ // a little extra diffuse light and attenuate reflections under the roof
  // to the cabin; everything else, the glass and other views are unchanged.
  cabinInverse:{value:new THREE.Matrix4()},cabinCenter:{value:new THREE.Vector3()},cabinHalf:{value:new THREE.Vector3()},cabinFill:{value:0},cabinGlow:{value:new THREE.Color(0)}};
 const VEHICLE_VERTEX_HEAD=`
@@ -163,7 +165,7 @@ export const NIGHT_CAP=.92,DAY_CAP=1.9;
 const NIGHT_CAP_FRAGMENT=`
  {vec3 lit=outgoingLight-totalEmissiveRadiance;float peak=max(lit.r,max(lit.g,lit.b)),cap=mix(${DAY_CAP.toFixed(2)},${NIGHT_CAP.toFixed(2)},clamp(lamps,0.,1.));
   if(peak>cap)lit*=cap/peak;outgoingLight=lit+totalEmissiveRadiance;}`;
-const CABIN_FRAGMENT_HEAD='uniform vec3 cabinCenter;uniform vec3 cabinHalf;uniform float cabinFill;uniform vec3 cabinGlow;varying vec3 vCarLocal;uniform float lamps;';
+const CABIN_FRAGMENT_HEAD='uniform mat4 cabinInverse;uniform vec3 cabinCenter;uniform vec3 cabinHalf;uniform float cabinFill;uniform vec3 cabinGlow;varying vec3 vCarLocal;uniform float lamps;';
 // The darker a surface, the more it is lifted: dark trim up to (1 + fill)
 // times, bright trim and sunlit patches hardly at all, so nothing washes out.
 const CABIN_FRAGMENT=`
@@ -172,8 +174,31 @@ const CABIN_FRAGMENT=`
   if(inCabin>0.){
    vec3 total=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+reflectedLight.directSpecular+reflectedLight.indirectSpecular;
    float lift=1.+cabinFill*inCabin/(1.+10.*dot(total,vec3(.2126,.7152,.0722)));
-   reflectedLight.directDiffuse*=lift;reflectedLight.indirectDiffuse*=lift;reflectedLight.directSpecular*=lift;reflectedLight.indirectSpecular*=lift;
-   reflectedLight.indirectDiffuse+=cabinGlow*inCabin*BRDF_Lambert(material.diffuseColor);}}
+   // Reduce the sky contribution under the roof. Model light from
+   // the windscreen and side glass, preserving glints and instrument LEDs.
+   vec3 seat=(vCarLocal-cabinCenter)/max(cabinHalf,vec3(.01));
+   float window=max(smoothstep(.55,.97,abs(seat.x)),smoothstep(.29,.88,-seat.z));
+   float high=smoothstep(-.37,.65,seat.y);
+   float aperture=.31+.36*window+.24*high;
+   float occlusion=mix(1.,aperture,inCabin);
+   float fresnel=pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),3.);
+   reflectedLight.directDiffuse*=lift*occlusion;
+   reflectedLight.indirectDiffuse*=lift*mix(occlusion,1.,.08);
+   reflectedLight.directSpecular*=mix(occlusion,1.,.32+fresnel*.37);
+   reflectedLight.indirectSpecular*=mix(occlusion,1.,.12+fresnel*.53);
+   // Cool skylight grazing the top of the wheel and dashboard. Work in
+   // car coordinates so looking around leaves the highlights in place.
+   vec3 n=mat3(cabinInverse)*inverseTransformDirection(normal,viewMatrix);
+   float skySide=max(0.,dot(n,vec3(-.53,.83,-.17)));
+   float edgeLight=0.;
+   #if NUM_DIR_LIGHTS > 0
+    vec3 sunlight=mat3(cabinInverse)*inverseTransformDirection(directionalLights[0].direction,viewMatrix);
+    float access=smoothstep(-.4,.4,-sunlight.z+.43*abs(sunlight.x));
+    edgeLight=access*max(0.,dot(n,sunlight))*(1.-lamps);
+   #endif
+   float velvet=fresnel*.023+.015*skySide*skySide+.021*edgeLight;
+   vec3 bounce=BRDF_Lambert(material.diffuseColor)*(1.+.84*skySide);
+   reflectedLight.indirectDiffuse+=cabinGlow*inCabin*(bounce+velvet*material.roughness);}}
  #endif`;
 const GLINT_FRAGMENT=`
  reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(${GLINT_CAP.toFixed(2)}));
@@ -207,17 +232,47 @@ const ASPHALT_FRAGMENT=`{
  vec4 n1=texture2D(noiseMap,vec2(x,s)*.19),n2=texture2D(noiseMap,vec2(x*.031,s*.011)),n3=texture2D(noiseMap,vec2(x,s)*.9);
  // Base: dark aggregate with patches; tyres polish the wheel tracks.
  float lanePos=fract((x+${(LANE_WIDTH*1.5).toFixed(3)})/${LANE_WIDTH.toFixed(3)})*${LANE_WIDTH.toFixed(3)};
- float tracks=mode<2.5&&abs(x)<${(LANE_WIDTH*1.5).toFixed(3)}?smoothstep(.6,.15,abs(abs(lanePos-${(LANE_WIDTH/2).toFixed(3)})-.92)):0.;
- float shade=.62+.3*n1.r+.22*(n2.g-.5)+.12*(n3.b-.5)-.12*tracks;
+ float tracks=mode<2.5&&abs(x)<${(LANE_WIDTH*1.5).toFixed(3)}?(1.-smoothstep(.105,.56,abs(abs(lanePos-${(LANE_WIDTH/2).toFixed(3)})-.9+.19*(n2.a-.5)))):0.;
+ float shade=.551+.134*n1.r+.154*(n2.g-.5)+.094*(n3.b-.5)-.076*tracks;
+ // Long grain in the traffic lanes, filled cracks, granite aggregate
+ // and an occluded gutter against the barrier.
+ vec4 wear=texture2D(noiseMap,vec2(x*.093,s*.0019));
+ float edgeDist=min(x+7.,8.5-x);
+ float run=1.-smoothstep(.03,.12+fwx,abs(abs(x)-5.99+.012*n1.b));
+ float gutter=1.-smoothstep(-.04,1.03,edgeDist);
+ float tar=1.-smoothstep(.008,.026+fwx,abs(lanePos-.13+.034*n1.b+.15*(wear.a-.5)));
+ shade*=.92+.24*wear.r-.24*tar-.32*run;
+ shade*=1.-.61*gutter;
+ // Narrow strips of poured concrete under the rail and a darker
+ // longitudinal joint between the gutter and the compacted asphalt.
+ float drain=1.-smoothstep(.501-fwx,.515+fwx,edgeDist);
+ float coldJoint=1.-smoothstep(.014,.034+fwx,abs(edgeDist-.52));
+ shade*=1.-.52*coldJoint;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.244,.222)*(.78+.46*n3.r),drain);
+ // Cool patches where the direct sun is cut by banks of valley cloud.
+ float valley=texture2D(noiseMap,vec2(x*.009+s*.00148,s*.00291)).a;
+ float shelter=smoothstep(.42,.76,valley+.07*(wear.b-.5));
+ shade*=1.-.096*shelter;
+ float fringe=smoothstep(3.,8.,abs(x)+.67*n1.g);
+ float leaves=smoothstep(.51,.65,n2.g*.63+wear.b*.21+n1.b*.16);
+ shade*=1.-.18*fringe*leaves;
+ float chip=smoothstep(.18,.69,n1.r*.21+n3.b*.79);
+ shade*=.86+.25*chip;
+ // Dust builds outside the travel lanes. Occasional dark transverse
+ // seams break up the long runs of rough, worn surface.
+ float dust=smoothstep(5.51,6.95,abs(x)+.34*n1.a);
+ float seal=abs(fract((s+1.6*x+n1.r*.5)*.0091)-.5);
+ shade*=1.-.25*(1.-smoothstep(.00012,.0006+fws*.0091,seal));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.172,.153,.135),dust*(.43+.52*n1.r));
  diffuseColor.rgb*=shade;
  // Damp aggregate is dielectric. Preserve a broad highlight through
  // the tyre tracks without turning complete lanes into mirrors.
  float damp=wetness*smoothstep(.32,.8,n2.g*.64+n1.a*.36);
- float grit=(n3.r-.5)*.33+(n1.b-.5)*.17;
+ float grit=(n3.r-.5)*.18+(n1.b-.5)*.1;
  diffuseColor.rgb*=1.+grit-.13*damp;
- roughnessFactor=clamp(roughnessFactor-.072*tracks-.08*damp+.07*(n3.b-.5),.49,.89);
+ roughnessFactor=clamp(roughnessFactor-.094*tracks-.107*damp+.17*(n3.b-.5)+.06*(wear.g-.5),.46,.9);
  vec3 paint=vec3(0.);float paintMask=0.;
- float worn=.75+.25*n3.r;
+ float worn=.68+.32*n3.r-.29*smoothstep(.56,.75,n1.r*.37+n3.b*.63);
  if(mode>3.5){
   // A ramp: its one lane between edge lines.
   float edgeL=lineMask(x,-1.85,.15,fwx),edgeR=lineMask(x,1.85,.15,fwx);
@@ -229,18 +284,19 @@ const ASPHALT_FRAGMENT=`{
   // mode's fraction) the edge line breaks into the wide dashes of a lane
   // that leaves or joins, and a new edge line runs along its far side.
   float aux=fract(vRoad.w+.002)*${AUX_CODE.toFixed(1)};
-  float edgeL=lineMask(x,-5.55,.15,fwx),edgeR=lineMask(x,5.55,.15,fwx);
+  // A darker strip of binder remains around the stripe where the
+  // shoulder meets the last asphalt pass. Keep the edges legible at speed.
+  float margin=lineMask(abs(x),5.55,.277,fwx);
+  diffuseColor.rgb*=1.-margin*(.33+.11*wear.g);
+  float edgeL=lineMask(x,-5.55,.17,fwx),edgeR=lineMask(x,5.55,.17,fwx);
   if(aux>.05){edgeR=lineMask(x,5.55,.3,fwx)*dashMask(s,6.,.5,fws);edgeR=max(edgeR,lineMask(x,5.55+aux*${((EDGE.right-RAMP_EDGE.left+1.85-5.55)/AUX).toFixed(4)},.15,fwx));}
   float lanes=(lineMask(x,-1.85,.13,fwx)+lineMask(x,1.85,.13,fwx))*dashMask(s,${DASH.toFixed(6)},.25,fws);
-  // Paired short lane marks, shoulder hatching and raised reflectors.
-  float twins=lineMask(abs(abs(x)-1.85),.25,.16,fwx)*dashMask(s,2.,.35,fws);
-  float section=smoothstep(.2,.55,sin(s*.014));
-  lanes=max(lanes,twins*section);
-  float hatch=smoothstep(5.8,6.,x)*dashMask(s+x,2.65,.22,fws+fwx)*(1.-step(.02,aux))*.8;
-  float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s,10.,.019,fws);
+  // Amber shoulder paint frames the white broken lane dividers.
+  float stud=lineMask(abs(x),5.81,.115,fwx)*dashMask(s-1.413,9.,.019,fws);
   totalEmissiveRadiance+=vec3(.9,.49,.14)*stud;
-  paintMask=max(hatch,max(edgeL,max(edgeR,lanes)));
-  paint=vec3(.91,.92,.89)*paintMask*worn;
+  paintMask=max(edgeL,max(edgeR,lanes));
+  float flecks=smoothstep(.19,.43,n1.b+.15*(n3.r-.5));
+  paint=mix(vec3(.89,.9,.9),vec3(1.13,.691,.049),max(edgeL,edgeR))*worn*(.81+.19*flecks);
  }else{
   // The parking area (shading x: the lot's edge at ${(RAMP_EDGE.right+LOT_SHIFT).toFixed(1)}): the ramp's lane with
   // its edge lines, then rows of 2.7 m bays with a line along the back of
@@ -258,10 +314,15 @@ const ASPHALT_FRAGMENT=`{
  vec3 bounce=mode>1.5&&mode<2.5?vec3(1.,.24,.04):vec3(.45,.7,1.);
  totalEmissiveRadiance+=dusk*(paint*.25+bounce*(.006+.057*strip*shoulder)*(.54+n2.g));
  diffuseColor.rgb=mix(diffuseColor.rgb,paint,paintMask);
+ if(mode<1.5){
+  // Pools of cool shade cast by the cloud deck drift across the pass.
+  float bank=texture2D(noiseMap,vWorld.xz*.00026+vec2(.00037,.00011)*time).g;
+  diffuseColor.rgb*=mix(vec3(.84,.88,.95),vec3(1.03,1.02,1.),smoothstep(.24,.55,bank));
+ }
  roughnessFactor=mix(roughnessFactor,.55,paintMask*(1.-wetness));
 }`;
 export function asphaltMaterial(){
- const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.105,.105,.11),roughness:.76,metalness:0});
+ const m=new THREE.MeshStandardMaterial({color:new THREE.Color(.087,.098,.122),roughness:.76,metalness:0});
  return streetLit(m,{key:'asphalt',extraPars:ASPHALT,extraFragment:ASPHALT_FRAGMENT});
 }
 // Concrete parapets, walls and tunnel linings, lit by the same lamps.
@@ -270,7 +331,7 @@ const CONCRETE_FRAGMENT=`{
  diffuseColor.rgb*=.78+.28*n1.r+.18*(n2.a-.5);
  // Panel joints every 6 m and grime at the foot.
  float joint=1.-smoothstep(.0,.04,abs(fract(vRoad.y/6.)-.5)-.47);
- diffuseColor.rgb*=1.-.25*joint-.25*smoothstep(.35,0.,vRoad.z)*(1.-n1.g*.5);
+ diffuseColor.rgb*=1.-.25*joint-.25*(1.-smoothstep(0.,.35,vRoad.z))*(1.-n1.g*.5);
 }`;
 export function litConcrete(color='#8d8b86',key='concrete'){
  const m=new THREE.MeshStandardMaterial({color,roughness:.88,metalness:0});

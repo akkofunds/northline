@@ -4,10 +4,10 @@ import {ROADS,JUNCTIONS,roadIndex,deckPoint,localS,inCity} from './track.js';
 const tach=globalThis.document?.getElementById('tach'),carLabel=globalThis.document?.getElementById('map-car');
 const ticks=globalThis.document?.getElementById('ticks'),needle=globalThis.document?.getElementById('needle');
 const arc=globalThis.document?.getElementById('rpm-trace');
-let last='',steps=8;
-export function instruments(id,name,redline,rpm){
+let last='',steps=8,shown=0,angle='';
+export function instruments(id,name,redline,rpm,dt){
  if(last!==id){
-  last=id;steps=Math.ceil(redline/1000);
+  last=id;shown=rpm;steps=Math.ceil(redline/1000);
   carLabel.textContent=name;
   let art='';
   for(let i=0;i<=steps*5;i++){
@@ -18,10 +18,16 @@ export function instruments(id,name,redline,rpm){
   }
   ticks.innerHTML=art;
  }
- const fill=Math.min(1,rpm/(steps*1000));
- arc.style.strokeDashoffset=100*(1-fill);
- needle.style.transform='rotate('+(-146+236*fill).toFixed(2)+'deg)';
+ // Drive the needle from frame time. Restarting an SVG transition and
+ // filtering the entire tachometer on every tick stalls some GPU backends.
+ shown+=(rpm-shown)*(1-Math.exp(-dt*27));
+ const fill=Math.min(1,shown/(steps*1000));
+ const next=(-146+236*fill).toFixed(1);
  tach.classList.toggle('limit',rpm>redline*.96);
+ if(next===angle)return;
+ angle=next;
+ arc.style.strokeDashoffset=100*(1-fill);
+ needle.style.transform='rotate('+angle+'deg)';
 }
 
 // Heading-up local view. The full survey map stays on M.

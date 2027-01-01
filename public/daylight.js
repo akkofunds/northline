@@ -80,7 +80,7 @@ export function windowShare(hour,weekday='Wed'){
 // Fixed skies for the time-of-day setting; 'live' follows the real clock.
 export const TIME_MODES=Object.freeze(['live','day','sunset','night']);
 const FIXED={
- day:{sun:{elevation:44,azimuth:208},moon:{elevation:-30,azimuth:40,illumination:.5,phase:.25,angle:0},hour:14.5,weekday:'Wed'},
+ day:{sun:{elevation:31.5,azimuth:161},moon:{elevation:-30,azimuth:40,illumination:.5,phase:.25,angle:0},hour:14.5,weekday:'Wed'},
  sunset:{sun:{elevation:2.2,azimuth:241},moon:{elevation:24,azimuth:118,illumination:.92,phase:.46,angle:0},hour:16.4,weekday:'Fri'},
  night:{sun:{elevation:-48,azimuth:20},moon:{elevation:34,azimuth:332,illumination:.82,phase:.4,angle:0},hour:22.4,weekday:'Fri'}
 };

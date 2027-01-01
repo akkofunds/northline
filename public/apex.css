@@ -226,3 +226,16 @@ body.playing #hud footer #sound{white-space:nowrap}
 @media(max-height:480px){
  #menu #tab-drive .section-heading{display:none}
 }
+#menu .drive-options{grid-template-columns:.87fr 1.27fr 1fr;gap:8px}
+#menu .drive-options select{font-size:13px;padding-inline:8px 19px}
+#pause-panel .pause-body .pause-graphics.carry-setting{display:block;grid-column:auto}
+#pause-panel .pause-body .carry-setting select{margin-top:7px;min-width:0}
+@media(max-width:460px){
+ #menu .drive-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #menu .drive-options label:last-child{grid-column:1/-1}
+}
+
+/* Keep the indicators and map usable while driving by the real instruments. */
+body.cockpit.instruments-only #hud #dash .speedo{background:none;pointer-events:none}
+body.cockpit.instruments-only #dash .speedo>:not(.turn){visibility:hidden}
+body.cockpit.instruments-only #dash .turn:not(.on){opacity:.08}

@@ -259,11 +259,16 @@ export function stepCar(car,input,dt,road){
   // A quick flick, unwinding the steering, or lifting the throttle trims it.
   const angle=clamp(input.driftAngle??80,40,80)*Math.PI/180;
   const push=clamp((into-.42)/.58,0,1)*clamp((car.throttle-.42)/.58,0,1);
-  car.commit=clamp(car.commit+dt*(push*4-3),0,2.15);
-  const mix=clamp((car.commit-.78)/1.37,0,1);
+  // Feed one continuous target to the yaw controller. The old entry
+  // and extension phases let the car settle at ~35° before rotating again.
+  const duration=2.12;
+  car.commit=clamp(car.commit+dt*(push*4-3),0,duration);
+  const t=car.commit/duration;
   const entry=range*(.155+.305*power+.235*into-.37*counter);
-  const reach=clamp((travel-9)/10,0,1)*clamp((61-travel)/18,0,1);
-  const demand=side*(entry+Math.max(0,angle-entry)*mix*mix*(3-2*mix)*reach*push);
+  const reach=clamp((travel-9)/10,0,1);
+  const initial=Math.min(entry*.39,angle*.37);
+  const sweep=initial+(angle-initial)*t;
+  const demand=side*(entry+(sweep-entry)*reach*push);
   car.slideDemand=damp(car.slideDemand,demand,9.5,dt);
  }else{
   // Blend out the target from the measured angle. Throttle slows the
@@ -509,13 +514,13 @@ export function stepCar(car,input,dt,road){
   const path=(fy*Math.cos(beta)+fx*Math.sin(beta))/(m*travel);
   const limit=1.62+clamp((17-travel)*.14,0,.96);
   const deep=clamp((Math.abs(beta)-.63)/.47,0,1);
-  const decay=1.04+.34*counter-.21*power+.40*deep;
+  const decay=1.13+.34*counter-.33*power+.40*deep;
   const transfer=side*beta<-.04;
   const aim=skid?4.9*(slideTarget-beta):clamp(3.65*(slideTarget-beta),-decay,decay);
   const wanted=clamp(path+aim,-limit,limit);
   // Limit how quickly the yaw rate can reverse as rear grip returns.
   // Leave a small share of the tyre moment for weight transfer and bumps.
-  const yawRate=skid?(transfer?8:6.4):3.4+counter*1.8+Math.min(4,Math.abs(car.r-path)*4);
+  const yawRate=skid?(transfer?8:6.4):3.4+1.35*(1-car.throttle)+counter*1.8+Math.min(4,Math.abs(car.r-path)*4);
   const guided=clamp((8.6+deep*5)*(wanted-car.r)+.24*(1-deep)*dr,-yawRate,yawRate);
   dr+=(guided-dr)*Math.min(1,drift*2.1);
  }

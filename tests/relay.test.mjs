@@ -142,3 +142,19 @@ test('friends see a purchased car with its paint and plate while garage balances
   for(const key of ['coins','profile','owned'])assert.equal(key in friend,false);
  }
 });
+
+test('relay keeps sky and epoch after the first driver leaves and a new worker takes over',async()=>{
+ const {call,state,advance}=setup();
+ const req={room:'gp-2',mode:'gp'};
+ const a=await call('join',{...req,sky:{weather:'rain',time:'night'}});
+ advance(1500);
+ const b=await call('join',{...req,sky:{weather:'clear',time:'day'}});
+ assert.deepEqual(b.sky,{weather:'rain',time:'night',since:a.now});
+ await call('leave',{token:a.token});
+ advance(3000);
+ const frame=await state(b);
+ assert.deepEqual(frame.sky,a.sky);
+ assert.equal(frame.now-a.now,4500);
+ const c=await call('join',req);
+ assert.deepEqual(c.sky,a.sky);
+});
