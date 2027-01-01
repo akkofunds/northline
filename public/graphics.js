@@ -188,7 +188,7 @@ void main(){
    // hot spots before grading so the road keeps its exposure.
    vec3 silver=mix(vec3(energy),photo,.29)*vec3(.757,.891,1.105);
    silver*=1.12/(1.+energy*.78);
-   silver*=mix(.045,.84,sunLit)*(.97-.41*rainAmount);
+   silver*=mix(.081,.84,sunLit)*(.97-.41*rainAmount);
    silver*=.81+.34*light;
    anvil=mix(anvil,silver,.86);
    vec2 swell=d.xz*vec2(.13,.22)/(max(h,0.)+.21)+drift*.24;
@@ -356,6 +356,8 @@ export function lighting(scene,renderer,light){
  }
  return {
   state,reflections,panorama,
+  finishSky:{finishDome:uniforms.cloudDome,finishClouds:uniforms.stormDome,finishParams:uniforms.domeParams,
+   finishSun:uniforms.sunDir,finishStorm:uniforms.stormReady,finishTime:uniforms.time},
   setCity(enabled){uniforms.towers.value=enabled?1:0;baked=null;lastSky=-1e9;},
   setMode(next){mode=TIME_MODES.includes(next)?next:'live';lastSky=-1e9;baked=null;refresh(Date.now());},
   // The sky follows the clock about once a second.

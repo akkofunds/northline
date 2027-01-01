@@ -1,3 +1,4 @@
+import {forestImprint} from './forest-imprint.js';
 import * as T from './assets/three.module.js';
 
 // A small, world-aligned patch follows the driver. Red stores ambient
@@ -12,13 +13,35 @@ const uniforms={woodShade:{value:texture},woodCentre:{value:centre},fullShade:{v
 const key=(i,j)=>i*65536+j;
 const clusters=new Map();
 
-export function startWoodland(){
+let imprint;
+export const forestView={canopyMap:{value:null},canopyOrigin:{value:new T.Vector3()},hasCanopy:{value:false}};
+
+// The angular map spans 360 degrees horizontally and 90 vertically.
+// Approximate local parallax at the typical distance of a roadside tree.
+export const canopyReflection=`
+ uniform sampler2D canopyMap;
+ uniform vec3 canopyOrigin;
+ uniform bool hasCanopy;
+ float nearbyTrees(vec3 ray,vec3 site){
+  vec3 dir=normalize(ray*22.+(site-canopyOrigin)-vec3(0.,1.1,0.));
+  vec2 uvTree=vec2(.5+atan(dir.z,dir.x)*.159155,43./128.+asin(clamp(dir.y,-1.,1.))*.63662);
+  return texture2D(canopyMap,uvTree).a*smoothstep(-.29,-.09,dir.y);
+ }
+`;
+
+export function startWoodland(atlas){
+ imprint?.dispose();
+ imprint=atlas?.image?forestImprint(atlas.image):null;
+ uniforms.woodShade.value=texture;
+ forestView.canopyMap.value=imprint?.skyline??null;
+ forestView.hasCanopy.value=false;
  clusters.clear();centre.set(Infinity,Infinity);
- return (x,z,h)=>{
+ return (x,z,h,y=0,broad=false)=>{
   const k=key(Math.floor(x/cell),Math.floor(z/cell));
   let batch=clusters.get(k);
   if(!batch)clusters.set(k,batch=[]);
-  batch.push(x,z,h);
+  const variant=(broad?2:0)+(Math.sin(x*17+z*23)>0?1:0);
+  batch.push(x,z,h,y,variant);
  };
 }
 
@@ -37,21 +60,43 @@ function stain(x,z,radius,channel,power){
  }
 }
 
-export function updateWoodLight(at,direction,lean){
+function reflectTrees(at){
+ if(!imprint?.beginPanorama(at))return;
+ for(let i=Math.floor((at.x-65)/cell);i<=Math.floor((at.x+65)/cell);i++){
+  for(let j=Math.floor((at.z-65)/cell);j<=Math.floor((at.z+65)/cell);j++){
+   const batch=clusters.get(key(i,j));
+   if(!batch)continue;
+   for(let n=0;n<batch.length;n+=5){
+    const dx=batch[n]-at.x,dz=batch[n+1]-at.z;
+    if(dx*dx+dz*dz<65*65)imprint.reflect(dx,dz,batch[n+3]-at.y-1.1,batch[n+2],batch[n+4]);
+   }
+  }
+ }
+ forestView.canopyOrigin.value.copy(at);
+ forestView.hasCanopy.value=true;
+ imprint.skyline.needsUpdate=true;
+}
+
+export function updateWoodLight(at,direction,lean,panorama=lean){
+ if(panorama)reflectTrees(at);
+ const detailed=lean&&imprint;
+ const shade=detailed?imprint.shade:texture;
  uniforms.fullShade.value=lean?1:0;
  const x=Math.round(at.x/24)*24,z=Math.round(at.z/24)*24;
  const scale=-.68/Math.max(.42,direction.y);
  const sx=direction.x*scale,sz=direction.z*scale;
- if(centre.x===x&&centre.y===z&&Math.abs(sx-sun.x)+Math.abs(sz-sun.y)<.012)return;
+ if(uniforms.woodShade.value===shade&&centre.x===x&&centre.y===z&&Math.abs(sx-sun.x)+Math.abs(sz-sun.y)<.012)return;
  centre.set(x,z);sun.set(sx,sz);
- pixels.fill(0);
+ uniforms.woodShade.value=shade;
+ if(detailed)imprint.clear(sx,sz);else pixels.fill(0);
  for(let i=Math.floor((x-184)/cell);i<=Math.floor((x+184)/cell);i++){
   for(let j=Math.floor((z-184)/cell);j<=Math.floor((z+184)/cell);j++){
    const batch=clusters.get(key(i,j));
    if(!batch)continue;
-   for(let n=0;n<batch.length;n+=3){
+   for(let n=0;n<batch.length;n+=5){
     const u=batch[n]-x,v=batch[n+1]-z,h=batch[n+2];
     if(Math.abs(u)>96+2.3*h||Math.abs(v)>96+2.3*h)continue;
+    if(detailed){imprint.cast(u,v,h,batch[n+4]);continue;}
     const a=u*texels+127.5,b=v*texels+127.5;
     // Wider, lighter canopy shade gives way to a compact contact
     // shadow directly below the trunk, even in diffuse overcast light.
@@ -63,7 +108,7 @@ export function updateWoodLight(at,direction,lean){
    }
   }
  }
- texture.needsUpdate=true;
+ shade.needsUpdate=true;
 }
 
 // Evaluate shade at the actual fragment on long road quads. Soft filtering

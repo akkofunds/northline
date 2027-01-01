@@ -155,7 +155,7 @@ function mapleMask(){
  return map;
 }
 
-export async function forest(root,kit,landscape,reserve=treeSites(startWoodland())){
+export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(kit.canopy))){
  // Partition by world position once. A tight bend can show two different
  // parts of the circuit at once, so distance along the centreline isn't enough.
  const loader=new GLTFLoader(),cells=new Map(),meshes=new Map();
@@ -260,7 +260,7 @@ export async function forest(root,kit,landscape,reserve=treeSites(startWoodland(
   // Use the site itself so a graphics or weather change never swaps species.
   const winter=kind==='bare'||(kind==='oak'&&Math.cos(x*.029+z*.037)+.65*Math.sin(x*.084-z*.021)>1.04);
   const span=kind==='oak'||kind==='grove'||winter?8.7:1;
-  if(!bush&&!reserve(x,z,h*(kind==='maple'?9.17:span)))return;
+  if(!bush&&!reserve(x,z,h*(kind==='maple'?9.17:span),y,true))return;
   const spread=bush?Math.min(2.6,width*.78):width*span*(span>1?1.15:1);
   const matrix=new T.Matrix4().makeRotationY(random()*Math.PI*2)
    .scale(new T.Vector3(spread,h*span,spread)).setPosition(x,y-(bush?.37*h:.58),z);

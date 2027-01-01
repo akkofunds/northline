@@ -1,7 +1,7 @@
 import * as THREE from './assets/three.module.js';
 import {EDGE,RAMP_EDGE,LANE_WIDTH,MODE,LAMP_SPACING,DASH_PERIOD,LOT,LOT_SHIFT,LOT_LAYOUT,AUX} from './track.js';
 export {MODE};
-import {pavementDetail} from './asphalt.js';
+import {pavementDetail,roadsideLight} from './asphalt.js';
 import {patch} from './material-patch.js';
 
 // Street lighting along the expressways. Lamps hang from poles on the
@@ -197,6 +197,7 @@ const CABIN_FRAGMENT=`
     edgeLight=access*max(0.,dot(n,sunlight))*(1.-lamps);
    #endif
    float velvet=fresnel*.023+.015*skySide*skySide+.021*edgeLight;
+   velvet+=lamps*(.004+.014*skySide+.008*fresnel);
    vec3 bounce=BRDF_Lambert(material.diffuseColor)*(1.+.84*skySide);
    reflectedLight.indirectDiffuse+=cabinGlow*inCabin*(bounce+velvet*material.roughness);}}
  #endif`;
@@ -312,7 +313,9 @@ const ASPHALT_FRAGMENT=`{
  float strip=pow(.5+.5*cos(.34*s),4.);
  float shoulder=mode>3.5?smoothstep(1.,3.9,abs(x)):smoothstep(2.,8.,abs(x));
  vec3 bounce=mode>1.5&&mode<2.5?vec3(1.,.24,.04):vec3(.45,.7,1.);
- totalEmissiveRadiance+=dusk*(paint*.25+bounce*(.006+.057*strip*shoulder)*(.54+n2.g));
+ // Reflective beads exist only on the painted fraction of the pixel.
+ // Keeping the mask here also covers the off-ramp and parking stripes.
+ totalEmissiveRadiance+=dusk*(paint*paintMask*.065+bounce*(.003+.021*strip*shoulder)*(.54+n2.g));
  diffuseColor.rgb=mix(diffuseColor.rgb,paint,paintMask);
  if(mode<1.5){
   // Pools of cool shade cast by the cloud deck drift across the pass.
@@ -370,7 +373,11 @@ export function uplitConcrete(color='#7d7a74'){
  m.customProgramCacheKey=()=>'uplit-concrete';
  return m;
 }
-export function metalMaterial(color='#5d646a',roughness=.45,metalness=.7){return new THREE.MeshStandardMaterial({color,roughness,metalness});}
+export function metalMaterial(color='#5d646a',roughness=.45,metalness=.7){
+ const m=new THREE.MeshStandardMaterial({color,roughness,metalness});
+ m.onBeforeCompile=roadsideLight;
+ return m;
+}
 // Light sources themselves (lamp heads, tunnel strips, cable lights): bright
 // enough to bloom on the presets with post-processing.
 export function glowMaterial(color,intensity=1){
