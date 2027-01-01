@@ -188,7 +188,7 @@ void main(){
    // hot spots before grading so the road keeps its exposure.
    vec3 silver=mix(vec3(energy),photo,.29)*vec3(.757,.891,1.105);
    silver*=1.12/(1.+energy*.78);
-   silver*=mix(.045,.84,sunLit)*(.97-.41*rainAmount);
+   silver*=mix(.081,.84,sunLit)*(.97-.41*rainAmount);
    silver*=.81+.34*light;
    anvil=mix(anvil,silver,.86);
    vec2 swell=d.xz*vec2(.13,.22)/(max(h,0.)+.21)+drift*.24;

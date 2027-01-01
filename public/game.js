@@ -1,7 +1,7 @@
 import {updateWoodLight} from './forest-light.js';
 import {weather} from './weather.js';
 import {sunThroughClouds} from './sunlight.js';
-import {loadPavement} from './asphalt.js';
+import {loadPavement,updateRoadLights} from './asphalt.js';
 import {chassisLight} from './contact-shadow.js';
 import {CockpitMirrors} from './cockpit-mirrors.js';
 import {RoadReflections} from './road-reflections.js';
@@ -152,12 +152,12 @@ async function prepare(){
    screen.progress(25,'Loading circuit','Kaze GP · '+GP_LAPS+' laps of '+GP_KM+' km');await screen.paint();
    [courseScene]=await Promise.all([buildGP(scene),loadPavement(screen.assetURL)]);
    screen.progress(68,'Setting the grid','Timing, floodlights and map');await screen.paint();
-   // Keep the track and grid legible at night even on Low,
-   // which has neither headlight beams nor bloom.
+   // Ambient spill from the venue stays dim. The road shader handles
+   // the actual floodlight pools so the woods are not lit like the pits.
    const fill=new THREE.HemisphereLight('#c9ddff','#c2ada4',0);
    const flood=new THREE.DirectionalLight('#fff2df',0);
    flood.position.set(-55,110,60);scene.add(fill,flood);
-   courseScene.floodlights=level=>{fill.intensity=level*1.32;flood.intensity=level*.82;};
+   courseScene.floodlights=level=>{fill.intensity=level*.18;flood.intensity=level*.11;};
    setSurface(courseScene.course.height,courseScene.course.slope);
    routeMap=new CourseMap($('route-map'),courseScene.course);
   }
@@ -960,7 +960,7 @@ function updateCamera(dt,time){
  const seated=motionRig.duration?local.z>ride.bonnet[2]+.09&&local.z<1.18&&local.y<1.53:cam===0;
  viewMaterials(seated);
  const turn=ride.cabin?.update(car.steer);
- if(ride.driver?.root.visible)ride.driver.update(turn);
+ if(ride.driver?.root.visible)ride.driver.update(turn,dt);
  cabinLight(seated);
  camera.updateProjectionMatrix();
 }
@@ -1089,6 +1089,7 @@ function update(dt,time){
   climate.update(dt,sky.state,quality.lean,carFwd,car.u,!!courseScene,courseScene?curveS:car.s-GRAND.start,carPos,elapsed);
  }
  const lamps=started?daylight():1;
+ updateRoadLights(player.matrix,ride.headlamps[0],started?lamps:0,quality.headlights);
  footprint(car.spec,lamps,braking,started&&car.reverse,plume.active?plume.intensity:0);
  if(!started&&studio){studio.light();moon.intensity=.09;ambient.intensity=.28;nightUniforms.lamps.value=1;}corridor?.(camera,lamps,quality.worldRange);scenery?.update(camera,lamps,worldTime,car.s);courseScene?.update(worldTime,lamps,lap?.elapsed,camera,curveS);nightUniforms.time.value=worldTime;
  for(const l of headlights)l.intensity=started&&quality.headlights?55*lamps:0;

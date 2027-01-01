@@ -7,6 +7,35 @@ import * as T from './assets/three.module.js';
 // must never sample the texture being written, even on a dry road.
 export const wetMirror={wetScenery:{value:null},hasWetView:{value:false}};
 
+// A pair of overlapping dipped beams in deck space. This also lights
+// Low's pavement without enabling scene-wide spotlight permutations.
+const roadLights={roadToCar:{value:new T.Matrix4()},beamStrength:{value:0},beamSpan:{value:.72}};
+export function updateRoadLights(pose,halfWidth,night,spots){
+ roadLights.beamStrength.value=night*(spots?.78:1);
+ roadLights.beamSpan.value=halfWidth;
+ if(night>0)roadLights.roadToCar.value.copy(pose).invert();
+}
+
+// Low and physical presets share the same spill on the guardrails.
+// Use fragment positions so a long steel section can enter the beam
+// even with both ends outside it, without a second lighting pass.
+export function roadsideLight(shader){
+ Object.assign(shader.uniforms,roadLights);
+ shader.fragmentShader='uniform mat4 roadToCar; uniform float beamStrength;\n'+shader.fragmentShader
+  .replace('#include <opaque_fragment>',`
+   if(beamStrength>.001){
+    vec3 world=cameraPosition-vViewPosition*mat3(viewMatrix);
+    vec3 bank=(roadToCar*vec4(world,1.)).xyz;
+    float d=-bank.z;
+    float cone=1.-smoothstep(.085,.39,abs(bank.x)/max(1.,d));
+    float beam=cone*smoothstep(2.,12.,d)*(1.-smoothstep(33.,97.,d))*(1.-smoothstep(1.,4.,abs(bank.y)));
+    float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+    outgoingLight+=beamStrength*vec3(.72,.84,1.)*(.009+beam*(.075+.11*rim*rim))*(.39+diffuseColor.rgb);
+   }
+   #include <opaque_fragment>
+  `);
+}
+
 // Load before shader warm-up. The two courses use the same measured
 // aggregate and surface normals at the same scale, in their own road UVs.
 const aggregate={value:null},surfaceNormal={value:null},wear={value:null},grit={value:null};
@@ -24,8 +53,8 @@ export async function loadPavement(assetURL=url=>url){
 
 export function pavementDetail(shader,coordinates){
  sunPatches(shader);groundLight(shader);
- Object.assign(shader.uniforms,weatherUniforms,wetMirror,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
- shader.fragmentShader='uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime,overcastDay,directOutput; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
+ Object.assign(shader.uniforms,weatherUniforms,wetMirror,roadLights,{aggregateMap:aggregate,asphaltNormal:surfaceNormal,wearMap:wear,gritMap:grit});
+ shader.fragmentShader='uniform mat4 roadToCar; uniform float beamStrength,beamSpan; uniform samplerCube wetScenery; uniform bool hasWetView; uniform vec3 weatherHorizon; uniform float rainAmount,waterFilm,snowAmount,weatherTime,overcastDay,directOutput; uniform sampler2D aggregateMap,asphaltNormal,wearMap,gritMap;\n'+shader.fragmentShader
  .replace('#include <normal_fragment_maps>',`
   #include <normal_fragment_maps>
   float localFilm=0.,dryGlint=0.,mineral=0.;
@@ -151,6 +180,24 @@ export function pavementDetail(shader,coordinates){
     reflectedSky=mix(reflectedSky,min(scenery,vec3(2.6)),.81);
    }
    outgoingLight=mix(outgoingLight,reflectedSky,gloss*localFilm);
+  }
+  if(beamStrength>.001){
+   vec3 site=cameraPosition-vViewPosition*mat3(viewMatrix);
+   vec3 deck=(roadToCar*vec4(site,1.)).xyz;
+   float forward=-deck.z-1.9;
+   if(forward>0.&&forward<83.){
+    // Retain overlap beyond the bumper, taper the throw at a crest,
+    // and never light the far side of an overpass.
+    float side=abs(deck.x);
+    float edge=abs(side-beamSpan-.028*forward);
+    float core=1.-smoothstep(.21+.048*forward,1.13+.137*forward,edge);
+    float skirt=1.-smoothstep(.32+forward*.112,1.86+forward*.33,side);
+    float height=1.-smoothstep(.6,2.85+.031*forward,abs(deck.y));
+    float distanceFalloff=smoothstep(0.,3.8,forward)*(1.-smoothstep(17.,83.,forward));
+    float lamp=(.64*core+.36*skirt)*height*distanceFalloff*beamStrength;
+    vec3 cool=mix(vec3(1.,.941,.813),vec3(.854,.947,1.06),smoothstep(1.,14.,forward));
+    outgoingLight+=cool*lamp*(.005+.58*diffuseColor.rgb)*(1.-.34*localFilm);
+   }
   }
   #include <opaque_fragment>
  `);

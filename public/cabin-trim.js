@@ -72,6 +72,8 @@ export function raceFabric(material){
     float facing=max(0.,dot(normal,normalize(vec3(-.36,.81,.42))));
     outgoingLight*=.30+.6*facing+.14*rim;
     outgoingLight+=.009*rim*vec3(.72,.8,.98);
+    // Soft instrument spill across the knuckles and stitched cuffs.
+    outgoingLight+=lamps*vec3(.64,.84,1.)*(.001+.006*facing+.004*rim)*(.46+diffuseColor.rgb);
     #include <opaque_fragment>
    `);
  });

@@ -107,7 +107,11 @@ const pavement=`
  pavement*=1.-pit*awning*.32;
  float pool=.5+.5*cos(.08056*m.y);
  float litEdge=(.19+.81*pool*pool)*smoothstep(1.,9.,edge);
- totalEmissiveRadiance+=pavement*circuitLights*(.16+.74*litEdge)*vec3(.83,.95,1.16);
+ // Covered seating lights the main straight. Forest passes have no
+ // overhead lamps, so headlights pick out their reflective paint.
+ float venueLight=mix(.105+.54*litEdge,.036+.027*litEdge,pass);
+ totalEmissiveRadiance+=pavement*circuitLights*(venueLight+.28*pit)*vec3(.83,.95,1.16);
+ totalEmissiveRadiance+=circuitLights*paint*.042*vec3(1.,.94,.82);
  float bore=smoothstep(${TUNNEL_IN-6}.,${TUNNEL_IN+19}.,m.y)*(1.-smoothstep(${TUNNEL_OUT-19}.,${TUNNEL_OUT+6}.,m.y));
  float spot=pow(.5+.5*cos(.35*m.y),2.);
  float scatter=exp(-.092*pow(abs(edge-6.3),2.));

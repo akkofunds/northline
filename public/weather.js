@@ -245,9 +245,14 @@ export function weather(scene,light,traffic){
   // Always use the clock's unmodified baselines to avoid feedback.
   light.intensity*=1-s.cloud*(.973-.025*s.rain);
   hemi.intensity=hemi.userData.base*(1+s.cloud*(.86-.5*s.rain));
-  overcast.setRGB(.008+.53*day+.119*deck,.015+.585*day+.041*deck,.03+.674*day-.093*deck);
+  // Preserve the silhouettes of the tree line on moonless Live nights.
+  // The ACES path loses more shadow detail than the AgX post pass.
+  const night=(1-day)*(1+.58*u.directOutput.value);
+  overcast.setRGB(.008+.058*night+.53*day+.119*deck,.015+.066*night+.585*day+.041*deck,.03+.083*night+.674*day-.093*deck);
   hemi.color.copy(sky.hemiSky).lerp(overcast,s.cloud*.8);
-  scene.environmentIntensity=sky.environment*(1-.52*s.cloud);
+  const skylight=.051*night*(1-.54*s.cloud);
+  hemi.color.r+=skylight*.79;hemi.color.g+=skylight;hemi.color.b+=skylight*1.25;
+  scene.environmentIntensity=sky.environment*(1-.52*s.cloud+.54*night);
   const fog=s.fog*(.18+.82*open);
   u.mistDensity.value=fog;
   const thickness=1-.38*s.rain+.51*s.snow;

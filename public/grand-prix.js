@@ -1,3 +1,4 @@
+import {roadsideLight} from './asphalt.js';
 import {passWalls} from './pass-walls.js';
 import {groundLight} from './forest-light.js';
 import {weatherUniforms} from './weather.js';
@@ -156,6 +157,7 @@ export async function buildGP(scene){
  // Mottled, weathered zinc across the steel faces, in world space.
  const zinc=new T.MeshStandardMaterial({roughness:.53,metalness:.37,vertexColors:true,side:T.DoubleSide});
  zinc.onBeforeCompile=shader=>{
+  roadsideLight(shader);
   shader.vertexShader='varying vec3 railWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\nrailWorld=position;');
   shader.fragmentShader='varying vec3 railWorld;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
